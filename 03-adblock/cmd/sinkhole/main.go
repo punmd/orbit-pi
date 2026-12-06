@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"orbitpi/adblock/internal/abp"
@@ -19,7 +20,7 @@ func getEnv(key, fallback string) string {
 	return fallback
 }
 
-func loadAllRules(customPath string, urls []string) *abp.RuleSet {
+func loadAllRules(customPath string, urls []string, runtimeAllowed []string) *abp.RuleSet {
 	rs := abp.NewRuleSet()
 
 	// 1. Load local custom rules first
@@ -46,9 +47,21 @@ func loadAllRules(customPath string, urls []string) *abp.RuleSet {
 		log.Printf("[Rules] Fetched %s (block=%d, allow=%d)", u, blk, alw)
 	}
 
+	// 3. Re-apply runtime quick whitelists (e.g. added via Telegram Bot)
+	for _, dom := range runtimeAllowed {
+		rs.AllowDomain(dom)
+	}
+
 	totalBlk, totalAlw := rs.Stats()
 	log.Printf("[Rules] Active RuleSet ready: %d blocked domains, %d exceptions", totalBlk, totalAlw)
 	return rs
+}
+
+func checkAdminKey(r *http.Request, adminKey string) bool {
+	if adminKey == "" {
+		return true
+	}
+	return r.Header.Get("X-API-Key") == adminKey
 }
 
 func main() {
@@ -56,10 +69,14 @@ func main() {
 	httpAddr := getEnv("HTTP_ADMIN_ADDR", ":8053")
 	upstream := getEnv("UPSTREAM_DNS", "1.1.1.1:53")
 	customPath := getEnv("CUSTOM_RULES_PATH", "/etc/orbit-adblock/custom-rules.txt")
+	adminKey := getEnv("ADBLOCK_ADMIN_KEY", "")
 	listURLs := strings.Split(getEnv("FILTER_LIST_URLS",
 		"https://easylist.to/easylist/easylist.txt,https://raw.githubusercontent.com/nice-thai/thai-adblock-list/master/thai-adblock-list.txt"), ",")
 
-	rules := loadAllRules(customPath, listURLs)
+	var wlMu sync.Mutex
+	var runtimeWhitelist []string
+
+	rules := loadAllRules(customPath, listURLs, runtimeWhitelist)
 	srv := dns.NewServer(dnsAddr, upstream, rules)
 
 	// Background daily refresh in RAM
@@ -67,14 +84,17 @@ func main() {
 		ticker := time.NewTicker(24 * time.Hour)
 		defer ticker.Stop()
 		for range ticker.C {
-			srv.SetRules(loadAllRules(customPath, listURLs))
+			wlMu.Lock()
+			snapshot := append([]string(nil), runtimeWhitelist...)
+			wlMu.Unlock()
+			srv.SetRules(loadAllRules(customPath, listURLs, snapshot))
 		}
 	}()
 
-	// Lightweight HTTP Status & Reload API
+	// Lightweight HTTP Status, Reload & Quick Whitelist API
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
+		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
 	mux.HandleFunc("/stats", func(w http.ResponseWriter, r *http.Request) {
@@ -92,9 +112,51 @@ func main() {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-		srv.SetRules(loadAllRules(customPath, listURLs))
+		if !checkAdminKey(r, adminKey) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		wlMu.Lock()
+		snapshot := append([]string(nil), runtimeWhitelist...)
+		wlMu.Unlock()
+		srv.SetRules(loadAllRules(customPath, listURLs, snapshot))
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"reloaded":true}`))
+	})
+	mux.HandleFunc("/whitelist", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if !checkAdminKey(r, adminKey) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			Domain string `json:"domain"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
+			return
+		}
+		if !srv.Rules.Load().AllowDomain(body.Domain) {
+			http.Error(w, `{"error":"invalid domain"}`, http.StatusBadRequest)
+			return
+		}
+		wlMu.Lock()
+		runtimeWhitelist = append(runtimeWhitelist, body.Domain)
+		wlMu.Unlock()
+
+		// Persist to custom-rules.txt if writable (best effort)
+		if f, err := os.OpenFile(customPath, os.O_APPEND|os.O_WRONLY, 0644); err == nil {
+			_, _ = f.WriteString("\n@@||" + strings.ToLower(strings.TrimSpace(body.Domain)) + "^\n")
+			_ = f.Close()
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"whitelisted": strings.ToLower(strings.TrimSpace(body.Domain)),
+		})
 	})
 
 	go func() {

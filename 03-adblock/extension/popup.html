@@ -1,17 +1,28 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="th">
 <head>
   <meta charset="UTF-8" />
   <style>
-    body { width: 260px; font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 14px; margin: 0; }
+    body { width: 280px; font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 14px; margin: 0; }
     h3 { margin: 0 0 8px; font-size: 15px; color: #38bdf8; }
-    p { font-size: 12px; color: #94a3b8; margin: 4px 0; }
-    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; background: #065f46; color: #6ee7b7; font-size: 11px; font-weight: 600; }
+    p { font-size: 12px; color: #94a3b8; margin: 6px 0; }
+    .row { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .on { background: #065f46; color: #6ee7b7; }
+    .off { background: #7f1d1d; color: #fca5a5; }
+    button { width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 12px; font-weight: 600; cursor: pointer; }
+    button:hover { background: #334155; }
+    .domain { font-family: monospace; color: #e2e8f0; font-size: 12px; }
   </style>
 </head>
 <body>
-  <h3>OrbitPi Ad Blocker (MV3)</h3>
-  <span class="badge">Active</span>
-  <p>Companion browser filter synchronized with OrbitPi ABP rules.</p>
+  <div class="row">
+    <h3>OrbitPi Ad Blocker</h3>
+    <span id="statusBadge" class="badge on">Active</span>
+  </div>
+  <p>เว็บปัจจุบัน: <span id="currentDomain" class="domain">-</span></p>
+  <button id="toggleGlobalBtn">ปิดชั่วคราว</button>
+  <button id="toggleSiteBtn">ยกเว้นโดเมนนี้</button>
+  <script src="popup.js"></script>
 </body>
 </html>

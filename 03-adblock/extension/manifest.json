@@ -1,9 +1,17 @@
 {
   "manifest_version": 3,
   "name": "OrbitPi Custom Ad Blocker",
-  "version": "1.0.0",
-  "description": "Lightweight Manifest V3 companion ad blocker powered by shared OrbitPi ABP rules.",
-  "permissions": ["declarativeNetRequest", "declarativeNetRequestFeedback"],
+  "version": "1.1.0",
+  "description": "Manifest V3 companion ad blocker powered by shared OrbitPi ABP rules with per-domain whitelist.",
+  "permissions": [
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback",
+    "storage",
+    "tabs"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "declarative_net_request": {
     "rule_resources": [
       {

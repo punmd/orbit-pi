@@ -12,7 +12,7 @@ DEFAULT_BRIEFING = Path(__file__).resolve().parents[2] / "morning-briefing" / "d
 @dataclass
 class HubConfig:
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip())
-    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip())
+    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip())
     adblock_url: str = field(default_factory=lambda: os.getenv("ADBLOCK_API_URL", "http://127.0.0.1:8053").rstrip("/"))
     remote_url: str = field(default_factory=lambda: os.getenv("REMOTE_API_URL", "http://127.0.0.1:8040").rstrip("/"))
     remote_token: str = field(default_factory=lambda: os.getenv("REMOTE_API_TOKEN", "").strip())

@@ -236,7 +236,7 @@ def generate_executive_summary(
     trends: Dict[str, Any],
 ) -> Dict[str, Any]:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     if not api_key:
         return build_fallback_summary(markets, categories, trends)
 

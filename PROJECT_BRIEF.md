@@ -92,7 +92,7 @@ orbit-pi/
   3. *ข่าวทั่วไปไทย/โลก (Direct RSS / Google News RSS):* Thai PBS, THE STANDARD, BBC Thai, Reuters, AP, Nikkei Asia
   4. *ข่าวเทคโนโลยี & AI:* Blognone, Techsauce, Hacker News API (Top Stories), TechCrunch
   5. *Social Pulse & Trends:* Top 10 แฮชแท็ก X (Twitter) ประเทศไทย (Scrape Trends24 และ fallback ไป GetDayTrends พร้อม User-Agent) + Google Trends Thailand RSS (`https://trends.google.com/trending/rss?geo=TH`)
-  6. *AI Executive Summary:* ใช้ `google-genai` SDK (ค่าเริ่มต้น `gemini-2.5-flash` อ่านจาก ENV) คัดกรองข่าวซ้ำและสรุปประเด็นสำคัญเป็นภาษาไทยแบบ Bullet Points แยกตามหมวดหมู่ **ต้องมี Fallback Mode** แสดงพาดหัวข่าวดิบที่จัดกลุ่มแล้วหากยังไม่ได้ใส่ `GEMINI_API_KEY` หรือ API ขัดข้อง
+  6. *AI Executive Summary:* ใช้ `google-genai` SDK (ค่าเริ่มต้น `gemini-3.5-flash-lite` อ่านจาก ENV) คัดกรองข่าวซ้ำและสรุปประเด็นสำคัญเป็นภาษาไทยแบบ Bullet Points แยกตามหมวดหมู่ **ต้องมี Fallback Mode** แสดงพาดหัวข่าวดิบที่จัดกลุ่มแล้วหากยังไม่ได้ใส่ `GEMINI_API_KEY` หรือ API ขัดข้อง
 * **Frontend UI (`templates/index.html` -> `dist/index.html` + `dist/data.json`):**
   * Static HTML + TailwindCSS (CDN) + ฟอนต์ภาษาไทย (`IBM Plex Sans Thai` / `Inter`) ดีไซน์ **Bento Grid Dark Mode**
   * แสดงเวลาอัปเดตล่าสุดเป็นเวลาไทย (ICT / UTC+7), ป้ายสถานะ AI Summary vs Fallback Mode และรองรับส่วน **`orbitpi_status`** (ซ่อนเมื่อไม่มีข้อมูล) เพื่อเชื่อมแสดงสถานะจากโมดูลอื่น (บอทเทรดทอง, ยอดขาย POS, สถิติ Ad Blocker, สถานะอุปกรณ์รีโมท) ในระยะที่ 2

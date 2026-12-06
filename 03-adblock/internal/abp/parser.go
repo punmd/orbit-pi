@@ -91,6 +91,18 @@ func (r *RuleSet) IsBlocked(domain string) bool {
 	return matchDomainOrParent(r.blocked, dom)
 }
 
+// AllowDomain adds a domain to the runtime allowlist (thread-safe).
+func (r *RuleSet) AllowDomain(domain string) bool {
+	dom := normalizeDomain(domain)
+	if !isValidDomain(dom) {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.allowed[dom] = struct{}{}
+	return true
+}
+
 // Stats returns counts of blocked and allowed domains.
 func (r *RuleSet) Stats() (blockedCount int, allowedCount int) {
 	r.mu.RLock()

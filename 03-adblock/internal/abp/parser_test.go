@@ -41,4 +41,11 @@ example.com##.ad-banner
 	if rs.IsBlocked("google.com") {
 		t.Errorf("expected google.com not to be blocked")
 	}
+
+	if !rs.AllowDomain("ads.thai-example.co.th") {
+		t.Fatalf("expected AllowDomain to accept valid domain")
+	}
+	if rs.IsBlocked("ads.thai-example.co.th") {
+		t.Errorf("expected ads.thai-example.co.th to be allowed after AllowDomain")
+	}
 }

@@ -16,12 +16,14 @@ services:
       - DNS_LISTEN_ADDR=:53
       - HTTP_ADMIN_ADDR=:8053
       - UPSTREAM_DNS=${UPSTREAM_DNS:-1.1.1.1:53}
+      - ADBLOCK_ADMIN_KEY=${ADBLOCK_ADMIN_KEY:-}
       - CUSTOM_RULES_PATH=/etc/orbit-adblock/custom-rules.txt
-      - FILTER_LIST_URLS=https://easylist.to/easylist/easylist.txt,https://easylist.to/easylist/easyprivacy.txt
+      - FILTER_LIST_URLS=${FILTER_LIST_URLS:-https://easylist.to/easylist/easylist.txt,https://raw.githubusercontent.com/nice-thai/thai-adblock-list/master/thai-adblock-list.txt}
     volumes:
-      - ./lists/custom-rules.txt:/etc/orbit-adblock/custom-rules.txt:ro
+      - ./lists/custom-rules.txt:/etc/orbit-adblock/custom-rules.txt
     tmpfs:
       - /tmp
+      - /var/log/orbit-adblock
     logging:
       driver: json-file
       options:
