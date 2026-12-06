@@ -1,0 +1,33 @@
+"""Shared configuration and base types for OrbitPi Specialist Agents."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List
+
+DEFAULT_BRIEFING = Path(__file__).resolve().parents[2] / "morning-briefing" / "dist" / "data.json"
+
+
+@dataclass
+class HubConfig:
+    gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip())
+    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip())
+    adblock_url: str = field(default_factory=lambda: os.getenv("ADBLOCK_API_URL", "http://127.0.0.1:8053").rstrip("/"))
+    remote_url: str = field(default_factory=lambda: os.getenv("REMOTE_API_URL", "http://127.0.0.1:8040").rstrip("/"))
+    remote_token: str = field(default_factory=lambda: os.getenv("REMOTE_API_TOKEN", "").strip())
+    pos_url: str = field(default_factory=lambda: os.getenv("POS_API_URL", "http://127.0.0.1:8060").rstrip("/"))
+    pos_backup_key: str = field(default_factory=lambda: os.getenv("POS_BACKUP_KEY", "").strip())
+    trading_url: str = field(default_factory=lambda: os.getenv("TRADING_API_URL", "http://127.0.0.1:8070").rstrip("/"))
+    briefing_path: Path = field(
+        default_factory=lambda: Path(os.getenv("BRIEFING_DATA_PATH", str(DEFAULT_BRIEFING)))
+    )
+
+
+@dataclass
+class AgentResult:
+    agent: str
+    ok: bool
+    summary: str
+    data: Dict[str, Any] = field(default_factory=dict)
+    tools_used: List[str] = field(default_factory=list)

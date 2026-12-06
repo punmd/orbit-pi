@@ -1,0 +1,29 @@
+services:
+  pos:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orbit-pos
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    ports:
+      - "8060:8060"
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+      - POS_DB_PATH=/data/pos.sqlite
+      - POS_BACKUP_DIR=/backups
+      - POS_BACKUP_KEY=${POS_BACKUP_KEY:-changeme}
+      - SHOP_NAME=${SHOP_NAME:-OrbitPi Mini-Mart}
+      - PROMPTPAY_ID=${PROMPTPAY_ID:-}
+    volumes:
+      - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/pos:/data
+      - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/backups/pos:/backups
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

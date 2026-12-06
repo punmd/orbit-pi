@@ -1,0 +1,178 @@
+"""OrbitPi 24/7 Gold Trading Bot — FastAPI Webhook Receiver & Trade Journal."""
+import os
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+import httpx
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+from app.broker import execute_order
+from app.risk import RiskConfig, validate_signal
+
+TRADING_MODE = os.getenv("TRADING_MODE", "PAPER").upper()
+DEFAULT_SYMBOL = os.getenv("SYMBOL", "XAUUSD")
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "changeme")
+BROKER_API_URL = os.getenv("BROKER_API_URL", "")
+BROKER_API_KEY = os.getenv("BROKER_API_KEY", "")
+ALERT_WEBHOOK_URL = os.getenv("ALERT_WEBHOOK_URL", "")
+DB_PATH = Path(os.getenv("BOT_DB_PATH", "./data/trades.sqlite"))
+
+RISK_CFG = RiskConfig(
+    max_lot_size=float(os.getenv("MAX_LOT_SIZE", "0.10")),
+    max_daily_trades=int(os.getenv("MAX_DAILY_TRADES", "10")),
+    max_daily_loss_usd=float(os.getenv("MAX_DAILY_LOSS_USD", "100.0")),
+)
+
+app = FastAPI(title="OrbitPi 24/7 Gold Trading Bot", version="1.0.0")
+
+
+def get_conn() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    return conn
+
+
+def init_db() -> None:
+    with get_conn() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS trades (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                mode TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                action TEXT NOT NULL,
+                lot REAL NOT NULL,
+                price REAL NOT NULL,
+                sl REAL,
+                tp REAL,
+                pnl_usd REAL DEFAULT 0.0,
+                status TEXT NOT NULL,
+                note TEXT
+            )
+            """
+        )
+
+
+@app.on_event("startup")
+def on_startup():
+    init_db()
+
+
+class SignalPayload(BaseModel):
+    secret: str
+    symbol: str = DEFAULT_SYMBOL
+    action: str  # BUY | SELL | CLOSE
+    lot: float = Field(default=0.01, gt=0)
+    price: float = Field(gt=0)
+    sl: Optional[float] = None
+    tp: Optional[float] = None
+    note: str = ""
+
+
+async def send_alert(message: str) -> None:
+    if not ALERT_WEBHOOK_URL:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            await client.post(ALERT_WEBHOOK_URL, json={"text": message})
+    except Exception:
+        pass
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "mode": TRADING_MODE, "symbol": DEFAULT_SYMBOL}
+
+
+@app.get("/status")
+def status():
+    today = datetime.now().strftime("%Y-%m-%d")
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS cnt, COALESCE(SUM(pnl_usd), 0) AS pnl FROM trades WHERE created_at LIKE ?",
+            (f"{today}%",),
+        ).fetchone()
+    return {
+        "mode": TRADING_MODE,
+        "symbol": DEFAULT_SYMBOL,
+        "today_trades": row["cnt"],
+        "today_pnl_usd": round(row["pnl"], 2),
+        "risk_limits": RISK_CFG.__dict__,
+    }
+
+
+@app.get("/trades")
+def list_trades(limit: int = 50):
+    with get_conn() as conn:
+        rows = conn.execute("SELECT * FROM trades ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+@app.post("/webhook/signal")
+async def receive_signal(sig: SignalPayload):
+    if sig.secret != WEBHOOK_SECRET:
+        raise HTTPException(status_code=401, detail="Invalid webhook secret")
+
+    today = datetime.now().strftime("%Y-%m-%d")
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS cnt, COALESCE(SUM(pnl_usd), 0) AS pnl FROM trades WHERE created_at LIKE ?",
+            (f"{today}%",),
+        ).fetchone()
+
+    err = validate_signal(
+        action=sig.action,
+        lot=sig.lot,
+        price=sig.price,
+        sl=sig.sl,
+        tp=sig.tp,
+        today_trades=row["cnt"],
+        today_pnl=row["pnl"],
+        cfg=RISK_CFG,
+    )
+    if err:
+        raise HTTPException(status_code=422, detail=f"Risk guard rejected signal: {err}")
+
+    order_payload = {
+        "symbol": sig.symbol.upper(),
+        "action": sig.action.upper(),
+        "lot": sig.lot,
+        "price": sig.price,
+        "sl": sig.sl,
+        "tp": sig.tp,
+    }
+    exec_result = await execute_order(TRADING_MODE, BROKER_API_URL, BROKER_API_KEY, order_payload)
+
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    with get_conn() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO trades (created_at, mode, symbol, action, lot, price, sl, tp, status, note)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                now_iso,
+                TRADING_MODE,
+                order_payload["symbol"],
+                order_payload["action"],
+                sig.lot,
+                sig.price,
+                sig.sl,
+                sig.tp,
+                exec_result["status"],
+                sig.note,
+            ),
+        )
+        trade_id = cur.lastrowid
+
+    await send_alert(
+        f"[OrbitPi GoldBot | {TRADING_MODE}] #{trade_id} {order_payload['action']} {order_payload['symbol']} "
+        f"lot={sig.lot} @ {sig.price} (SL={sig.sl}, TP={sig.tp})"
+    )
+    return {"trade_id": trade_id, "execution": exec_result}

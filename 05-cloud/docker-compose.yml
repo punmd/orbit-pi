@@ -1,0 +1,48 @@
+services:
+  filebrowser:
+    image: filebrowser/filebrowser:latest
+    container_name: orbit-filebrowser
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.5
+    ports:
+      - "8085:80"
+    volumes:
+      - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/cloud/files:/srv
+      - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/cloud/filebrowser.db:/database/filebrowser.db
+    tmpfs:
+      - /tmp
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  samba:
+    build:
+      context: .
+      dockerfile: Dockerfile.samba
+    container_name: orbit-samba
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.5
+    ports:
+      - "139:139"
+      - "445:445"
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+      - SMB_USER=${SMB_USER:-orbit}
+      - SMB_PASS=${SMB_PASS:-changeme}
+    volumes:
+      - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/cloud/files:/share
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

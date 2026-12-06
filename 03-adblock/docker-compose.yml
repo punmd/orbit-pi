@@ -1,0 +1,29 @@
+services:
+  adblock-dns:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orbit-adblock
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.5
+    ports:
+      - "53:53/udp"
+      - "8053:8053/tcp"
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+      - DNS_LISTEN_ADDR=:53
+      - HTTP_ADMIN_ADDR=:8053
+      - UPSTREAM_DNS=${UPSTREAM_DNS:-1.1.1.1:53}
+      - CUSTOM_RULES_PATH=/etc/orbit-adblock/custom-rules.txt
+      - FILTER_LIST_URLS=https://easylist.to/easylist/easylist.txt,https://easylist.to/easylist/easyprivacy.txt
+    volumes:
+      - ./lists/custom-rules.txt:/etc/orbit-adblock/custom-rules.txt:ro
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

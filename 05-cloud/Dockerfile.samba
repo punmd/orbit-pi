@@ -1,0 +1,7 @@
+FROM alpine:3.20
+RUN apk add --no-cache samba tzdata
+COPY samba/smb.conf /etc/samba/smb.conf
+COPY samba/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+EXPOSE 139 445
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrbitPi Remote Command Center</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-6">
+  <div class="max-w-3xl mx-auto space-y-6">
+    <header class="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold text-sky-400">OrbitPi Remote Controller</h1>
+        <p class="text-sm text-slate-400">Wake-on-LAN • PC Host Agent • Car Android / IoT MQTT</p>
+      </div>
+      <input id="token" type="password" placeholder="Bearer Token"
+             class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm w-48 focus:outline-none focus:border-sky-500" />
+    </header>
+
+    <div class="grid md:grid-cols-2 gap-4">
+      <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <h2 class="font-semibold text-lg text-emerald-400">PC Wake-on-LAN & Power</h2>
+        <input id="mac" type="text" placeholder="AA:BB:CC:DD:EE:FF"
+               class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        <div class="flex flex-wrap gap-2">
+          <button onclick="sendWoL()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-medium">Wake PC</button>
+          <button onclick="agentAction('metrics')" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 rounded-lg text-sm font-medium">PC Metrics</button>
+          <button onclick="agentAction('lock')" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded-lg text-sm font-medium">Lock PC</button>
+        </div>
+      </section>
+
+      <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <h2 class="font-semibold text-lg text-violet-400">Car Android / IoT (MQTT)</h2>
+        <input id="topic" type="text" value="orbitpi/car/cmd"
+               class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        <input id="payload" type="text" placeholder='{"cmd":"ping"}'
+               class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        <button onclick="sendMQTT()" class="px-4 py-2 bg-violet-600 hover:bg-violet-500 rounded-lg text-sm font-medium">Publish MQTT</button>
+      </section>
+    </div>
+
+    <pre id="output" class="bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs text-slate-300 overflow-x-auto">Ready.</pre>
+  </div>
+
+  <script>
+    const out = (data) => document.getElementById('output').textContent = JSON.stringify(data, null, 2);
+    const headers = () => ({ 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + document.getElementById('token').value });
+
+    async function sendWoL() {
+      const mac = document.getElementById('mac').value || undefined;
+      const r = await fetch('/api/wol', { method: 'POST', headers: headers(), body: JSON.stringify(mac ? { mac } : {}) });
+      out(await r.json());
+    }
+    async function sendMQTT() {
+      const topic = document.getElementById('topic').value;
+      const payload = document.getElementById('payload').value;
+      const r = await fetch('/api/mqtt/publish', { method: 'POST', headers: headers(), body: JSON.stringify({ topic, payload }) });
+      out(await r.json());
+    }
+    async function agentAction(action) {
+      const r = await fetch('/api/agent', { method: 'POST', headers: headers(), body: JSON.stringify({ action }) });
+      out(await r.json());
+    }
+  </script>
+</body>
+</html>

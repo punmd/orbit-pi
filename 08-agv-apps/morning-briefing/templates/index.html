@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrbitPi — Personal Morning Briefing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"IBM Plex Sans Thai"', 'Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-sky-500/30">
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-6">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/90 pb-5">
+      <div>
+        <div class="inline-flex items-center gap-2 text-xs font-medium text-sky-400 mb-1">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          OrbitPi Personal Command Center
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">Morning Briefing Dashboard</h1>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        {% if summary.is_ai %}
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          ✦ AI Summary ({{ summary.model }})
+        </span>
+        {% else %}
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+          ⚡ Fallback Mode (Grouped Headlines)
+        </span>
+        {% endif %}
+        <div class="text-xs text-slate-400 bg-slate-900/90 border border-slate-800 rounded-xl px-3.5 py-2">
+          อัปเดตล่าสุด: <span class="text-slate-100 font-medium">{{ generated_at }}</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Phase 2 Optional Unified OrbitPi System Status (Hidden when empty) -->
+    {% if orbitpi_status %}
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {% if orbitpi_status.trading_bot %}
+      <div class="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-4">
+        <div class="text-xs text-amber-400 font-semibold">Gold Trading Bot</div>
+        <div class="text-lg font-bold mt-1">{{ orbitpi_status.trading_bot.status }}</div>
+        <div class="text-xs text-slate-400">PnL วันนี้: {{ orbitpi_status.trading_bot.pnl }}</div>
+      </div>
+      {% endif %}
+      {% if orbitpi_status.pos %}
+      <div class="bg-slate-900/90 border border-emerald-500/30 rounded-2xl p-4">
+        <div class="text-xs text-emerald-400 font-semibold">ยอดขายหน้าร้าน (POS)</div>
+        <div class="text-lg font-bold mt-1">{{ orbitpi_status.pos.revenue }}</div>
+        <div class="text-xs text-slate-400">{{ orbitpi_status.pos.orders }} บิล</div>
+      </div>
+      {% endif %}
+      {% if orbitpi_status.adblock %}
+      <div class="bg-slate-900/90 border border-sky-500/30 rounded-2xl p-4">
+        <div class="text-xs text-sky-400 font-semibold">OrbitPi Ad Blocker</div>
+        <div class="text-lg font-bold mt-1">{{ orbitpi_status.adblock.blocked_queries }} บล็อก</div>
+        <div class="text-xs text-slate-400">จากทั้งหมด {{ orbitpi_status.adblock.total_queries }} queries</div>
+      </div>
+      {% endif %}
+      {% if orbitpi_status.remote %}
+      <div class="bg-slate-900/90 border border-violet-500/30 rounded-2xl p-4">
+        <div class="text-xs text-violet-400 font-semibold">Remote Devices</div>
+        <div class="text-lg font-bold mt-1">{{ orbitpi_status.remote.online_count }} ออนไลน์</div>
+        <div class="text-xs text-slate-400">{{ orbitpi_status.remote.note }}</div>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <!-- Bento Row 1: Market Indices + Watchlist -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+      {% for m in markets.indices %}
+      <div class="bg-slate-900/80 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 transition flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-slate-400">{{ m.label }}</span>
+          {% if m.ok %}
+            {% if m.change_pct >= 0 %}
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">+{{ "%.2f"|format(m.change_pct) }}%</span>
+            {% else %}
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">{{ "%.2f"|format(m.change_pct) }}%</span>
+            {% endif %}
+          {% else %}
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">--</span>
+          {% endif %}
+        </div>
+        <div class="mt-3 text-xl font-bold tracking-tight text-white">
+          {% if m.ok %}{{ "{:,.2f}".format(m.price) }}{% else %}N/A{% endif %}
+        </div>
+        <div class="text-[11px] text-slate-500 mt-1">{{ m.symbol }} • {{ m.unit }}</div>
+      </div>
+      {% endfor %}
+    </section>
+
+    {% if markets.watchlist %}
+    <section class="bg-slate-900/60 border border-slate-800/80 rounded-2xl px-4 py-3 flex flex-wrap items-center gap-3">
+      <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Watchlist:</span>
+      {% for w in markets.watchlist %}
+      <div class="inline-flex items-center gap-2 bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-1.5 text-xs">
+        <span class="font-semibold text-slate-200">{{ w.label }}</span>
+        {% if w.ok %}
+          <span class="text-slate-300">{{ "{:,.2f}".format(w.price) }} {{ w.unit }}</span>
+          {% if w.change_pct >= 0 %}
+          <span class="text-emerald-400 font-semibold">+{{ "%.2f"|format(w.change_pct) }}%</span>
+          {% else %}
+          <span class="text-rose-400 font-semibold">{{ "%.2f"|format(w.change_pct) }}%</span>
+          {% endif %}
+        {% else %}
+          <span class="text-slate-500">N/A</span>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    <!-- Bento Row 2: Executive Summary + Social Pulse -->
+    <section class="grid lg:grid-cols-12 gap-4">
+      <div class="lg:col-span-7 bg-gradient-to-br from-slate-900 via-slate-900 to-sky-950/40 border border-sky-500/30 rounded-2xl p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-sky-400">Executive Summary</span>
+        </div>
+        <h2 class="text-lg sm:text-xl font-bold text-white leading-snug">{{ summary.headline }}</h2>
+
+        <div class="space-y-4 pt-1">
+          {% for section in summary.sections %}
+          <div>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">{{ section.category }}</h3>
+            <ul class="space-y-1.5">
+              {% for b in section.bullets %}
+              <li class="flex gap-2.5 text-sm text-slate-200 leading-relaxed">
+                <span class="text-sky-400 shrink-0 mt-0.5">▸</span>
+                <span>{{ b }}</span>
+              </li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Social Pulse & Thailand Trends -->
+      <div class="lg:col-span-5 space-y-4">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-violet-400">X (Twitter) Top Trends Thailand</h3>
+            <span class="text-[11px] text-slate-500">{{ trends.x_source }}</span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            {% for tag in trends.x_thailand %}
+            <span class="px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-200 text-xs font-medium">
+              #{{ loop.index }} {{ tag }}
+            </span>
+            {% else %}
+            <span class="text-xs text-slate-500">ไม่สามารถดึงเทรนด์ X ได้ในขณะนี้</span>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-3">
+          <h3 class="text-sm font-semibold text-amber-400">Google Trends Thailand</h3>
+          <div class="flex flex-wrap gap-2">
+            {% for kw in trends.google_thailand %}
+            <span class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs font-medium">
+              {{ kw }}
+            </span>
+            {% else %}
+            <span class="text-xs text-slate-500">ไม่สามารถดึง Google Trends TH ได้ในขณะนี้</span>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento Row 3: Categorized News Feeds -->
+    <section class="grid md:grid-cols-3 gap-4">
+      {% for cat in categories %}
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 flex flex-col">
+        <h3 class="text-sm font-semibold uppercase tracking-wider text-sky-400 mb-3">{{ cat.title }}</h3>
+        <ul class="divide-y divide-slate-800/70">
+          {% for item in cat['items'] %}
+          <li class="py-2.5 first:pt-0 last:pb-0">
+            <a href="{{ item.link }}" target="_blank" rel="noopener noreferrer"
+               class="group block space-y-1">
+              <div class="text-sm text-slate-200 group-hover:text-sky-400 transition leading-snug">
+                {{ item.title }}
+              </div>
+              <div class="text-[11px] text-slate-500">{{ item.source }}</div>
+            </a>
+          </li>
+          {% else %}
+          <li class="text-xs text-slate-500 py-2">ไม่มีรายการข่าวในหมวดนี้</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+    </section>
+
+    <footer class="text-center text-xs text-slate-600 pt-4 border-t border-slate-900">
+      OrbitPi • 100% Free & Open-Source Self-Hosted Personal Command Center
+    </footer>
+  </main>
+</body>
+</html>

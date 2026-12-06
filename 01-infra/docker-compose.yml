@@ -1,0 +1,40 @@
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: orbit-cloudflared
+    platform: linux/arm64
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    mem_limit: 128m
+    cpus: 0.5
+    network_mode: host
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: orbit-portainer
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    ports:
+      - "9000:9000"
+      - "9443:9443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/infra/portainer:/data
+    tmpfs:
+      - /tmp
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

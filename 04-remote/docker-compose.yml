@@ -1,0 +1,86 @@
+services:
+  hbbs:
+    image: rustdesk/rustdesk-server:latest
+    container_name: orbit-rustdesk-hbbs
+    platform: linux/arm64
+    restart: unless-stopped
+    command: hbbs -r ${RUSTDESK_RELAY_HOST:-localhost}:21117
+    mem_limit: 128m
+    cpus: 0.5
+    network_mode: host
+    volumes:
+      - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/remote/rustdesk:/root
+    tmpfs:
+      - /tmp
+    depends_on:
+      - hbbr
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  hbbr:
+    image: rustdesk/rustdesk-server:latest
+    container_name: orbit-rustdesk-hbbr
+    platform: linux/arm64
+    restart: unless-stopped
+    command: hbbr
+    mem_limit: 128m
+    cpus: 0.5
+    network_mode: host
+    volumes:
+      - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/remote/rustdesk:/root
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: orbit-mosquitto
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 64m
+    cpus: 0.25
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    tmpfs:
+      - /mosquitto/log
+      - /mosquitto/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  remote-controller:
+    build:
+      context: ./controller
+      dockerfile: Dockerfile
+    container_name: orbit-remote-controller
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.5
+    network_mode: host
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+      - REMOTE_API_TOKEN=${REMOTE_API_TOKEN:-changeme}
+      - MQTT_HOST=${MQTT_HOST:-127.0.0.1}
+      - MQTT_PORT=${MQTT_PORT:-1883}
+      - DEFAULT_PC_MAC=${DEFAULT_PC_MAC:-AA:BB:CC:DD:EE:FF}
+      - DEFAULT_PC_BROADCAST=${DEFAULT_PC_BROADCAST:-255.255.255.255}
+      - DEFAULT_PC_AGENT_URL=${DEFAULT_PC_AGENT_URL:-}
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

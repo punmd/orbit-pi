@@ -1,0 +1,51 @@
+services:
+  # Phase 2 Self-Hosted on Raspberry Pi 4: Static Dashboard Server
+  briefing-web:
+    image: nginx:alpine
+    container_name: orbit-briefing-web
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 64m
+    cpus: 0.25
+    ports:
+      - "8080:80"
+    volumes:
+      - /srv/orbit-pi/08-agv-apps/morning-briefing/dist:/usr/share/nginx/html:ro
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Phase 2 Scheduled Pipeline (06:25 ICT via host cron or n8n)
+  briefing-generator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orbit-briefing-generator
+    platform: linux/arm64
+    profiles:
+      - run
+    restart: "no"
+    mem_limit: 256m
+    cpus: 0.5
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - ORBITPI_STATUS_JSON=${ORBITPI_STATUS_JSON:-}
+      - OUTPUT_DIR=/app/dist
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - /srv/orbit-pi/08-agv-apps/morning-briefing/dist:/app/dist
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

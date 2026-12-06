@@ -1,0 +1,77 @@
+# ==============================================================================
+# OrbitPi — Global .gitignore
+# ==============================================================================
+
+# Secrets & Environment Variables
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+secrets/
+credentials.json
+token.json
+
+# Databases & Local Storage
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node.js / Frontend / Build Artifacts
+node_modules/
+dist/
+build/
+.next/
+.vite/
+*.tsbuildinfo
+
+# Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+vendor/
+
+# Logs & Temporary Files
+logs/
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+tmp/
+
+# Docker / Runtime Data Volumes
+data/
+volumes/
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

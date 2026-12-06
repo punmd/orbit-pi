@@ -1,0 +1,60 @@
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: orbit-n8n
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    ports:
+      - "5678:5678"
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+      - GENERIC_TIMEZONE=${TZ:-Asia/Bangkok}
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=${N8N_PORT:-5678}
+      - N8N_PROTOCOL=${N8N_PROTOCOL:-http}
+      - WEBHOOK_URL=${WEBHOOK_URL:-http://localhost:5678/}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      # SD-Card Protection: Aggressive execution pruning & minimal logging
+      - EXECUTIONS_DATA_PRUNE=${EXECUTIONS_DATA_PRUNE:-true}
+      - EXECUTIONS_DATA_MAX_AGE=${EXECUTIONS_DATA_MAX_AGE:-72}
+      - EXECUTIONS_DATA_PRUNE_MAX_COUNT=${EXECUTIONS_DATA_PRUNE_MAX_COUNT:-300}
+      - DB_SQLITE_VACUUM_ON_STARTUP=true
+      - N8N_LOG_LEVEL=warn
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_VERSION_NOTIFICATIONS_ENABLED=false
+    volumes:
+      - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/automation/n8n:/home/node/.n8n
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # On-Demand PDF Engine: Start only when needed with `docker compose --profile pdf up -d`
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: orbit-gotenberg
+    platform: linux/arm64
+    profiles:
+      - pdf
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    ports:
+      - "3000:3000"
+    command:
+      - "gotenberg"
+      - "--chromium-max-queue-size=2"
+      - "--api-timeout=60s"
+      - "--log-level=warn"
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

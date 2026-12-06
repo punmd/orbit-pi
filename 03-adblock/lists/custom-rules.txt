@@ -1,0 +1,18 @@
+! Title: OrbitPi Custom Adblock Plus Rules (Thai + Personal)
+! Syntax: ||domain.com^ (Block), @@||domain.com^ (Whitelist)
+
+! Common Ad & Telemetry Networks
+||doubleclick.net^
+||googlesyndication.com^
+||googleadservices.com^
+||adservice.google.com^
+||taboola.com^
+||outbrain.com^
+||mgid.com^
+||bumlam.com^
+||yengo.com^
+
+! Whitelist essentials
+@@||s.youtube.com^
+@@||clients4.google.com^
+@@||tailscale.com^

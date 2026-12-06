@@ -1,0 +1,97 @@
+# ==============================================================================
+# OrbitPi — Personal Morning Briefing Configuration (Module 1)
+# Easily customize market tickers, stock watchlist, RSS feeds, and trend sources
+# ==============================================================================
+
+markets:
+  indices:
+    - symbol: "^SET.BK"
+      label: "SET Index"
+      unit: "pts"
+    - symbol: "^GSPC"
+      label: "S&P 500"
+      unit: "pts"
+    - symbol: "GC=F"
+      label: "Gold Futures"
+      unit: "USD"
+    - symbol: "BTC-USD"
+      label: "Bitcoin"
+      unit: "USD"
+    - symbol: "THB=X"
+      label: "USD / THB"
+      unit: "THB"
+
+  watchlist:
+    - symbol: "NVDA"
+      label: "NVIDIA"
+      unit: "USD"
+    - symbol: "AAPL"
+      label: "Apple"
+      unit: "USD"
+    - symbol: "PTT.BK"
+      label: "PTT"
+      unit: "THB"
+    - symbol: "DELTA.BK"
+      label: "DELTA Thailand"
+      unit: "THB"
+
+rss_categories:
+  - id: "economy"
+    title: "เศรษฐกิจ & การลงทุน"
+    max_items: 6
+    feeds:
+      - name: "InfoQuest"
+        url: "https://www.infoquest.co.th/feed"
+      - name: "THE STANDARD WEALTH"
+        url: "https://thestandard.co/category/wealth/feed/"
+      - name: "ประชาชาติธุรกิจ"
+        url: "https://www.prachachat.net/finance/feed"
+      - name: "กรุงเทพธุรกิจ"
+        url: "https://www.bangkokbiznews.com/rss/feed/business.xml"
+      - name: "CNBC World"
+        url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100727362"
+      - name: "Yahoo Finance"
+        url: "https://finance.yahoo.com/news/rssindex"
+      - name: "Reuters Business (via Google News)"
+        url: "https://news.google.com/rss/search?q=when:24h+allinurl:reuters.com+business&ceid=US:en&hl=en-US&gl=US"
+
+  - id: "thai_world"
+    title: "ข่าวทั่วไป ไทย & โลก"
+    max_items: 6
+    feeds:
+      - name: "Thai PBS"
+        url: "https://news.thaipbs.or.th/rss/news"
+      - name: "THE STANDARD"
+        url: "https://thestandard.co/feed/"
+      - name: "BBC Thai"
+        url: "https://feeds.bbci.co.uk/thai/rss.xml"
+      - name: "BBC World"
+        url: "https://feeds.bbci.co.uk/news/world/rss.xml"
+      - name: "AP / Nikkei Asia (via Google News)"
+        url: "https://news.google.com/rss/search?q=when:24h+(site:apnews.com+OR+site:asia.nikkei.com)&ceid=US:en&hl=en-US&gl=US"
+
+  - id: "tech_ai"
+    title: "เทคโนโลยี & AI"
+    max_items: 6
+    hacker_news_top: 4
+    feeds:
+      - name: "Blognone"
+        url: "https://www.blognone.com/node/feed"
+      - name: "Techsauce"
+        url: "https://techsauce.co/feed"
+      - name: "TechCrunch"
+        url: "https://techcrunch.com/feed/"
+
+trends:
+  x_thailand:
+    max_items: 10
+    sources:
+      - name: "Trends24"
+        url: "https://trends24.in/thailand/"
+        selector: "ol.trend-card__list li a"
+      - name: "GetDayTrends"
+        url: "https://getdaytrends.com/thailand/"
+        selector: "table.trends a"
+  google_thailand_rss:
+    url: "https://trends.google.com/trending/rss?geo=TH"
+    max_items: 10

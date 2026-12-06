@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrbitPi Multi-Agent Command Hub</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-4 sm:p-6" style="font-family:'IBM Plex Sans Thai',sans-serif;">
+  <div class="max-w-4xl mx-auto space-y-5">
+    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+      <div>
+        <div class="text-xs text-sky-400 font-semibold">OrbitPi AI Control Plane</div>
+        <h1 class="text-2xl font-bold text-white">Multi-Agent Command Hub</h1>
+      </div>
+      <div class="flex flex-wrap gap-1.5 text-[11px]">
+        <span class="px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">Coordinator</span>
+        <span class="px-2.5 py-1 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">Ops & Remote</span>
+        <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">POS</span>
+        <span class="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Market & Gold</span>
+        <span class="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">Briefing</span>
+      </div>
+    </header>
+
+    <!-- Quick Commands -->
+    <div class="flex flex-wrap gap-2">
+      <button onclick="sendQuick('เช็กสถานะระบบทั้งหมด')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">เช็กสถานะระบบทั้งหมด</button>
+      <button onclick="sendQuick('สรุปข่าวเช้าและเทรนด์ไทยวันนี้')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">สรุปข่าวเช้า & เทรนด์</button>
+      <button onclick="sendQuick('ดูราคาทอง ตลาดหุ้น และสถานะบอตเทรดทอง')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">ตลาด & บอตเทรดทอง</button>
+      <button onclick="sendQuick('เช็กยอดขาย POS วันนี้')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">ยอดขาย POS</button>
+      <button onclick="sendQuick('ดูสถิติ Ad Blocker')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">สถิติ Ad Blocker</button>
+    </div>
+
+    <!-- Chat Feed -->
+    <div id="feed" class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 min-h-[340px] max-h-[520px] overflow-y-auto space-y-4 text-sm">
+      <div class="text-slate-400 text-xs">พิมพ์คำสั่งภาษาไทยหรืออังกฤษเพื่อให้ Coordinator Agent กระจายงานไปยัง Specialist Agents...</div>
+    </div>
+
+    <!-- Input Bar -->
+    <form onsubmit="event.preventDefault(); sendChat();" class="flex gap-2">
+      <input id="msgInput" type="text" placeholder="เช่น เช็กสถานะระบบทั้งหมด, ยอดขาย POS วันนี้, ปลุก PC..."
+             class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-sky-500" />
+      <button type="submit" class="px-5 py-3 bg-sky-600 hover:bg-sky-500 rounded-xl text-sm font-semibold">ส่งคำสั่ง</button>
+    </form>
+  </div>
+
+  <script>
+    const feed = document.getElementById('feed');
+    function appendBubble(role, text, meta) {
+      const div = document.createElement('div');
+      div.className = role === 'user'
+        ? 'ml-auto max-w-[80%] bg-sky-600/20 border border-sky-500/30 rounded-2xl px-4 py-2.5 text-slate-100'
+        : 'mr-auto max-w-[92%] bg-slate-950/90 border border-slate-800 rounded-2xl px-4 py-3 text-slate-200 whitespace-pre-line';
+      div.textContent = text;
+      if (meta) {
+        const m = document.createElement('div');
+        m.className = 'mt-2 pt-2 border-t border-slate-800 text-[11px] text-slate-400';
+        m.textContent = meta;
+        div.appendChild(m);
+      }
+      feed.appendChild(div);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function sendQuick(text) {
+      document.getElementById('msgInput').value = text;
+      sendChat();
+    }
+
+    async function sendChat() {
+      const input = document.getElementById('msgInput');
+      const message = input.value.trim();
+      if (!message) return;
+      input.value = '';
+      appendBubble('user', message);
+
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message })
+      });
+      const data = await res.json();
+      const agents = (data.delegated_agents || []).map(a => a.agent).join(', ');
+      appendBubble('bot', data.reply || JSON.stringify(data), `Mode: ${data.mode} • Agents: ${agents}`);
+    }
+  </script>
+</body>
+</html>

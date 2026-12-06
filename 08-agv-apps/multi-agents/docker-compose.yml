@@ -1,0 +1,32 @@
+services:
+  multi-agents:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orbit-multi-agents
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    network_mode: host
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - AGENT_HUB_API_KEY=${AGENT_HUB_API_KEY:-}
+      - ADBLOCK_API_URL=${ADBLOCK_API_URL:-http://127.0.0.1:8053}
+      - REMOTE_API_URL=${REMOTE_API_URL:-http://127.0.0.1:8040}
+      - REMOTE_API_TOKEN=${REMOTE_API_TOKEN:-}
+      - POS_API_URL=${POS_API_URL:-http://127.0.0.1:8060}
+      - POS_BACKUP_KEY=${POS_BACKUP_KEY:-}
+      - TRADING_API_URL=${TRADING_API_URL:-http://127.0.0.1:8070}
+      - BRIEFING_DATA_PATH=/briefing-dist/data.json
+    volumes:
+      - /srv/orbit-pi/08-agv-apps/morning-briefing/dist:/briefing-dist:ro
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
