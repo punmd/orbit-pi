@@ -3,64 +3,230 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OrbitPi Multi-Agent Command Hub</title>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <title>OrbitPi — Personal Command Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600;700&family=Fira+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --color-bg: #0F172A;
+      --color-card: rgba(27, 35, 54, 0.78);
+      --color-muted: #272F42;
+      --color-accent: #22C55E;
+      --color-accent-ink: #0F172A;
+      --color-fg: #F8FAFC;
+      --color-muted-fg: #94A3B8;
+      --color-border: rgba(148, 163, 184, 0.18);
+      --color-destructive: #EF4444;
+    }
+    body {
+      background-color: var(--color-bg);
+      background-image:
+        radial-gradient(circle at 12% 10%, rgba(34, 197, 94, 0.10), transparent 36%),
+        radial-gradient(circle at 88% 8%, rgba(56, 189, 248, 0.08), transparent 38%);
+      color: var(--color-fg);
+      font-family: "IBM Plex Sans Thai", "Fira Sans", system-ui, sans-serif;
+    }
+    .font-mono-head { font-family: "Fira Code", "IBM Plex Sans Thai", monospace; }
+    .glass-card {
+      background: var(--color-card);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--color-border);
+      transition: border-color 200ms ease, box-shadow 200ms ease;
+    }
+    .glass-card:hover {
+      border-color: rgba(148, 163, 184, 0.34);
+    }
+    .btn-primary {
+      background: var(--color-accent);
+      color: var(--color-accent-ink);
+      transition: opacity 200ms ease, transform 200ms ease;
+    }
+    .btn-primary:hover { opacity: 0.92; transform: translateY(-1px); }
+    .focus-ring:focus-visible { outline: 2px solid #F8FAFC; outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen p-4 sm:p-6" style="font-family:'IBM Plex Sans Thai',sans-serif;">
-  <div class="max-w-4xl mx-auto space-y-5">
-    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-      <div>
-        <div class="text-xs text-sky-400 font-semibold">OrbitPi AI Control Plane</div>
-        <h1 class="text-2xl font-bold text-white">Multi-Agent Command Hub</h1>
+<body class="min-h-screen antialiased selection:bg-emerald-500/30">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 lg:py-7 grid lg:grid-cols-12 gap-5">
+
+    <!-- Left Sidebar: Unified OrbitPi Service Launcher -->
+    <aside class="lg:col-span-4 space-y-4">
+      <div class="glass-card rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 2v3m0 14v3M4.93 4.93l2.12 2.12m9.9 9.9l2.12 2.12M2 12h3m14 0h3M4.93 19.07l2.12-2.12m9.9-9.9l2.12-2.12" />
+              </svg>
+            </div>
+            <div>
+              <h1 class="font-mono-head text-lg font-bold tracking-tight text-white">OrbitPi</h1>
+              <p class="text-xs text-slate-400">Personal Command Center</p>
+            </div>
+          </div>
+          <span id="aiBadge" class="font-mono-head text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            ONLINE
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1 text-xs">
+          <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+            <div class="text-slate-400">Active Host</div>
+            <div id="hostLabel" class="font-mono-head text-slate-100 font-semibold mt-0.5 truncate">-</div>
+          </div>
+          <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+            <div class="text-slate-400">AI Coordinator</div>
+            <div id="modelLabel" class="font-mono-head text-emerald-400 font-semibold mt-0.5 truncate">loading...</div>
+          </div>
+        </div>
       </div>
-      <div class="flex flex-wrap gap-1.5 text-[11px]">
-        <span class="px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">Coordinator</span>
-        <span class="px-2.5 py-1 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">Ops & Remote</span>
-        <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">POS</span>
-        <span class="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Market & Gold</span>
-        <span class="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">Briefing</span>
-      </div>
-    </header>
 
-    <!-- Quick Commands -->
-    <div class="flex flex-wrap gap-2">
-      <button onclick="sendQuick('เช็กสถานะระบบทั้งหมด')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">เช็กสถานะระบบทั้งหมด</button>
-      <button onclick="sendQuick('สรุปข่าวเช้าและเทรนด์ไทยวันนี้')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">สรุปข่าวเช้า & เทรนด์</button>
-      <button onclick="sendQuick('ดูราคาทอง ตลาดหุ้น และสถานะบอตเทรดทอง')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">ตลาด & บอตเทรดทอง</button>
-      <button onclick="sendQuick('เช็กยอดขาย POS วันนี้')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">ยอดขาย POS</button>
-      <button onclick="sendQuick('ดูสถิติ Ad Blocker')" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">สถิติ Ad Blocker</button>
-    </div>
+      <!-- App Launcher Grid -->
+      <nav aria-label="OrbitPi Services" class="glass-card rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-mono-head text-xs font-semibold uppercase tracking-wider text-slate-400">Modules & Services</h2>
+          <span class="text-[11px] text-slate-500">Auto LAN / Tailscale</span>
+        </div>
+        <div id="serviceLinks" class="grid grid-cols-2 gap-2.5"></div>
+      </nav>
+    </aside>
 
-    <!-- Chat Feed -->
-    <div id="feed" class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 min-h-[340px] max-h-[520px] overflow-y-auto space-y-4 text-sm">
-      <div class="text-slate-400 text-xs">พิมพ์คำสั่งภาษาไทยหรืออังกฤษเพื่อให้ Coordinator Agent กระจายงานไปยัง Specialist Agents...</div>
-    </div>
+    <!-- Main Area: Multi-Agent Command Console -->
+    <main class="lg:col-span-8 flex flex-col gap-4">
+      <!-- Agent Roster Bar -->
+      <section class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+            <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+          </svg>
+          <div>
+            <h2 class="font-mono-head text-sm font-semibold text-white">Multi-Agent Command Hub</h2>
+            <p class="text-xs text-slate-400">1 Coordinator + 4 Specialist Agents เชื่อมข้อมูลสดจากทุกโมดูล</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5 font-mono-head text-[11px]">
+          <span class="px-2.5 py-1 rounded-lg bg-slate-800/90 text-emerald-300 border border-emerald-500/25">Briefing</span>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-800/90 text-amber-300 border border-amber-500/25">Market/Gold</span>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-800/90 text-sky-300 border border-sky-500/25">POS</span>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-800/90 text-violet-300 border border-violet-500/25">Ops/Remote</span>
+        </div>
+      </section>
 
-    <!-- Input Bar -->
-    <form onsubmit="event.preventDefault(); sendChat();" class="flex gap-2">
-      <input id="msgInput" type="text" placeholder="เช่น เช็กสถานะระบบทั้งหมด, ยอดขาย POS วันนี้, ปลุก PC..."
-             class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-sky-500" />
-      <button type="submit" class="px-5 py-3 bg-sky-600 hover:bg-sky-500 rounded-xl text-sm font-semibold">ส่งคำสั่ง</button>
-    </form>
+      <!-- Quick Command Chips (min-h 44px touch target) -->
+      <section class="flex flex-wrap gap-2" aria-label="Quick Commands">
+        <button type="button" onclick="sendQuick('เช็กสถานะระบบทั้งหมด')"
+                class="cursor-pointer focus-ring min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-100 inline-flex items-center gap-2 transition">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          เช็กสถานะระบบทั้งหมด
+        </button>
+        <button type="button" onclick="sendQuick('สรุปข่าวเช้าและเทรนด์ไทยวันนี้')"
+                class="cursor-pointer focus-ring min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-100 inline-flex items-center gap-2 transition">
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/></svg>
+          สรุปข่าวเช้า &amp; เทรนด์
+        </button>
+        <button type="button" onclick="sendQuick('ดูราคาทอง ตลาดหุ้น และสถานะบอตเทรดทอง')"
+                class="cursor-pointer focus-ring min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-100 inline-flex items-center gap-2 transition">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+          ตลาด &amp; บอตเทรดทอง
+        </button>
+        <button type="button" onclick="sendQuick('เช็กยอดขาย POS วันนี้')"
+                class="cursor-pointer focus-ring min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-100 inline-flex items-center gap-2 transition">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          ยอดขาย POS
+        </button>
+        <button type="button" onclick="sendQuick('ดูสถิติ Ad Blocker')"
+                class="cursor-pointer focus-ring min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-100 inline-flex items-center gap-2 transition">
+          <svg class="w-4 h-4 text-violet-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          สถิติ Ad Blocker
+        </button>
+      </section>
+
+      <!-- Chat Feed -->
+      <section class="glass-card rounded-2xl p-4 sm:p-5 flex-1 flex flex-col justify-between min-h-[420px]">
+        <div id="feed" role="log" aria-live="polite" class="space-y-4 overflow-y-auto max-h-[520px] pr-1">
+          <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 text-xs text-slate-300 leading-relaxed">
+            พร้อมรับคำสั่งแล้วครับ กดปุ่มคำสั่งด่วนด้านบน หรือพิมพ์คำสั่งภาษาไทย/อังกฤษเพื่อให้ <span class="text-emerald-400 font-semibold">Coordinator Agent</span> กระจายงานไปยัง Specialist Agents ทันที
+          </div>
+        </div>
+
+        <!-- Input Bar -->
+        <form onsubmit="event.preventDefault(); sendChat();" class="mt-4 pt-3 border-t border-slate-800/90 flex gap-2.5">
+          <label for="msgInput" class="sr-only">พิมพ์คำสั่งถึง OrbitPi Multi-Agents</label>
+          <input id="msgInput" type="text" autocomplete="off"
+                 placeholder="พิมพ์คำสั่ง เช่น เช็กสถานะระบบทั้งหมด, ยอดขาย POS วันนี้, สำรอง POS..."
+                 class="focus-ring flex-1 min-h-[44px] bg-slate-950/90 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-400" />
+          <button id="sendBtn" type="submit"
+                  class="cursor-pointer focus-ring btn-primary min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            ส่งคำสั่ง
+          </button>
+        </form>
+      </section>
+    </main>
   </div>
 
   <script>
+    const host = window.location.hostname || '127.0.0.1';
+    document.getElementById('hostLabel').textContent = host;
+
+    const services = [
+      { name: 'Morning Briefing', port: 8080, path: '/', tag: 'News & AI', color: 'text-sky-400' },
+      { name: 'Self-Hosted POS', port: 8060, path: '/', tag: 'Sales DB', color: 'text-emerald-400' },
+      { name: 'Gold Trading Bot', port: 8070, path: '/status', tag: 'XAUUSD', color: 'text-amber-400' },
+      { name: 'Remote Control', port: 8040, path: '/', tag: 'WoL / MQTT', color: 'text-violet-400' },
+      { name: 'n8n Automation', port: 5678, path: '/', tag: 'Workflows', color: 'text-rose-400' },
+      { name: 'Portainer', port: 9000, path: '/', tag: 'Docker UI', color: 'text-cyan-400' },
+      { name: 'FileBrowser', port: 8085, path: '/', tag: 'Cloud Files', color: 'text-indigo-400' },
+      { name: 'Ad Blocker API', port: 8053, path: '/stats', tag: 'DNS Stats', color: 'text-lime-400' }
+    ];
+
+    document.getElementById('serviceLinks').innerHTML = services.map(s => `
+      <a href="http://${host}:${s.port}${s.path}" target="_blank" rel="noopener noreferrer"
+         class="cursor-pointer focus-ring min-h-[56px] bg-slate-900/75 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-600 rounded-xl p-3 flex flex-col justify-between transition">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-xs font-semibold text-slate-100 truncate">${s.name}</span>
+          <span class="font-mono-head text-[10px] ${s.color}">:${s.port}</span>
+        </div>
+        <span class="text-[11px] text-slate-400 mt-1">${s.tag}</span>
+      </a>
+    `).join('');
+
+    fetch('/health').then(r => r.json()).then(d => {
+      document.getElementById('modelLabel').textContent = d.model || 'fallback';
+    }).catch(() => {
+      document.getElementById('modelLabel').textContent = 'offline';
+    });
+
     const feed = document.getElementById('feed');
-    function appendBubble(role, text, meta) {
-      const div = document.createElement('div');
-      div.className = role === 'user'
-        ? 'ml-auto max-w-[80%] bg-sky-600/20 border border-sky-500/30 rounded-2xl px-4 py-2.5 text-slate-100'
-        : 'mr-auto max-w-[92%] bg-slate-950/90 border border-slate-800 rounded-2xl px-4 py-3 text-slate-200 whitespace-pre-line';
-      div.textContent = text;
-      if (meta) {
-        const m = document.createElement('div');
-        m.className = 'mt-2 pt-2 border-t border-slate-800 text-[11px] text-slate-400';
-        m.textContent = meta;
-        div.appendChild(m);
+
+    function appendBubble(role, text, agents, mode) {
+      const wrap = document.createElement('div');
+      if (role === 'user') {
+        wrap.className = 'ml-auto max-w-[82%] bg-emerald-500/15 border border-emerald-500/30 rounded-2xl px-4 py-3 text-sm text-slate-100';
+        wrap.textContent = text;
+      } else {
+        wrap.className = 'mr-auto max-w-[95%] bg-slate-950/85 border border-slate-800 rounded-2xl px-4 py-3.5 text-sm text-slate-200 leading-relaxed whitespace-pre-line space-y-2.5';
+        const body = document.createElement('div');
+        body.textContent = text;
+        wrap.appendChild(body);
+        if (agents && agents.length) {
+          const footer = document.createElement('div');
+          footer.className = 'pt-2.5 border-t border-slate-800/90 flex flex-wrap items-center gap-1.5 text-[11px]';
+          footer.innerHTML = `<span class="font-mono-head text-emerald-400 mr-1">${mode || ''}</span>` +
+            agents.map(a => `<span class="px-2 py-0.5 rounded-md ${a.ok ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25' : 'bg-rose-500/15 text-rose-300 border border-rose-500/25'}">${a.agent}</span>`).join('');
+          wrap.appendChild(footer);
+        }
       }
-      feed.appendChild(div);
+      feed.appendChild(wrap);
       feed.scrollTop = feed.scrollHeight;
+      return wrap;
     }
 
     function sendQuick(text) {
@@ -70,19 +236,33 @@
 
     async function sendChat() {
       const input = document.getElementById('msgInput');
+      const btn = document.getElementById('sendBtn');
       const message = input.value.trim();
       if (!message) return;
-      input.value = '';
-      appendBubble('user', message);
 
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message })
-      });
-      const data = await res.json();
-      const agents = (data.delegated_agents || []).map(a => a.agent).join(', ');
-      appendBubble('bot', data.reply || JSON.stringify(data), `Mode: ${data.mode} • Agents: ${agents}`);
+      input.value = '';
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+      appendBubble('user', message);
+      const loading = appendBubble('bot', 'กำลังกระจายงานไปยัง Specialist Agents และรวบรวมข้อมูล...');
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message })
+        });
+        const data = await res.json();
+        loading.remove();
+        appendBubble('bot', data.reply || JSON.stringify(data), data.delegated_agents, data.mode);
+      } catch (err) {
+        loading.remove();
+        appendBubble('bot', 'เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+        input.focus();
+      }
     }
   </script>
 </body>
