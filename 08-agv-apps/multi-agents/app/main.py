@@ -1,10 +1,15 @@
-"""OrbitPi Multi-Agent Command Hub — FastAPI Server & Web Chat UI."""
+"""OrbitPi Unified Home Portal & Multi-Agent Command Hub — FastAPI Server."""
 from __future__ import annotations
 
+import asyncio
+import json
 import os
+import platform
+import shutil
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
+import httpx
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -13,11 +18,95 @@ from app.config import HubConfig
 from app.orchestrator import handle_user_message
 
 API_KEY = os.getenv("AGENT_HUB_API_KEY", "").strip()
-app = FastAPI(title="OrbitPi Multi-Agent Command Hub", version="1.0.0")
+app = FastAPI(title="OrbitPi Command Center & Multi-Agent Hub", version="2.0.0")
 
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
+
+
+def _read_pi_hardware() -> Dict[str, Any]:
+    """Read real Raspberry Pi 4 hardware telemetry directly from /proc & /sys (zero extra deps)."""
+    cpu_temp_c: Optional[float] = None
+    temp_path = Path("/sys/class/thermal/thermal_zone0/temp")
+    if temp_path.is_file():
+        try:
+            cpu_temp_c = round(int(temp_path.read_text().strip()) / 1000.0, 1)
+        except Exception:
+            pass
+
+    mem_total_gb = mem_used_gb = mem_pct = 0.0
+    meminfo = Path("/proc/meminfo")
+    if meminfo.is_file():
+        try:
+            vals: Dict[str, int] = {}
+            for line in meminfo.read_text().splitlines():
+                parts = line.split()
+                if len(parts) >= 2:
+                    vals[parts[0].rstrip(":")] = int(parts[1])
+            total_kb = vals.get("MemTotal", 0)
+            avail_kb = vals.get("MemAvailable", vals.get("MemFree", 0))
+            if total_kb > 0:
+                used_kb = max(total_kb - avail_kb, 0)
+                mem_total_gb = round(total_kb / (1024 * 1024), 2)
+                mem_used_gb = round(used_kb / (1024 * 1024), 2)
+                mem_pct = round((used_kb / total_kb) * 100.0, 1)
+        except Exception:
+            pass
+
+    load_1m = 0.0
+    loadavg = Path("/proc/loadavg")
+    if loadavg.is_file():
+        try:
+            load_1m = float(loadavg.read_text().split()[0])
+        except Exception:
+            pass
+
+    uptime_sec = 0
+    uptime_file = Path("/proc/uptime")
+    if uptime_file.is_file():
+        try:
+            uptime_sec = int(float(uptime_file.read_text().split()[0]))
+        except Exception:
+            pass
+
+    disk = shutil.disk_usage("/")
+    disk_total_gb = round(disk.total / (1024**3), 1)
+    disk_used_gb = round(disk.used / (1024**3), 1)
+    disk_pct = round((disk.used / disk.total) * 100.0, 1) if disk.total else 0.0
+
+    return {
+        "hostname": platform.node(),
+        "arch": platform.machine(),
+        "cpu_temp_c": cpu_temp_c,
+        "load_1m": load_1m,
+        "cpu_cores": os.cpu_count() or 4,
+        "mem_used_gb": mem_used_gb,
+        "mem_total_gb": mem_total_gb,
+        "mem_percent": mem_pct,
+        "disk_used_gb": disk_used_gb,
+        "disk_total_gb": disk_total_gb,
+        "disk_percent": disk_pct,
+        "uptime_sec": uptime_sec,
+    }
+
+
+async def _probe_json(client: httpx.AsyncClient, url: str) -> Dict[str, Any]:
+    try:
+        r = await client.get(url)
+        if r.status_code < 400:
+            return {"online": True, "data": r.json()}
+        return {"online": False}
+    except Exception:
+        return {"online": False}
+
+
+async def _probe_http(client: httpx.AsyncClient, url: str) -> bool:
+    try:
+        r = await client.get(url)
+        return r.status_code < 500
+    except Exception:
+        return False
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -39,6 +128,58 @@ def health():
             "Market & Trading Agent",
             "Briefing & Trends Agent",
         ],
+    }
+
+
+@app.get("/api/overview")
+async def system_overview():
+    """Aggregated real-time Raspberry Pi 4 hardware + OrbitPi module status for Home Portal."""
+    cfg = HubConfig()
+    hw = _read_pi_hardware()
+
+    async with httpx.AsyncClient(timeout=2.0) as client:
+        adblock, remote, pos, trading, n8n_ok, portainer_ok, fb_ok, briefing_ok = await asyncio.gather(
+            _probe_json(client, f"{cfg.adblock_url}/stats"),
+            _probe_json(client, f"{cfg.remote_url}/health"),
+            _probe_json(client, f"{cfg.pos_url}/api/summary/today"),
+            _probe_json(client, f"{cfg.trading_url}/status"),
+            _probe_http(client, "http://127.0.0.1:5678"),
+            _probe_http(client, "http://127.0.0.1:9000"),
+            _probe_http(client, "http://127.0.0.1:8085"),
+            _probe_http(client, "http://127.0.0.1:8080"),
+        )
+
+    briefing_data = None
+    if cfg.briefing_path.is_file():
+        try:
+            raw = json.loads(cfg.briefing_path.read_text(encoding="utf-8"))
+            briefing_data = {
+                "generated_at": raw.get("generated_at"),
+                "headline": raw.get("summary", {}).get("headline"),
+                "is_ai": raw.get("summary", {}).get("is_ai"),
+                "model": raw.get("summary", {}).get("model"),
+                "indices": raw.get("markets", {}).get("indices", []),
+            }
+        except Exception:
+            pass
+
+    return {
+        "hardware": hw,
+        "ai": {
+            "enabled": bool(cfg.gemini_api_key),
+            "model": cfg.gemini_model if cfg.gemini_api_key else "fallback",
+        },
+        "modules": {
+            "adblock": adblock,
+            "remote": remote,
+            "pos": pos,
+            "trading": trading,
+            "n8n": {"online": n8n_ok},
+            "portainer": {"online": portainer_ok},
+            "filebrowser": {"online": fb_ok},
+            "briefing_web": {"online": briefing_ok},
+        },
+        "briefing": briefing_data,
     }
 
 

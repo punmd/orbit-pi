@@ -23,6 +23,7 @@ services:
       - BRIEFING_DATA_PATH=/briefing-dist/data.json
     volumes:
       - /srv/orbit-pi/08-agv-apps/morning-briefing/dist:/briefing-dist:ro
+      - /sys/class/thermal:/sys/class/thermal:ro
     tmpfs:
       - /tmp
     logging:
