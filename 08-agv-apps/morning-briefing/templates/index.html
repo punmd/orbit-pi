@@ -1,247 +1,300 @@
 <!DOCTYPE html>
-<html lang="th" class="dark">
+<html lang="th" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OrbitPi — Personal Morning Briefing</title>
+  <title>OrbitPi — Morning Briefing</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600;700&family=Fira+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Noto+Serif+Thai:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --color-bg: #0F172A;
-      --color-card: rgba(27, 35, 54, 0.78);
-      --color-accent: #22C55E;
-      --color-fg: #F8FAFC;
-      --color-muted-fg: #94A3B8;
-      --color-border: rgba(148, 163, 184, 0.18);
+      --bg-base: #F4F1EA;
+      --mesh-1: rgba(217, 119, 87, 0.28);
+      --mesh-2: rgba(251, 191, 120, 0.28);
+      --mesh-3: rgba(147, 197, 253, 0.24);
+      --mesh-4: rgba(167, 243, 208, 0.20);
+
+      --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.40) 100%);
+      --glass-chip: rgba(255, 255, 255, 0.58);
+      --glass-hover: rgba(255, 255, 255, 0.84);
+      --glass-border: rgba(255, 255, 255, 0.74);
+      --glass-specular: inset 0 1.5px 0 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 0 rgba(255, 255, 255, 0.30);
+      --glass-shadow: 0 14px 36px rgba(20, 20, 19, 0.08), 0 2px 8px rgba(20, 20, 19, 0.04);
+
+      --text-primary: #141413;
+      --text-secondary: #4D4B46;
+      --text-muted: #78756E;
+      --divider: rgba(20, 20, 19, 0.08);
+      --accent: #D97757;
+      --accent-soft: rgba(217, 119, 87, 0.16);
+      --green: #1E7B46;
+      --green-soft: rgba(30, 123, 70, 0.14);
+      --red: #B8423A;
+      --red-soft: rgba(184, 66, 58, 0.14);
     }
+
+    [data-theme="dark"] {
+      --bg-base: #1A1918;
+      --mesh-1: rgba(217, 119, 87, 0.26);
+      --mesh-2: rgba(234, 179, 8, 0.14);
+      --mesh-3: rgba(99, 102, 241, 0.22);
+      --mesh-4: rgba(16, 185, 129, 0.14);
+
+      --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+      --glass-chip: rgba(255, 255, 255, 0.08);
+      --glass-hover: rgba(255, 255, 255, 0.16);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.26), inset 0 -1px 0 0 rgba(255, 255, 255, 0.06);
+      --glass-shadow: 0 20px 44px rgba(0, 0, 0, 0.42), 0 2px 10px rgba(0, 0, 0, 0.24);
+
+      --text-primary: #F5F3EE;
+      --text-secondary: #C4C1B8;
+      --text-muted: #939087;
+      --divider: rgba(255, 255, 255, 0.08);
+      --accent: #E08263;
+      --accent-soft: rgba(224, 130, 99, 0.20);
+      --green: #69D195;
+      --green-soft: rgba(105, 209, 149, 0.16);
+      --red: #F08078;
+      --red-soft: rgba(240, 128, 120, 0.16);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background-color: var(--color-bg);
+      background-color: var(--bg-base);
       background-image:
-        radial-gradient(circle at 10% 8%, rgba(34, 197, 94, 0.10), transparent 34%),
-        radial-gradient(circle at 90% 10%, rgba(56, 189, 248, 0.08), transparent 36%);
-      color: var(--color-fg);
-      font-family: "IBM Plex Sans Thai", "Fira Sans", system-ui, sans-serif;
+        radial-gradient(ellipse 52% 48% at 14% 10%, var(--mesh-1), transparent 70%),
+        radial-gradient(ellipse 46% 42% at 86% 14%, var(--mesh-3), transparent 70%),
+        radial-gradient(ellipse 50% 46% at 74% 88%, var(--mesh-2), transparent 70%),
+        radial-gradient(ellipse 40% 38% at 18% 85%, var(--mesh-4), transparent 70%);
+      background-attachment: fixed;
+      color: var(--text-primary);
+      font-family: "IBM Plex Sans Thai", "Inter", system-ui, sans-serif;
+      min-height: 100vh;
+      transition: background-color 220ms ease, color 220ms ease;
+      -webkit-font-smoothing: antialiased;
     }
-    .font-mono-head { font-family: "Fira Code", "IBM Plex Sans Thai", monospace; font-variant-numeric: tabular-nums; }
-    .glass-card {
-      background: var(--color-card);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid var(--color-border);
-      transition: border-color 200ms ease, box-shadow 200ms ease;
+    .font-serif { font-family: "Newsreader", "Noto Serif Thai", Georgia, serif; }
+    .font-mono { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; }
+
+    .container { max-width: 1120px; margin: 0 auto; padding: 24px 18px 48px; display: flex; flex-direction: column; gap: 18px; }
+    .liquid-glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(28px) saturate(185%);
+      -webkit-backdrop-filter: blur(28px) saturate(185%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      border-radius: 24px;
     }
-    .glass-card:hover { border-color: rgba(148, 163, 184, 0.34); }
-    a:focus-visible, button:focus-visible { outline: 2px solid #F8FAFC; outline-offset: 2px; }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+
+    .header { padding: 20px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .kicker { font-size: 11.5px; font-weight: 600; color: var(--accent); letter-spacing: 0.06em; text-transform: uppercase; }
+    .header h1 { font-size: clamp(24px, 3.2vw, 32px); font-weight: 500; margin-top: 2px; }
+    .header-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 7px 13px; border-radius: 999px; font-size: 12px;
+      background: var(--glass-chip); border: 1px solid var(--glass-border); box-shadow: var(--glass-specular);
+      color: var(--text-secondary);
     }
+    .pill.ai { color: var(--accent); background: var(--accent-soft); }
+    .theme-btn {
+      cursor: pointer; min-height: 38px; padding: 7px 14px; border-radius: 999px;
+      background: var(--glass-chip); border: 1px solid var(--glass-border); box-shadow: var(--glass-specular);
+      color: var(--text-primary); font-size: 12.5px; font-weight: 500;
+      display: inline-flex; align-items: center; gap: 6px; transition: all 160ms ease;
+    }
+    .theme-btn:hover { background: var(--glass-hover); transform: translateY(-1px); }
+
+    .ticker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; }
+    .ticker-card { padding: 16px 18px; border-radius: 22px; }
+    .ticker-top { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--text-muted); }
+    .ticker-val { font-size: 21px; font-weight: 600; margin-top: 8px; }
+    .ticker-sub { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+    .delta-up { background: var(--green-soft); color: var(--green); padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .delta-down { background: var(--red-soft); color: var(--red); padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+
+    .watchlist { padding: 12px 18px; border-radius: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .wl-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--glass-chip); border: 1px solid var(--glass-border); font-size: 12.5px; }
+
+    .main-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+    .summary-card { padding: 24px 26px; }
+    .summary-card h2 { font-size: 22px; font-weight: 500; line-height: 1.4; margin-top: 6px; }
+    .sec-title { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 18px 0 8px; }
+    .bullets { list-style: none; display: flex; flex-direction: column; gap: 9px; font-size: 14.5px; line-height: 1.68; color: var(--text-secondary); }
+    .bullets li { padding-left: 14px; position: relative; }
+    .bullets li::before { content: ""; position: absolute; left: 0; top: 10px; width: 5px; height: 5px; border-radius: 99px; background: var(--accent); }
+
+    .trends-col { display: flex; flex-direction: column; gap: 16px; }
+    .trend-card { padding: 20px 22px; }
+    .trend-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .trend-tag { padding: 6px 12px; border-radius: 999px; font-size: 12.5px; background: var(--glass-chip); border: 1px solid var(--glass-border); box-shadow: var(--glass-specular); color: var(--text-secondary); }
+
+    .news-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .news-card { padding: 20px 22px; }
+    .news-list { list-style: none; margin-top: 10px; }
+    .news-item { padding: 10px 0; border-bottom: 1px solid var(--divider); }
+    .news-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .news-item a { text-decoration: none; color: var(--text-primary); font-size: 14px; line-height: 1.5; display: block; transition: color 150ms ease; }
+    .news-item a:hover { color: var(--accent); }
+    .news-src { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+
+    footer { text-align: center; font-size: 12px; color: var(--text-muted); padding-top: 8px; }
+    @media (max-width: 900px) { .main-grid, .news-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
-<body class="min-h-screen antialiased selection:bg-emerald-500/30">
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-5">
-
-    <!-- Header -->
-    <header class="glass-card rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3.5">
-        <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
-          </svg>
-        </div>
-        <div>
-          <div class="font-mono-head text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-            OrbitPi Personal Command Center
-          </div>
-          <h1 class="font-mono-head text-xl sm:text-2xl font-bold tracking-tight text-white">Morning Briefing Dashboard</h1>
-        </div>
+<body>
+  <main class="container">
+    <header class="liquid-glass header">
+      <div>
+        <div class="kicker">OrbitPi Personal Command Center</div>
+        <h1 class="font-serif">Morning Briefing Dashboard</h1>
       </div>
-
-      <div class="flex flex-wrap items-center gap-2.5">
+      <div class="header-right">
         {% if summary.is_ai %}
-        <span class="font-mono-head inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3z"/></svg>
-          AI Summary ({{ summary.model }})
-        </span>
+        <span class="pill ai font-mono">AI • {{ summary.model }}</span>
         {% else %}
-        <span class="font-mono-head inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-          Fallback Mode
-        </span>
+        <span class="pill font-mono">Fallback Mode</span>
         {% endif %}
-        <div class="font-mono-head text-xs text-slate-300 bg-slate-900/80 border border-slate-700/80 rounded-xl px-3.5 py-1.5">
-          {{ generated_at }}
-        </div>
+        <span class="pill font-mono">{{ generated_at }}</span>
+        <button type="button" class="theme-btn" onclick="toggleTheme()">
+          <span id="themeText">Dark Glass</span>
+        </button>
       </div>
     </header>
 
-    <!-- Phase 2 Optional Unified OrbitPi System Status -->
     {% if orbitpi_status %}
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <section class="ticker-grid">
       {% if orbitpi_status.trading_bot %}
-      <div class="glass-card rounded-2xl p-4">
-        <div class="text-xs text-amber-400 font-semibold">Gold Trading Bot</div>
-        <div class="font-mono-head text-lg font-bold mt-1">{{ orbitpi_status.trading_bot.status }}</div>
-        <div class="text-xs text-slate-400">PnL วันนี้: {{ orbitpi_status.trading_bot.pnl }}</div>
-      </div>
+      <div class="liquid-glass ticker-card"><div class="ticker-top"><span>Gold Bot</span></div><div class="font-mono ticker-val">{{ orbitpi_status.trading_bot.status }}</div><div class="ticker-sub">PnL: {{ orbitpi_status.trading_bot.pnl }}</div></div>
       {% endif %}
       {% if orbitpi_status.pos %}
-      <div class="glass-card rounded-2xl p-4">
-        <div class="text-xs text-emerald-400 font-semibold">ยอดขายหน้าร้าน (POS)</div>
-        <div class="font-mono-head text-lg font-bold mt-1">{{ orbitpi_status.pos.revenue }}</div>
-        <div class="text-xs text-slate-400">{{ orbitpi_status.pos.orders }} บิล</div>
-      </div>
+      <div class="liquid-glass ticker-card"><div class="ticker-top"><span>POS Today</span></div><div class="font-mono ticker-val">{{ orbitpi_status.pos.revenue }}</div><div class="ticker-sub">{{ orbitpi_status.pos.orders }} บิล</div></div>
       {% endif %}
       {% if orbitpi_status.adblock %}
-      <div class="glass-card rounded-2xl p-4">
-        <div class="text-xs text-sky-400 font-semibold">OrbitPi Ad Blocker</div>
-        <div class="font-mono-head text-lg font-bold mt-1">{{ orbitpi_status.adblock.blocked_queries }} บล็อก</div>
-        <div class="text-xs text-slate-400">จากทั้งหมด {{ orbitpi_status.adblock.total_queries }} queries</div>
-      </div>
+      <div class="liquid-glass ticker-card"><div class="ticker-top"><span>Ad Blocker</span></div><div class="font-mono ticker-val">{{ orbitpi_status.adblock.blocked_queries }}</div><div class="ticker-sub">Blocked queries</div></div>
       {% endif %}
       {% if orbitpi_status.remote %}
-      <div class="glass-card rounded-2xl p-4">
-        <div class="text-xs text-violet-400 font-semibold">Remote Devices</div>
-        <div class="font-mono-head text-lg font-bold mt-1">{{ orbitpi_status.remote.online_count }} ออนไลน์</div>
-        <div class="text-xs text-slate-400">{{ orbitpi_status.remote.note }}</div>
-      </div>
+      <div class="liquid-glass ticker-card"><div class="ticker-top"><span>Remote</span></div><div class="font-mono ticker-val">{{ orbitpi_status.remote.online_count }}</div><div class="ticker-sub">{{ orbitpi_status.remote.note }}</div></div>
       {% endif %}
     </section>
     {% endif %}
 
-    <!-- Bento Row 1: Market Indices -->
-    <section aria-label="Market Indices" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+    <section class="ticker-grid">
       {% for m in markets.indices %}
-      <div class="glass-card rounded-2xl p-4 flex flex-col justify-between">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-medium text-slate-300">{{ m.label }}</span>
+      <div class="liquid-glass ticker-card">
+        <div class="ticker-top">
+          <span>{{ m.label }}</span>
           {% if m.ok %}
             {% if m.change_pct >= 0 %}
-            <span class="font-mono-head text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">+{{ "%.2f"|format(m.change_pct) }}%</span>
+            <span class="delta-up font-mono">+{{ "%.2f"|format(m.change_pct) }}%</span>
             {% else %}
-            <span class="font-mono-head text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">{{ "%.2f"|format(m.change_pct) }}%</span>
+            <span class="delta-down font-mono">{{ "%.2f"|format(m.change_pct) }}%</span>
             {% endif %}
           {% else %}
-            <span class="font-mono-head text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">--</span>
+            <span class="font-mono">--</span>
           {% endif %}
         </div>
-        <div class="font-mono-head mt-3 text-xl font-bold tracking-tight text-white">
-          {% if m.ok %}{{ "{:,.2f}".format(m.price) }}{% else %}N/A{% endif %}
-        </div>
-        <div class="font-mono-head text-[11px] text-slate-400 mt-1">{{ m.symbol }} • {{ m.unit }}</div>
+        <div class="font-mono ticker-val">{% if m.ok %}{{ "{:,.2f}".format(m.price) }}{% else %}N/A{% endif %}</div>
+        <div class="font-mono ticker-sub">{{ m.symbol }} • {{ m.unit }}</div>
       </div>
       {% endfor %}
     </section>
 
-    <!-- Watchlist Strip -->
     {% if markets.watchlist %}
-    <section aria-label="Stock Watchlist" class="glass-card rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2.5">
-      <span class="font-mono-head text-xs font-semibold uppercase tracking-wider text-slate-400 mr-1">Watchlist</span>
+    <section class="liquid-glass watchlist">
+      <span class="kicker" style="color:var(--text-muted); margin-right:4px;">Watchlist</span>
       {% for w in markets.watchlist %}
-      <div class="inline-flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5 text-xs">
-        <span class="font-semibold text-slate-100">{{ w.label }}</span>
+      <div class="wl-chip">
+        <strong>{{ w.label }}</strong>
         {% if w.ok %}
-          <span class="font-mono-head text-slate-300">{{ "{:,.2f}".format(w.price) }} {{ w.unit }}</span>
-          {% if w.change_pct >= 0 %}
-          <span class="font-mono-head text-emerald-400 font-semibold">+{{ "%.2f"|format(w.change_pct) }}%</span>
-          {% else %}
-          <span class="font-mono-head text-rose-400 font-semibold">{{ "%.2f"|format(w.change_pct) }}%</span>
-          {% endif %}
+          <span class="font-mono">{{ "{:,.2f}".format(w.price) }} {{ w.unit }}</span>
+          <span class="font-mono" style="color:{{ 'var(--green)' if w.change_pct >= 0 else 'var(--red)' }}; font-weight:600;">
+            {{ '+' if w.change_pct >= 0 else '' }}{{ "%.2f"|format(w.change_pct) }}%
+          </span>
         {% else %}
-          <span class="font-mono-head text-slate-500">N/A</span>
+          <span class="font-mono">N/A</span>
         {% endif %}
       </div>
       {% endfor %}
     </section>
     {% endif %}
 
-    <!-- Bento Row 2: Executive Summary + Social Pulse -->
-    <section class="grid lg:grid-cols-12 gap-4">
-      <article class="lg:col-span-7 glass-card rounded-2xl p-6 space-y-4 border-emerald-500/25">
-        <div class="flex items-center gap-2 text-emerald-400">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          <span class="font-mono-head text-xs font-semibold uppercase tracking-wider">Executive Summary</span>
-        </div>
-        <h2 class="text-lg sm:text-xl font-bold text-white leading-snug">{{ summary.headline }}</h2>
-
-        <div class="space-y-4 pt-1">
-          {% for section in summary.sections %}
-          <div>
-            <h3 class="font-mono-head text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">{{ section.category }}</h3>
-            <ul class="space-y-2">
-              {% for b in section.bullets %}
-              <li class="flex gap-2.5 text-sm text-slate-200 leading-relaxed">
-                <svg class="w-4 h-4 text-emerald-400 shrink-0 mt-1" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
-                <span>{{ b }}</span>
-              </li>
-              {% endfor %}
-            </ul>
-          </div>
-          {% endfor %}
-        </div>
+    <section class="main-grid">
+      <article class="liquid-glass summary-card">
+        <div class="kicker">Executive Summary</div>
+        <h2 class="font-serif">{{ summary.headline }}</h2>
+        {% for section in summary.sections %}
+          <div class="sec-title">{{ section.category }}</div>
+          <ul class="bullets">
+            {% for b in section.bullets %}
+            <li>{{ b }}</li>
+            {% endfor %}
+          </ul>
+        {% endfor %}
       </article>
 
-      <!-- Thailand Trends -->
-      <aside class="lg:col-span-5 space-y-4">
-        <div class="glass-card rounded-2xl p-5 space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-mono-head text-xs font-semibold uppercase tracking-wider text-violet-300">X (Twitter) Trends TH</h3>
-            <span class="font-mono-head text-[11px] text-slate-400">{{ trends.x_source }}</span>
+      <aside class="trends-col">
+        <div class="liquid-glass trend-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="kicker">X Trends Thailand</span>
+            <span class="font-mono" style="font-size:11px; color:var(--text-muted);">{{ trends.x_source }}</span>
           </div>
-          <div class="flex flex-wrap gap-2">
+          <div class="trend-tags">
             {% for tag in trends.x_thailand %}
-            <span class="px-3 py-1.5 rounded-xl bg-violet-500/15 border border-violet-500/25 text-violet-200 text-xs font-medium">
-              <span class="font-mono-head text-violet-400 mr-1">#{{ loop.index }}</span>{{ tag }}
-            </span>
+            <span class="trend-tag"><span class="font-mono" style="color:var(--accent); margin-right:4px;">#{{ loop.index }}</span>{{ tag }}</span>
             {% else %}
-            <span class="text-xs text-slate-400">ไม่สามารถดึงเทรนด์ X ได้ในขณะนี้</span>
+            <span style="font-size:12.5px; color:var(--text-muted);">ไม่สามารถดึงเทรนด์ X ได้ในขณะนี้</span>
             {% endfor %}
           </div>
         </div>
 
-        <div class="glass-card rounded-2xl p-5 space-y-3">
-          <h3 class="font-mono-head text-xs font-semibold uppercase tracking-wider text-amber-300">Google Trends Thailand</h3>
-          <div class="flex flex-wrap gap-2">
+        <div class="liquid-glass trend-card">
+          <span class="kicker">Google Trends Thailand</span>
+          <div class="trend-tags">
             {% for kw in trends.google_thailand %}
-            <span class="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/25 text-amber-200 text-xs font-medium">
-              {{ kw }}
-            </span>
+            <span class="trend-tag">{{ kw }}</span>
             {% else %}
-            <span class="text-xs text-slate-400">ไม่สามารถดึง Google Trends TH ได้ในขณะนี้</span>
+            <span style="font-size:12.5px; color:var(--text-muted);">ไม่สามารถดึง Google Trends TH ได้ในขณะนี้</span>
             {% endfor %}
           </div>
         </div>
       </aside>
     </section>
 
-    <!-- Bento Row 3: Categorized News Feeds -->
-    <section aria-label="News Feeds" class="grid md:grid-cols-3 gap-4">
+    <section class="news-grid">
       {% for cat in categories %}
-      <div class="glass-card rounded-2xl p-5 flex flex-col">
-        <h3 class="font-mono-head text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-3">{{ cat.title }}</h3>
-        <ul class="divide-y divide-slate-800/80">
+      <div class="liquid-glass news-card">
+        <div class="kicker">{{ cat.title }}</div>
+        <ul class="news-list">
           {% for item in cat['items'] %}
-          <li class="py-2.5 first:pt-0 last:pb-0">
-            <a href="{{ item.link }}" target="_blank" rel="noopener noreferrer"
-               class="cursor-pointer group block space-y-1">
-              <div class="text-sm text-slate-100 group-hover:text-emerald-400 transition leading-snug">
-                {{ item.title }}
-              </div>
-              <div class="font-mono-head text-[11px] text-slate-400">{{ item.source }}</div>
-            </a>
+          <li class="news-item">
+            <a href="{{ item.link }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+            <div class="font-mono news-src">{{ item.source }}</div>
           </li>
           {% else %}
-          <li class="text-xs text-slate-400 py-2">ไม่มีรายการข่าวในหมวดนี้</li>
+          <li class="news-item" style="color:var(--text-muted); font-size:13px;">ไม่มีรายการข่าวในหมวดนี้</li>
           {% endfor %}
         </ul>
       </div>
       {% endfor %}
     </section>
 
-    <footer class="font-mono-head text-center text-xs text-slate-500 pt-4 border-t border-slate-800/70">
-      OrbitPi • Design System Powered by UI/UX Pro Max • 100% Self-Hosted
-    </footer>
+    <footer class="font-mono">OrbitPi • Claude × Apple Liquid Glass • 100% Self-Hosted</footer>
   </main>
+
+  <script>
+    const saved = localStorage.getItem('orbitpi-theme') || 'light';
+    document.documentElement.setAttribute('data-theme', saved);
+    document.getElementById('themeText').textContent = saved === 'dark' ? 'Light Glass' : 'Dark Glass';
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      localStorage.setItem('orbitpi-theme', next);
+      document.getElementById('themeText').textContent = next === 'dark' ? 'Light Glass' : 'Dark Glass';
+    }
+  </script>
 </body>
 </html>

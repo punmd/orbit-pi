@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrbitPi — Claude × Apple Liquid Glass Preview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Noto+Serif+Thai:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-base: #F4F1EA;
+      --mesh-1: rgba(217, 119, 87, 0.28);
+      --mesh-2: rgba(251, 191, 120, 0.28);
+      --mesh-3: rgba(147, 197, 253, 0.24);
+      --mesh-4: rgba(167, 243, 208, 0.20);
+
+      --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.38) 100%);
+      --glass-sidebar: linear-gradient(160deg, rgba(255, 255, 255, 0.62) 0%, rgba(246, 243, 236, 0.36) 100%);
+      --glass-chip: rgba(255, 255, 255, 0.56);
+      --glass-hover: rgba(255, 255, 255, 0.78);
+      --glass-border: rgba(255, 255, 255, 0.72);
+      --glass-edge-outer: rgba(20, 20, 19, 0.08);
+      --glass-specular: inset 0 1.5px 0 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 0 rgba(255, 255, 255, 0.30);
+      --glass-shadow: 0 14px 36px rgba(20, 20, 19, 0.08), 0 2px 8px rgba(20, 20, 19, 0.04);
+
+      --text-primary: #141413;
+      --text-secondary: #4D4B46;
+      --text-muted: #78756E;
+      --accent: #D97757;
+      --accent-hover: #C46445;
+      --accent-soft: rgba(217, 119, 87, 0.16);
+      --green: #1E7B46;
+      --green-soft: rgba(30, 123, 70, 0.14);
+      --red: #B8423A;
+      --red-soft: rgba(184, 66, 58, 0.14);
+    }
+
+    [data-theme="dark"] {
+      --bg-base: #1A1918;
+      --mesh-1: rgba(217, 119, 87, 0.26);
+      --mesh-2: rgba(234, 179, 8, 0.14);
+      --mesh-3: rgba(99, 102, 241, 0.22);
+      --mesh-4: rgba(16, 185, 129, 0.14);
+
+      --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+      --glass-sidebar: linear-gradient(160deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
+      --glass-chip: rgba(255, 255, 255, 0.08);
+      --glass-hover: rgba(255, 255, 255, 0.16);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --glass-edge-outer: rgba(0, 0, 0, 0.35);
+      --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.26), inset 0 -1px 0 0 rgba(255, 255, 255, 0.06);
+      --glass-shadow: 0 20px 44px rgba(0, 0, 0, 0.42), 0 2px 10px rgba(0, 0, 0, 0.24);
+
+      --text-primary: #F5F3EE;
+      --text-secondary: #C4C1B8;
+      --text-muted: #939087;
+      --accent: #E08263;
+      --accent-hover: #EB9375;
+      --accent-soft: rgba(224, 130, 99, 0.20);
+      --green: #69D195;
+      --green-soft: rgba(105, 209, 149, 0.16);
+      --red: #F08078;
+      --red-soft: rgba(240, 128, 120, 0.16);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(ellipse 52% 48% at 14% 12%, var(--mesh-1), transparent 70%),
+        radial-gradient(ellipse 46% 42% at 86% 16%, var(--mesh-3), transparent 70%),
+        radial-gradient(ellipse 50% 46% at 74% 88%, var(--mesh-2), transparent 70%),
+        radial-gradient(ellipse 40% 38% at 18% 85%, var(--mesh-4), transparent 70%);
+      background-attachment: fixed;
+      color: var(--text-primary);
+      font-family: "IBM Plex Sans Thai", "Inter", system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      padding: 16px;
+      gap: 16px;
+      transition: background-color 220ms ease, color 220ms ease;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-serif { font-family: "Newsreader", "Noto Serif Thai", Georgia, serif; }
+    .font-mono { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; }
+
+    /* Apple Liquid Glass Primitive */
+    .liquid-glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(28px) saturate(185%);
+      -webkit-backdrop-filter: blur(28px) saturate(185%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+    }
+
+    /* Floating Liquid Glass Sidebar */
+    .sidebar {
+      width: 268px;
+      border-radius: 26px;
+      background: var(--glass-sidebar);
+      backdrop-filter: blur(30px) saturate(190%);
+      -webkit-backdrop-filter: blur(30px) saturate(190%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 14px;
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px 14px;
+    }
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .new-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 14px;
+      min-height: 44px;
+      border-radius: 16px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-chip);
+      box-shadow: var(--glass-specular);
+      color: var(--text-primary);
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 180ms ease;
+      margin-bottom: 14px;
+    }
+    .new-btn:hover { background: var(--glass-hover); transform: translateY(-1px); }
+    .new-btn svg { color: var(--accent); }
+
+    .nav-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      padding: 8px 10px 6px;
+    }
+    .nav-list { display: flex; flex-direction: column; gap: 3px; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 11px;
+      min-height: 38px;
+      border-radius: 13px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 13.5px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      transition: all 160ms ease;
+    }
+    .nav-item:hover, .nav-item.active {
+      background: var(--glass-chip);
+      border-color: var(--glass-border);
+      box-shadow: var(--glass-specular);
+      color: var(--text-primary);
+    }
+    .nav-item-left { display: flex; align-items: center; gap: 9px; }
+    .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .port-tag { font-size: 11px; color: var(--text-muted); }
+
+    .sidebar-footer { padding-top: 12px; }
+    .pi-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 15px;
+      background: var(--glass-chip);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* Main Area */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px 14px;
+    }
+    .view-tabs {
+      display: inline-flex;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+    }
+    .tab-btn {
+      padding: 7px 16px;
+      min-height: 36px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 180ms ease;
+    }
+    .tab-btn.active {
+      background: var(--glass-hover);
+      color: var(--text-primary);
+      box-shadow: var(--glass-specular), 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 16px;
+      min-height: 40px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      color: var(--text-primary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 180ms ease;
+    }
+    .theme-btn:hover { background: var(--glass-hover); transform: translateY(-1px); }
+
+    /* Chat View */
+    .workspace {
+      flex: 1;
+      width: 100%;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 20px 16px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .workspace.has-messages { justify-content: space-between; }
+
+    .hero { text-align: center; margin-bottom: 28px; }
+    .hero-emblem {
+      width: 56px;
+      height: 56px;
+      border-radius: 18px;
+      margin: 0 auto 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      background: var(--glass-bg);
+      backdrop-filter: blur(24px) saturate(185%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+    }
+    .hero h1 {
+      font-size: clamp(26px, 4vw, 37px);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.28;
+    }
+    .hero p { margin-top: 8px; font-size: 14px; color: var(--text-secondary); }
+
+    /* Liquid Glass Composer */
+    .composer {
+      border-radius: 26px;
+      padding: 16px 18px 14px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(32px) saturate(195%);
+      -webkit-backdrop-filter: blur(32px) saturate(195%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      transition: transform 200ms ease, box-shadow 200ms ease;
+    }
+    .composer textarea {
+      width: 100%;
+      border: none;
+      outline: none;
+      resize: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 1.55;
+      min-height: 52px;
+    }
+    .composer textarea::placeholder { color: var(--text-muted); }
+    .composer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 10px;
+      gap: 10px;
+    }
+    .model-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      background: var(--glass-chip);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+    .send-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 6px 18px rgba(217, 119, 87, 0.36);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 160ms ease, filter 160ms ease;
+    }
+    .send-btn:hover { transform: translateY(-1px) scale(1.03); filter: brightness(1.06); }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 9px;
+      margin-top: 18px;
+    }
+    .chip {
+      padding: 8px 15px;
+      min-height: 38px;
+      border-radius: 999px;
+      background: var(--glass-chip);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), 0 4px 14px rgba(0, 0, 0, 0.05);
+      color: var(--text-secondary);
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 160ms ease;
+    }
+    .chip:hover {
+      background: var(--glass-hover);
+      color: var(--text-primary);
+      transform: translateY(-1px);
+    }
+
+    /* Messages */
+    .messages { display: flex; flex-direction: column; gap: 18px; margin-bottom: 20px; }
+    .msg-user {
+      align-self: flex-end;
+      padding: 12px 17px;
+      border-radius: 20px;
+      max-width: 82%;
+      font-size: 14.5px;
+      line-height: 1.55;
+      background: var(--glass-chip);
+      backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular);
+    }
+    .msg-bot {
+      align-self: flex-start;
+      width: 100%;
+      padding: 18px 20px;
+      border-radius: 22px;
+      font-size: 14.5px;
+      line-height: 1.7;
+    }
+    .msg-bot-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12.5px; color: var(--text-muted); }
+    .agent-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .agent-badge { font-size: 11.5px; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+
+    /* Briefing Tab */
+    .briefing-wrap { display: none; width: 100%; max-width: 940px; margin: 0 auto; padding: 12px 18px 40px; }
+    .briefing-wrap.active { display: block; }
+    .ticker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; margin: 18px 0; }
+    .card { border-radius: 22px; padding: 16px 18px; }
+    .delta-up { background: var(--green-soft); color: var(--green); padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .delta-down { background: var(--red-soft); color: var(--red); padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .briefing-cols { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+    .bullet-list { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-top: 12px; font-size: 14.5px; line-height: 1.65; color: var(--text-secondary); }
+    .bullet-list li { padding-left: 14px; position: relative; }
+    .bullet-list li::before { content: ""; position: absolute; left: 0; top: 10px; width: 5px; height: 5px; border-radius: 99px; background: var(--accent); }
+
+    .preview-banner { font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+
+    @media (max-width: 860px) {
+      body { padding: 10px; }
+      .sidebar { display: none; }
+      .briefing-cols { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div>
+      <div class="brand">
+        <div class="brand-left font-serif">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2">
+            <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/>
+          </svg>
+          OrbitPi
+        </div>
+        <span class="preview-banner">Liquid Glass</span>
+      </div>
+
+      <button class="new-btn" onclick="resetChat()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        คำสั่งใหม่ (New chat)
+      </button>
+
+      <div class="nav-label">OrbitPi Modules</div>
+      <nav class="nav-list">
+        <button class="nav-item active" onclick="switchTab('chat')">
+          <span class="nav-item-left"><span class="dot"></span> Multi-Agent Hub</span>
+          <span class="font-mono port-tag">:8090</span>
+        </button>
+        <button class="nav-item" onclick="switchTab('briefing')">
+          <span class="nav-item-left"><span class="dot"></span> Morning Briefing</span>
+          <span class="font-mono port-tag">:8080</span>
+        </button>
+        <a class="nav-item" href="http://192.168.1.11:8060" target="_blank">
+          <span class="nav-item-left"><span class="dot"></span> Self-Hosted POS</span>
+          <span class="font-mono port-tag">:8060</span>
+        </a>
+        <a class="nav-item" href="http://192.168.1.11:8070/status" target="_blank">
+          <span class="nav-item-left"><span class="dot"></span> Gold Trading Bot</span>
+          <span class="font-mono port-tag">:8070</span>
+        </a>
+        <a class="nav-item" href="http://192.168.1.11:8040" target="_blank">
+          <span class="nav-item-left"><span class="dot"></span> Remote Control</span>
+          <span class="font-mono port-tag">:8040</span>
+        </a>
+        <a class="nav-item" href="http://192.168.1.11:5678" target="_blank">
+          <span class="nav-item-left"><span class="dot"></span> n8n Automation</span>
+          <span class="font-mono port-tag">:5678</span>
+        </a>
+        <a class="nav-item" href="http://192.168.1.11:9000" target="_blank">
+          <span class="nav-item-left"><span class="dot"></span> Portainer</span>
+          <span class="font-mono port-tag">:9000</span>
+        </a>
+        <a class="nav-item" href="http://192.168.1.11:8085" target="_blank">
+          <span class="nav-item-left"><span class="dot"></span> FileBrowser</span>
+          <span class="font-mono port-tag">:8085</span>
+        </a>
+      </nav>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="pi-pill">
+        <span>Raspberry Pi 4 (8GB)</span>
+        <span class="font-mono" style="color:var(--green)">1.0 / 7.6 GB</span>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="view-tabs">
+        <button id="tabChat" class="tab-btn active" onclick="switchTab('chat')">Command Hub (Chat)</button>
+        <button id="tabBriefing" class="tab-btn" onclick="switchTab('briefing')">Morning Briefing</button>
+      </div>
+
+      <button class="theme-btn" onclick="toggleTheme()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+        <span id="themeText">Dark Glass</span>
+      </button>
+    </header>
+
+    <section id="viewChat" class="workspace">
+      <div id="heroSection" class="hero">
+        <div class="hero-emblem">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+            <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/>
+          </svg>
+        </div>
+        <h1 class="font-serif">สวัสดีครับ, วันนี้ให้ OrbitPi ช่วยอะไรดี?</h1>
+        <p>ควบคุมระบบทั้งหมดบน Raspberry Pi 4 ผ่าน Coordinator + 4 Specialist Agents</p>
+      </div>
+
+      <div id="messages" class="messages" style="display:none;"></div>
+
+      <div>
+        <div class="composer">
+          <textarea id="inputBox" rows="2" placeholder="พิมพ์คำสั่ง เช่น เช็กสถานะระบบทั้งหมด, ยอดขาย POS วันนี้, สรุปข่าวเช้า..."></textarea>
+          <div class="composer-bar">
+            <span class="model-pill">
+              <span class="dot"></span>
+              Gemini 3.5 Flash Lite • 4 Agents
+            </span>
+            <button class="send-btn" onclick="sendMock()" aria-label="ส่งคำสั่ง">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="chipsRow" class="chips">
+          <button class="chip" onclick="quickAsk('เช็กสถานะระบบทั้งหมด')">เช็กสถานะระบบทั้งหมด</button>
+          <button class="chip" onclick="quickAsk('สรุปข่าวเช้าและเทรนด์ไทยวันนี้')">สรุปข่าวเช้า &amp; เทรนด์</button>
+          <button class="chip" onclick="quickAsk('ดูราคาทองและสถานะบอตเทรด')">ตลาด &amp; บอตเทรดทอง</button>
+          <button class="chip" onclick="quickAsk('เช็กยอดขาย POS วันนี้')">ยอดขาย POS วันนี้</button>
+          <button class="chip" onclick="quickAsk('ดูสถิติ Ad Blocker')">สถิติ Ad Blocker</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="viewBriefing" class="briefing-wrap">
+      <div class="liquid-glass card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:20px 24px;">
+        <div>
+          <div style="font-size:11.5px; color:var(--accent); font-weight:600; letter-spacing:0.06em; text-transform:uppercase;">OrbitPi Editorial Briefing</div>
+          <h2 class="font-serif" style="font-size:28px; font-weight:500; margin-top:3px;">สรุปสถานการณ์เช้านี้</h2>
+        </div>
+        <div class="model-pill font-mono">07/12/2026 06:30 น. (ICT) • Gemini 3.5</div>
+      </div>
+
+      <div class="ticker-grid">
+        <div class="liquid-glass card">
+          <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted);"><span>SET Index</span><span class="delta-up font-mono">+0.42%</span></div>
+          <div class="font-mono" style="font-size:20px; font-weight:600; margin-top:8px;">1,467.22</div>
+        </div>
+        <div class="liquid-glass card">
+          <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted);"><span>Gold (GC=F)</span><span class="delta-up font-mono">+0.33%</span></div>
+          <div class="font-mono" style="font-size:20px; font-weight:600; margin-top:8px;">3,783.30</div>
+        </div>
+        <div class="liquid-glass card">
+          <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted);"><span>S&amp;P 500</span><span class="delta-down font-mono">-1.47%</span></div>
+          <div class="font-mono" style="font-size:20px; font-weight:600; margin-top:8px;">7,297.07</div>
+        </div>
+        <div class="liquid-glass card">
+          <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted);"><span>Bitcoin</span><span class="delta-up font-mono">+8.73%</span></div>
+          <div class="font-mono" style="font-size:20px; font-weight:600; margin-top:8px;">46,772.66</div>
+        </div>
+        <div class="liquid-glass card">
+          <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted);"><span>USD / THB</span><span class="delta-up font-mono">+0.43%</span></div>
+          <div class="font-mono" style="font-size:20px; font-weight:600; margin-top:8px;">33.96</div>
+        </div>
+      </div>
+
+      <div class="briefing-cols">
+        <article class="liquid-glass card" style="padding:24px;">
+          <div style="font-size:11.5px; font-weight:600; color:var(--accent); text-transform:uppercase; letter-spacing:0.06em;">Executive Summary</div>
+          <h3 class="font-serif" style="font-size:21px; font-weight:500; margin-top:6px; line-height:1.42;">
+            ทองคำและ Bitcoin ปรับตัวขึ้นเด่น ขณะที่ตลาดหุ้นสหรัฐฯ ย่อตัวจากแรงขายกลุ่มเทคโนโลยี
+          </h3>
+          <ul class="bullet-list">
+            <li>ทองคำ (GC=F) ทรงตัวเหนือระดับ 3,780 USD ส่วนค่าเงินบาทอยู่ที่ 33.96 บาท/ดอลลาร์</li>
+            <li>ตลาดหุ้นไทย (SET) ทรงตัวที่ 1,467.22 จุด นักลงทุนติดตามประเด็นไซเบอร์ซีเคียวริตี้ภาคธุรกิจ</li>
+            <li>ฝั่งเทคและ AI: กระแส Agentic Workflow และความปลอดภัยควอนตัมเป็นหัวข้อหลักบน Hacker News</li>
+          </ul>
+        </article>
+
+        <aside class="liquid-glass card" style="padding:24px;">
+          <div style="font-size:11.5px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em;">Thailand Trends</div>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:14px;">
+            <span class="chip" style="min-height:34px; font-size:12.5px;">#1 ราคาทองวันนี้</span>
+            <span class="chip" style="min-height:34px; font-size:12.5px;">#2 ตลาดหุ้นไทย</span>
+            <span class="chip" style="min-height:34px; font-size:12.5px;">#3 AI Agents</span>
+            <span class="chip" style="min-height:34px; font-size:12.5px;">#4 ผลบอลสด</span>
+            <span class="chip" style="min-height:34px; font-size:12.5px;">#5 ค่าเงินบาท</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function toggleTheme() {
+      const root = document.documentElement;
+      const isDark = root.getAttribute('data-theme') === 'dark';
+      root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+      document.getElementById('themeText').textContent = isDark ? 'Dark Glass' : 'Light Glass';
+    }
+
+    function switchTab(tab) {
+      const isChat = tab === 'chat';
+      document.getElementById('viewChat').style.display = isChat ? 'flex' : 'none';
+      document.getElementById('viewBriefing').classList.toggle('active', !isChat);
+      document.getElementById('tabChat').classList.toggle('active', isChat);
+      document.getElementById('tabBriefing').classList.toggle('active', !isChat);
+    }
+
+    function resetChat() {
+      switchTab('chat');
+      document.getElementById('heroSection').style.display = 'block';
+      document.getElementById('chipsRow').style.display = 'flex';
+      const msgs = document.getElementById('messages');
+      msgs.innerHTML = '';
+      msgs.style.display = 'none';
+      document.getElementById('viewChat').classList.remove('has-messages');
+    }
+
+    function quickAsk(text) {
+      document.getElementById('inputBox').value = text;
+      sendMock();
+    }
+
+    function sendMock() {
+      const box = document.getElementById('inputBox');
+      const text = box.value.trim();
+      if (!text) return;
+      box.value = '';
+      document.getElementById('heroSection').style.display = 'none';
+      document.getElementById('chipsRow').style.display = 'none';
+      document.getElementById('viewChat').classList.add('has-messages');
+      const msgs = document.getElementById('messages');
+      msgs.style.display = 'flex';
+
+      const u = document.createElement('div');
+      u.className = 'msg-user';
+      u.textContent = text;
+      msgs.appendChild(u);
+
+      const b = document.createElement('div');
+      b.className = 'msg-bot liquid-glass';
+      b.innerHTML = `
+        <div class="msg-bot-head">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4"/></svg>
+          <span>OrbitPi Coordinator • Liquid Glass Preview</span>
+        </div>
+        <div>
+          สรุปสถานะระบบ OrbitPi ทั้งหมดเรียบร้อยครับ:<br/><br/>
+          • <strong>Ad Blocker &amp; Remote:</strong> ออนไลน์ปกติ (โหลดกฎบล็อกโฆษณา 50,134 โดเมนบน RAM)<br/>
+          • <strong>POS หน้าร้าน:</strong> พร้อมใช้งาน (ยอดขายวันนี้ ฿0.00 / 0 บิล)<br/>
+          • <strong>Gold Trading Bot:</strong> โหมด PAPER (XAUUSD) รัน 24/7 ปกติ<br/>
+          • <strong>Morning Briefing:</strong> อัปเดตล่าสุดด้วย Gemini 3.5 Flash Lite เรียบร้อยแล้ว
+        </div>
+        <div class="agent-badges">
+          <span class="agent-badge">Briefing Agent</span>
+          <span class="agent-badge">Market &amp; Gold Agent</span>
+          <span class="agent-badge">POS Agent</span>
+          <span class="agent-badge">Ops &amp; Remote Agent</span>
+        </div>
+      `;
+      msgs.appendChild(b);
+    }
+
+    (function initFromQuery() {
+      const p = new URLSearchParams(window.location.search);
+      if (p.get('theme') === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        document.getElementById('themeText').textContent = 'Light Glass';
+      }
+      if (p.get('tab') === 'briefing') {
+        switchTab('briefing');
+      }
+    })();
+  </script>
+</body>
+</html>

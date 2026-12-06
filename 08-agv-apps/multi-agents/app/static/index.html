@@ -1,174 +1,421 @@
 <!DOCTYPE html>
-<html lang="th" class="dark">
+<html lang="th" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OrbitPi — Personal Command Center</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600;700&family=Fira+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Noto+Serif+Thai:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --color-bg: #0F172A;
-      --color-card: rgba(27, 35, 54, 0.78);
-      --color-muted: #272F42;
-      --color-accent: #22C55E;
-      --color-accent-ink: #0F172A;
-      --color-fg: #F8FAFC;
-      --color-muted-fg: #94A3B8;
-      --color-border: rgba(148, 163, 184, 0.18);
-      --color-destructive: #EF4444;
+      --bg-base: #F4F1EA;
+      --mesh-1: rgba(217, 119, 87, 0.28);
+      --mesh-2: rgba(251, 191, 120, 0.28);
+      --mesh-3: rgba(147, 197, 253, 0.24);
+      --mesh-4: rgba(167, 243, 208, 0.20);
+
+      --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.38) 100%);
+      --glass-sidebar: linear-gradient(160deg, rgba(255, 255, 255, 0.62) 0%, rgba(246, 243, 236, 0.36) 100%);
+      --glass-chip: rgba(255, 255, 255, 0.56);
+      --glass-hover: rgba(255, 255, 255, 0.80);
+      --glass-border: rgba(255, 255, 255, 0.74);
+      --glass-specular: inset 0 1.5px 0 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 0 rgba(255, 255, 255, 0.30);
+      --glass-shadow: 0 14px 36px rgba(20, 20, 19, 0.08), 0 2px 8px rgba(20, 20, 19, 0.04);
+
+      --text-primary: #141413;
+      --text-secondary: #4D4B46;
+      --text-muted: #78756E;
+      --accent: #D97757;
+      --accent-hover: #C46445;
+      --accent-soft: rgba(217, 119, 87, 0.16);
+      --green: #1E7B46;
+      --red: #B8423A;
     }
+
+    [data-theme="dark"] {
+      --bg-base: #1A1918;
+      --mesh-1: rgba(217, 119, 87, 0.26);
+      --mesh-2: rgba(234, 179, 8, 0.14);
+      --mesh-3: rgba(99, 102, 241, 0.22);
+      --mesh-4: rgba(16, 185, 129, 0.14);
+
+      --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+      --glass-sidebar: linear-gradient(160deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
+      --glass-chip: rgba(255, 255, 255, 0.08);
+      --glass-hover: rgba(255, 255, 255, 0.16);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.26), inset 0 -1px 0 0 rgba(255, 255, 255, 0.06);
+      --glass-shadow: 0 20px 44px rgba(0, 0, 0, 0.42), 0 2px 10px rgba(0, 0, 0, 0.24);
+
+      --text-primary: #F5F3EE;
+      --text-secondary: #C4C1B8;
+      --text-muted: #939087;
+      --accent: #E08263;
+      --accent-hover: #EB9375;
+      --accent-soft: rgba(224, 130, 99, 0.20);
+      --green: #69D195;
+      --red: #F08078;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background-color: var(--color-bg);
+      background-color: var(--bg-base);
       background-image:
-        radial-gradient(circle at 12% 10%, rgba(34, 197, 94, 0.10), transparent 36%),
-        radial-gradient(circle at 88% 8%, rgba(56, 189, 248, 0.08), transparent 38%);
-      color: var(--color-fg);
-      font-family: "IBM Plex Sans Thai", "Fira Sans", system-ui, sans-serif;
+        radial-gradient(ellipse 52% 48% at 14% 12%, var(--mesh-1), transparent 70%),
+        radial-gradient(ellipse 46% 42% at 86% 16%, var(--mesh-3), transparent 70%),
+        radial-gradient(ellipse 50% 46% at 74% 88%, var(--mesh-2), transparent 70%),
+        radial-gradient(ellipse 40% 38% at 18% 85%, var(--mesh-4), transparent 70%);
+      background-attachment: fixed;
+      color: var(--text-primary);
+      font-family: "IBM Plex Sans Thai", "Inter", system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      padding: 16px;
+      gap: 16px;
+      transition: background-color 220ms ease, color 220ms ease;
+      -webkit-font-smoothing: antialiased;
     }
-    .font-mono-head { font-family: "Fira Code", "IBM Plex Sans Thai", monospace; }
-    .glass-card {
-      background: var(--color-card);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid var(--color-border);
-      transition: border-color 200ms ease, box-shadow 200ms ease;
+
+    .font-serif { font-family: "Newsreader", "Noto Serif Thai", Georgia, serif; }
+    .font-mono { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; }
+
+    .liquid-glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(28px) saturate(185%);
+      -webkit-backdrop-filter: blur(28px) saturate(185%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
     }
-    .glass-card:hover {
-      border-color: rgba(148, 163, 184, 0.34);
+
+    .sidebar {
+      width: 268px;
+      border-radius: 26px;
+      background: var(--glass-sidebar);
+      backdrop-filter: blur(30px) saturate(190%);
+      -webkit-backdrop-filter: blur(30px) saturate(190%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 14px;
+      flex-shrink: 0;
     }
-    .btn-primary {
-      background: var(--color-accent);
-      color: var(--color-accent-ink);
-      transition: opacity 200ms ease, transform 200ms ease;
+    .brand { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 14px; }
+    .brand-left { display: flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 600; letter-spacing: -0.02em; }
+    .new-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 14px;
+      min-height: 44px;
+      border-radius: 16px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-chip);
+      box-shadow: var(--glass-specular);
+      color: var(--text-primary);
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 180ms ease;
+      margin-bottom: 14px;
     }
-    .btn-primary:hover { opacity: 0.92; transform: translateY(-1px); }
-    .focus-ring:focus-visible { outline: 2px solid #F8FAFC; outline-offset: 2px; }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    .new-btn:hover { background: var(--glass-hover); transform: translateY(-1px); }
+    .new-btn svg { color: var(--accent); }
+
+    .nav-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      padding: 8px 10px 6px;
     }
+    .nav-list { display: flex; flex-direction: column; gap: 3px; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 11px;
+      min-height: 38px;
+      border-radius: 13px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 13.5px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      transition: all 160ms ease;
+    }
+    .nav-item:hover, .nav-item.active {
+      background: var(--glass-chip);
+      border-color: var(--glass-border);
+      box-shadow: var(--glass-specular);
+      color: var(--text-primary);
+    }
+    .nav-item-left { display: flex; align-items: center; gap: 9px; }
+    .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .port-tag { font-size: 11px; color: var(--text-muted); }
+
+    .sidebar-footer { padding-top: 12px; }
+    .pi-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 15px;
+      background: var(--glass-chip);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 14px; gap: 10px; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 15px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 16px;
+      min-height: 40px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      color: var(--text-primary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 180ms ease;
+    }
+    .theme-btn:hover { background: var(--glass-hover); transform: translateY(-1px); }
+
+    .workspace {
+      flex: 1;
+      width: 100%;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 20px 12px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .workspace.has-messages { justify-content: space-between; }
+
+    .hero { text-align: center; margin-bottom: 28px; }
+    .hero-emblem {
+      width: 56px;
+      height: 56px;
+      border-radius: 18px;
+      margin: 0 auto 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+    }
+    .hero h1 { font-size: clamp(25px, 4vw, 36px); font-weight: 400; letter-spacing: -0.02em; line-height: 1.28; }
+    .hero p { margin-top: 8px; font-size: 14px; color: var(--text-secondary); }
+
+    .composer {
+      border-radius: 26px;
+      padding: 16px 18px 14px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(32px) saturate(195%);
+      -webkit-backdrop-filter: blur(32px) saturate(195%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+    }
+    .composer textarea {
+      width: 100%;
+      border: none;
+      outline: none;
+      resize: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 1.55;
+      min-height: 52px;
+    }
+    .composer textarea::placeholder { color: var(--text-muted); }
+    .composer-bar { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; gap: 10px; }
+    .model-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      background: var(--glass-chip);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+    .send-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 6px 18px rgba(217, 119, 87, 0.36);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 160ms ease, filter 160ms ease;
+    }
+    .send-btn:hover { transform: translateY(-1px) scale(1.03); filter: brightness(1.06); }
+    .send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin-top: 18px; }
+    .chip {
+      padding: 8px 15px;
+      min-height: 40px;
+      border-radius: 999px;
+      background: var(--glass-chip);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular), 0 4px 14px rgba(0, 0, 0, 0.05);
+      color: var(--text-secondary);
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 160ms ease;
+    }
+    .chip:hover { background: var(--glass-hover); color: var(--text-primary); transform: translateY(-1px); }
+
+    .messages { display: flex; flex-direction: column; gap: 18px; margin-bottom: 20px; overflow-y: auto; max-height: 58vh; padding-right: 4px; }
+    .msg-user {
+      align-self: flex-end;
+      padding: 12px 17px;
+      border-radius: 20px;
+      max-width: 82%;
+      font-size: 14.5px;
+      line-height: 1.55;
+      background: var(--glass-chip);
+      backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular);
+    }
+    .msg-bot {
+      align-self: flex-start;
+      width: 100%;
+      padding: 18px 20px;
+      border-radius: 22px;
+      font-size: 14.5px;
+      line-height: 1.72;
+      white-space: pre-line;
+    }
+    .msg-bot-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--text-muted); }
+    .agent-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .agent-badge { font-size: 11.5px; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+    .agent-badge.fail { background: rgba(184, 66, 58, 0.16); color: var(--red); }
+
+    button:focus-visible, a:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; } }
+    @media (max-width: 860px) { body { padding: 10px; } .sidebar { display: none; } }
   </style>
 </head>
-<body class="min-h-screen antialiased selection:bg-emerald-500/30">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 lg:py-7 grid lg:grid-cols-12 gap-5">
-
-    <!-- Left Sidebar: Unified OrbitPi Service Launcher -->
-    <aside class="lg:col-span-4 space-y-4">
-      <div class="glass-card rounded-2xl p-5 space-y-4">
-        <div class="flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="3" />
-                <path d="M12 2v3m0 14v3M4.93 4.93l2.12 2.12m9.9 9.9l2.12 2.12M2 12h3m14 0h3M4.93 19.07l2.12-2.12m9.9-9.9l2.12-2.12" />
-              </svg>
-            </div>
-            <div>
-              <h1 class="font-mono-head text-lg font-bold tracking-tight text-white">OrbitPi</h1>
-              <p class="text-xs text-slate-400">Personal Command Center</p>
-            </div>
-          </div>
-          <span id="aiBadge" class="font-mono-head text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-            ONLINE
-          </span>
+<body>
+  <aside class="sidebar">
+    <div>
+      <div class="brand">
+        <div class="brand-left font-serif">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true">
+            <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/>
+          </svg>
+          OrbitPi
         </div>
-
-        <div class="grid grid-cols-2 gap-2 pt-1 text-xs">
-          <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
-            <div class="text-slate-400">Active Host</div>
-            <div id="hostLabel" class="font-mono-head text-slate-100 font-semibold mt-0.5 truncate">-</div>
-          </div>
-          <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
-            <div class="text-slate-400">AI Coordinator</div>
-            <div id="modelLabel" class="font-mono-head text-emerald-400 font-semibold mt-0.5 truncate">loading...</div>
-          </div>
-        </div>
+        <span class="font-mono" style="font-size:11px; color:var(--accent);">24/7</span>
       </div>
 
-      <!-- App Launcher Grid -->
-      <nav aria-label="OrbitPi Services" class="glass-card rounded-2xl p-5 space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="font-mono-head text-xs font-semibold uppercase tracking-wider text-slate-400">Modules & Services</h2>
-          <span class="text-[11px] text-slate-500">Auto LAN / Tailscale</span>
-        </div>
-        <div id="serviceLinks" class="grid grid-cols-2 gap-2.5"></div>
-      </nav>
-    </aside>
+      <button type="button" class="new-btn" onclick="resetChat()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        คำสั่งใหม่ (New chat)
+      </button>
 
-    <!-- Main Area: Multi-Agent Command Console -->
-    <main class="lg:col-span-8 flex flex-col gap-4">
-      <!-- Agent Roster Bar -->
-      <section class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5">
-          <svg class="w-5 h-5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
-            <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+      <div class="nav-label">OrbitPi Modules</div>
+      <nav id="serviceNav" class="nav-list" aria-label="OrbitPi Modules"></nav>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="pi-pill">
+        <span>Host</span>
+        <span id="hostLabel" class="font-mono" style="color:var(--green)">-</span>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="liquid-glass status-pill">
+        <span class="dot"></span>
+        <span>Multi-Agent Command Hub</span>
+      </div>
+
+      <button type="button" class="theme-btn" onclick="toggleTheme()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+        <span id="themeText">Dark Glass</span>
+      </button>
+    </header>
+
+    <main id="viewChat" class="workspace">
+      <div id="heroSection" class="hero">
+        <div class="hero-emblem liquid-glass">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/>
           </svg>
-          <div>
-            <h2 class="font-mono-head text-sm font-semibold text-white">Multi-Agent Command Hub</h2>
-            <p class="text-xs text-slate-400">1 Coordinator + 4 Specialist Agents เชื่อมข้อมูลสดจากทุกโมดูล</p>
-          </div>
         </div>
-        <div class="flex flex-wrap gap-1.5 font-mono-head text-[11px]">
-          <span class="px-2.5 py-1 rounded-lg bg-slate-800/90 text-emerald-300 border border-emerald-500/25">Briefing</span>
-          <span class="px-2.5 py-1 rounded-lg bg-slate-800/90 text-amber-300 border border-amber-500/25">Market/Gold</span>
-          <span class="px-2.5 py-1 rounded-lg bg-slate-800/90 text-sky-300 border border-sky-500/25">POS</span>
-          <span class="px-2.5 py-1 rounded-lg bg-slate-800/90 text-violet-300 border border-violet-500/25">Ops/Remote</span>
-        </div>
-      </section>
+        <h1 class="font-serif">สวัสดีครับ, วันนี้ให้ OrbitPi ช่วยอะไรดี?</h1>
+        <p>ควบคุมระบบทั้งหมดบน Raspberry Pi 4 ผ่าน Coordinator + 4 Specialist Agents</p>
+      </div>
 
-      <!-- Quick Command Chips (min-h 44px touch target) -->
-      <section class="flex flex-wrap gap-2" aria-label="Quick Commands">
-        <button type="button" onclick="sendQuick('เช็กสถานะระบบทั้งหมด')"
-                class="cursor-pointer focus-ring min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-100 inline-flex items-center gap-2 transition">
-          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-          เช็กสถานะระบบทั้งหมด
-        </button>
-        <button type="button" onclick="sendQuick('สรุปข่าวเช้าและเทรนด์ไทยวันนี้')"
-                class="cursor-pointer focus-ring min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-100 inline-flex items-center gap-2 transition">
-          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/></svg>
-          สรุปข่าวเช้า &amp; เทรนด์
-        </button>
-        <button type="button" onclick="sendQuick('ดูราคาทอง ตลาดหุ้น และสถานะบอตเทรดทอง')"
-                class="cursor-pointer focus-ring min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-100 inline-flex items-center gap-2 transition">
-          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
-          ตลาด &amp; บอตเทรดทอง
-        </button>
-        <button type="button" onclick="sendQuick('เช็กยอดขาย POS วันนี้')"
-                class="cursor-pointer focus-ring min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-100 inline-flex items-center gap-2 transition">
-          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-          ยอดขาย POS
-        </button>
-        <button type="button" onclick="sendQuick('ดูสถิติ Ad Blocker')"
-                class="cursor-pointer focus-ring min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-100 inline-flex items-center gap-2 transition">
-          <svg class="w-4 h-4 text-violet-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          สถิติ Ad Blocker
-        </button>
-      </section>
+      <div id="messages" class="messages" role="log" aria-live="polite" style="display:none;"></div>
 
-      <!-- Chat Feed -->
-      <section class="glass-card rounded-2xl p-4 sm:p-5 flex-1 flex flex-col justify-between min-h-[420px]">
-        <div id="feed" role="log" aria-live="polite" class="space-y-4 overflow-y-auto max-h-[520px] pr-1">
-          <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 text-xs text-slate-300 leading-relaxed">
-            พร้อมรับคำสั่งแล้วครับ กดปุ่มคำสั่งด่วนด้านบน หรือพิมพ์คำสั่งภาษาไทย/อังกฤษเพื่อให้ <span class="text-emerald-400 font-semibold">Coordinator Agent</span> กระจายงานไปยัง Specialist Agents ทันที
+      <div>
+        <div class="composer">
+          <textarea id="inputBox" rows="2" placeholder="พิมพ์คำสั่ง เช่น เช็กสถานะระบบทั้งหมด, ยอดขาย POS วันนี้, สรุปข่าวเช้า..."></textarea>
+          <div class="composer-bar">
+            <span class="model-pill">
+              <span class="dot"></span>
+              <span id="modelLabel">Loading AI...</span> • 4 Agents
+            </span>
+            <button id="sendBtn" type="button" class="send-btn" onclick="sendChat()" aria-label="ส่งคำสั่ง">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+            </button>
           </div>
         </div>
 
-        <!-- Input Bar -->
-        <form onsubmit="event.preventDefault(); sendChat();" class="mt-4 pt-3 border-t border-slate-800/90 flex gap-2.5">
-          <label for="msgInput" class="sr-only">พิมพ์คำสั่งถึง OrbitPi Multi-Agents</label>
-          <input id="msgInput" type="text" autocomplete="off"
-                 placeholder="พิมพ์คำสั่ง เช่น เช็กสถานะระบบทั้งหมด, ยอดขาย POS วันนี้, สำรอง POS..."
-                 class="focus-ring flex-1 min-h-[44px] bg-slate-950/90 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-400" />
-          <button id="sendBtn" type="submit"
-                  class="cursor-pointer focus-ring btn-primary min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 shrink-0">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-            ส่งคำสั่ง
-          </button>
-        </form>
-      </section>
+        <div id="chipsRow" class="chips">
+          <button type="button" class="chip" onclick="quickAsk('เช็กสถานะระบบทั้งหมด')">เช็กสถานะระบบทั้งหมด</button>
+          <button type="button" class="chip" onclick="quickAsk('สรุปข่าวเช้าและเทรนด์ไทยวันนี้')">สรุปข่าวเช้า &amp; เทรนด์</button>
+          <button type="button" class="chip" onclick="quickAsk('ดูราคาทอง ตลาดหุ้น และสถานะบอตเทรดทอง')">ตลาด &amp; บอตเทรดทอง</button>
+          <button type="button" class="chip" onclick="quickAsk('เช็กยอดขาย POS วันนี้')">ยอดขาย POS วันนี้</button>
+          <button type="button" class="chip" onclick="quickAsk('ดูสถิติ Ad Blocker')">สถิติ Ad Blocker</button>
+        </div>
+      </div>
     </main>
   </div>
 
@@ -176,25 +423,34 @@
     const host = window.location.hostname || '127.0.0.1';
     document.getElementById('hostLabel').textContent = host;
 
+    const savedTheme = localStorage.getItem('orbitpi-theme') || 'light';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    document.getElementById('themeText').textContent = savedTheme === 'dark' ? 'Light Glass' : 'Dark Glass';
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      localStorage.setItem('orbitpi-theme', next);
+      document.getElementById('themeText').textContent = next === 'dark' ? 'Light Glass' : 'Dark Glass';
+    }
+
     const services = [
-      { name: 'Morning Briefing', port: 8080, path: '/', tag: 'News & AI', color: 'text-sky-400' },
-      { name: 'Self-Hosted POS', port: 8060, path: '/', tag: 'Sales DB', color: 'text-emerald-400' },
-      { name: 'Gold Trading Bot', port: 8070, path: '/status', tag: 'XAUUSD', color: 'text-amber-400' },
-      { name: 'Remote Control', port: 8040, path: '/', tag: 'WoL / MQTT', color: 'text-violet-400' },
-      { name: 'n8n Automation', port: 5678, path: '/', tag: 'Workflows', color: 'text-rose-400' },
-      { name: 'Portainer', port: 9000, path: '/', tag: 'Docker UI', color: 'text-cyan-400' },
-      { name: 'FileBrowser', port: 8085, path: '/', tag: 'Cloud Files', color: 'text-indigo-400' },
-      { name: 'Ad Blocker API', port: 8053, path: '/stats', tag: 'DNS Stats', color: 'text-lime-400' }
+      { name: 'Multi-Agent Hub', port: 8090, path: '/', active: true },
+      { name: 'Morning Briefing', port: 8080, path: '/' },
+      { name: 'Self-Hosted POS', port: 8060, path: '/' },
+      { name: 'Gold Trading Bot', port: 8070, path: '/status' },
+      { name: 'Remote Control', port: 8040, path: '/' },
+      { name: 'n8n Automation', port: 5678, path: '/' },
+      { name: 'Portainer', port: 9000, path: '/' },
+      { name: 'FileBrowser', port: 8085, path: '/' },
+      { name: 'Ad Blocker Stats', port: 8053, path: '/stats' }
     ];
 
-    document.getElementById('serviceLinks').innerHTML = services.map(s => `
-      <a href="http://${host}:${s.port}${s.path}" target="_blank" rel="noopener noreferrer"
-         class="cursor-pointer focus-ring min-h-[56px] bg-slate-900/75 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-600 rounded-xl p-3 flex flex-col justify-between transition">
-        <div class="flex items-center justify-between gap-1">
-          <span class="text-xs font-semibold text-slate-100 truncate">${s.name}</span>
-          <span class="font-mono-head text-[10px] ${s.color}">:${s.port}</span>
-        </div>
-        <span class="text-[11px] text-slate-400 mt-1">${s.tag}</span>
+    document.getElementById('serviceNav').innerHTML = services.map(s => `
+      <a class="nav-item ${s.active ? 'active' : ''}" href="http://${host}:${s.port}${s.path}" ${s.active ? '' : 'target="_blank" rel="noopener noreferrer"'}>
+        <span class="nav-item-left"><span class="dot"></span> ${s.name}</span>
+        <span class="font-mono port-tag">:${s.port}</span>
       </a>
     `).join('');
 
@@ -204,47 +460,67 @@
       document.getElementById('modelLabel').textContent = 'offline';
     });
 
-    const feed = document.getElementById('feed');
-
-    function appendBubble(role, text, agents, mode) {
-      const wrap = document.createElement('div');
-      if (role === 'user') {
-        wrap.className = 'ml-auto max-w-[82%] bg-emerald-500/15 border border-emerald-500/30 rounded-2xl px-4 py-3 text-sm text-slate-100';
-        wrap.textContent = text;
-      } else {
-        wrap.className = 'mr-auto max-w-[95%] bg-slate-950/85 border border-slate-800 rounded-2xl px-4 py-3.5 text-sm text-slate-200 leading-relaxed whitespace-pre-line space-y-2.5';
-        const body = document.createElement('div');
-        body.textContent = text;
-        wrap.appendChild(body);
-        if (agents && agents.length) {
-          const footer = document.createElement('div');
-          footer.className = 'pt-2.5 border-t border-slate-800/90 flex flex-wrap items-center gap-1.5 text-[11px]';
-          footer.innerHTML = `<span class="font-mono-head text-emerald-400 mr-1">${mode || ''}</span>` +
-            agents.map(a => `<span class="px-2 py-0.5 rounded-md ${a.ok ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25' : 'bg-rose-500/15 text-rose-300 border border-rose-500/25'}">${a.agent}</span>`).join('');
-          wrap.appendChild(footer);
-        }
-      }
-      feed.appendChild(wrap);
-      feed.scrollTop = feed.scrollHeight;
-      return wrap;
+    function resetChat() {
+      document.getElementById('heroSection').style.display = 'block';
+      document.getElementById('chipsRow').style.display = 'flex';
+      const msgs = document.getElementById('messages');
+      msgs.innerHTML = '';
+      msgs.style.display = 'none';
+      document.getElementById('viewChat').classList.remove('has-messages');
     }
 
-    function sendQuick(text) {
-      document.getElementById('msgInput').value = text;
+    function quickAsk(text) {
+      document.getElementById('inputBox').value = text;
       sendChat();
     }
 
+    function appendBotBubble(text, mode, agents) {
+      const msgs = document.getElementById('messages');
+      const b = document.createElement('div');
+      b.className = 'msg-bot liquid-glass';
+
+      const head = document.createElement('div');
+      head.className = 'msg-bot-head';
+      head.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4"/></svg><span>OrbitPi Coordinator${mode ? ' • ' + mode : ''}</span>`;
+      b.appendChild(head);
+
+      const body = document.createElement('div');
+      body.textContent = text;
+      b.appendChild(body);
+
+      if (agents && agents.length) {
+        const badges = document.createElement('div');
+        badges.className = 'agent-badges';
+        badges.innerHTML = agents.map(a => `<span class="agent-badge ${a.ok ? '' : 'fail'}">${a.agent}</span>`).join('');
+        b.appendChild(badges);
+      }
+
+      msgs.appendChild(b);
+      msgs.scrollTop = msgs.scrollHeight;
+      return b;
+    }
+
     async function sendChat() {
-      const input = document.getElementById('msgInput');
+      const box = document.getElementById('inputBox');
       const btn = document.getElementById('sendBtn');
-      const message = input.value.trim();
+      const message = box.value.trim();
       if (!message) return;
 
-      input.value = '';
+      box.value = '';
       btn.disabled = true;
-      btn.classList.add('opacity-60');
-      appendBubble('user', message);
-      const loading = appendBubble('bot', 'กำลังกระจายงานไปยัง Specialist Agents และรวบรวมข้อมูล...');
+
+      document.getElementById('heroSection').style.display = 'none';
+      document.getElementById('chipsRow').style.display = 'none';
+      document.getElementById('viewChat').classList.add('has-messages');
+      const msgs = document.getElementById('messages');
+      msgs.style.display = 'flex';
+
+      const u = document.createElement('div');
+      u.className = 'msg-user';
+      u.textContent = message;
+      msgs.appendChild(u);
+
+      const loading = appendBotBubble('กำลังกระจายงานไปยัง Specialist Agents และรวบรวมข้อมูล...', 'Processing', null);
 
       try {
         const res = await fetch('/api/chat', {
@@ -254,16 +530,22 @@
         });
         const data = await res.json();
         loading.remove();
-        appendBubble('bot', data.reply || JSON.stringify(data), data.delegated_agents, data.mode);
+        appendBotBubble(data.reply || JSON.stringify(data), data.mode, data.delegated_agents);
       } catch (err) {
         loading.remove();
-        appendBubble('bot', 'เกิดข้อผิดพลาดในการเชื่อมต่อ: ' + err.message);
+        appendBotBubble('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้: ' + err.message, 'Error', null);
       } finally {
         btn.disabled = false;
-        btn.classList.remove('opacity-60');
-        input.focus();
+        box.focus();
       }
     }
+
+    document.getElementById('inputBox').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChat();
+      }
+    });
   </script>
 </body>
 </html>
