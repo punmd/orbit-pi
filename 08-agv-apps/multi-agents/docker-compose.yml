@@ -15,7 +15,7 @@ services:
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash}
       - GEMINI_FALLBACK_MODEL=${GEMINI_FALLBACK_MODEL:-gemini-3.5-flash-lite}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
-      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-deepseek/deepseek-r1:free}
+      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-nvidia/nemotron-3.5-lightning:free}
       - AGENT_HUB_API_KEY=${AGENT_HUB_API_KEY:-}
       - ADBLOCK_API_URL=${ADBLOCK_API_URL:-http://127.0.0.1:8053}
       - ADBLOCK_ADMIN_KEY=${ADBLOCK_ADMIN_KEY:-}

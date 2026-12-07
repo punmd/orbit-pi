@@ -18,7 +18,7 @@ class HubConfig:
     )
     openrouter_api_key: str = field(default_factory=lambda: os.getenv("OPENROUTER_API_KEY", "").strip())
     openrouter_model: str = field(
-        default_factory=lambda: os.getenv("OPENROUTER_MODEL", "deepseek/deepseek-r1:free").strip()
+        default_factory=lambda: os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free").strip()
     )
     adblock_url: str = field(default_factory=lambda: os.getenv("ADBLOCK_API_URL", "http://127.0.0.1:8053").rstrip("/"))
     adblock_admin_key: str = field(default_factory=lambda: os.getenv("ADBLOCK_ADMIN_KEY", "").strip())
