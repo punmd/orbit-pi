@@ -231,6 +231,22 @@
     .agent-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
     .agent-badge { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 500; }
 
+    /* Embedded In-Page App Frame */
+    .embed-wrap {
+      display: none; flex: 1; flex-direction: column; gap: 10px;
+      min-height: calc(100vh - 96px);
+    }
+    .embed-wrap.active { display: flex; }
+    .embed-bar {
+      padding: 10px 16px; border-radius: 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .embed-frame {
+      flex: 1; width: 100%; min-height: calc(100vh - 165px);
+      border: 1px solid var(--glass-border); border-radius: 22px;
+      background: #141413; box-shadow: var(--glass-shadow);
+    }
+
     @media (max-width: 1024px) { .hw-grid { grid-template-columns: repeat(2, 1fr); } }
     @media (max-width: 860px) { body { padding: 10px; } .sidebar { display: none; } .mod-grid { grid-template-columns: 1fr; } }
   </style>
@@ -338,7 +354,7 @@
         <div class="liquid-glass mod-card">
           <div class="mod-head">
             <span class="mod-title"><span id="dotPos" class="dot"></span> Self-Hosted POS</span>
-            <a id="lnkPos" class="mod-link" target="_blank" rel="noopener">เปิดหน้าร้าน →</a>
+            <button type="button" class="mod-link" style="border:none; cursor:pointer; font-family:inherit;" onclick="openEmbed('Self-Hosted POS', 8060, '/')">เปิดในหน้านี้ →</button>
           </div>
           <div id="posMetric" class="font-mono mod-metric">฿0.00</div>
           <div id="posDesc" class="mod-desc">กำลังตรวจสอบยอดขายวันนี้...</div>
@@ -347,7 +363,7 @@
         <div class="liquid-glass mod-card">
           <div class="mod-head">
             <span class="mod-title"><span id="dotBot" class="dot"></span> 24/7 Gold Trading Bot</span>
-            <a id="lnkBot" class="mod-link" target="_blank" rel="noopener">ดูสถานะ API →</a>
+            <button type="button" class="mod-link" style="border:none; cursor:pointer; font-family:inherit;" onclick="openEmbed('Gold Trading Bot', 8070, '/status')">ดูในหน้านี้ →</button>
           </div>
           <div id="botMetric" class="font-mono mod-metric">PAPER • XAUUSD</div>
           <div id="botDesc" class="mod-desc">กำลังตรวจสอบสถานะบอตเทรดทอง...</div>
@@ -361,7 +377,7 @@
                       style="cursor:pointer; border:none; font-family:inherit; font-size:12px; font-weight:600; padding:5px 12px; border-radius:999px; background:var(--green-soft); color:var(--green);">
                 เปิดอยู่ • กดพัก
               </button>
-              <a id="lnkAd" class="mod-link" target="_blank" rel="noopener">สถิติ →</a>
+              <button type="button" class="mod-link" style="border:none; cursor:pointer; font-family:inherit;" onclick="openEmbed('Ad Blocker Stats', 8053, '/stats')">สถิติ →</button>
             </div>
           </div>
           <div id="adMetric" class="font-mono mod-metric">-- โดเมน</div>
@@ -371,7 +387,7 @@
         <div class="liquid-glass mod-card">
           <div class="mod-head">
             <span class="mod-title"><span id="dotRem" class="dot"></span> Remote Access &amp; Automation</span>
-            <a id="lnkRem" class="mod-link" target="_blank" rel="noopener">เปิด Remote →</a>
+            <button type="button" class="mod-link" style="border:none; cursor:pointer; font-family:inherit;" onclick="openEmbed('Remote Control', 8040, '/')">เปิดในหน้านี้ →</button>
           </div>
           <div id="remMetric" class="font-mono mod-metric">RustDesk • MQTT • WoL</div>
           <div id="remDesc" class="mod-desc">กำลังตรวจสอบ Remote Controller, n8n, Portainer และ FileBrowser...</div>
@@ -385,11 +401,27 @@
             <div class="kicker">Morning Briefing Snapshot</div>
             <div id="briefHeadline" class="font-serif" style="font-size:19px; margin-top:4px; line-height:1.4;">กำลังโหลดสรุปข่าวเช้าล่าสุด...</div>
           </div>
-          <a id="lnkBrief" class="mod-link" target="_blank" rel="noopener" style="white-space:nowrap;">อ่านฉบับเต็ม →</a>
+          <button type="button" class="mod-link" style="border:none; cursor:pointer; font-family:inherit; white-space:nowrap;" onclick="openEmbed('Morning Briefing', 8080, '/')">อ่านในหน้านี้ →</button>
         </div>
         <div id="tickerRow" class="ticker-row"></div>
       </section>
     </main>
+
+    <!-- TAB 3: IN-PAGE EMBEDDED MODULE WORKSPACE -->
+    <section id="viewEmbed" class="embed-wrap">
+      <div class="liquid-glass embed-bar">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <button type="button" class="pill-btn" style="min-height:32px; padding:5px 12px;" onclick="switchTab('home')">← กลับหน้าหลัก</button>
+          <strong id="embedTitle" style="font-size:14px;">Module</strong>
+          <span id="embedUrlTag" class="font-mono" style="font-size:11.5px; color:var(--text-muted);"></span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button type="button" class="pill-btn" style="min-height:32px; padding:5px 12px;" onclick="reloadEmbed()">รีเฟรชหน้านี้</button>
+          <a id="embedExtLink" class="mod-link" target="_blank" rel="noopener noreferrer">เปิดแท็บใหม่ ↗</a>
+        </div>
+      </div>
+      <iframe id="embedFrame" class="embed-frame" title="OrbitPi Module Viewer"></iframe>
+    </section>
 
     <!-- TAB 2: AI MULTI-AGENT COMMAND HUB -->
     <section id="viewChat" class="chat-wrap">
@@ -431,11 +463,7 @@
 
   <script>
     const host = window.location.hostname || '127.0.0.1';
-    document.getElementById('lnkPos').href = `http://${host}:8060/`;
-    document.getElementById('lnkBot').href = `http://${host}:8070/status`;
-    document.getElementById('lnkAd').href = `http://${host}:8053/stats`;
-    document.getElementById('lnkRem').href = `http://${host}:8040/`;
-    document.getElementById('lnkBrief').href = `http://${host}:8080/`;
+    let activeEmbedPort = null;
 
     // Default to Dark Glass unless user explicitly chose Light Glass
     const savedTheme = localStorage.getItem('orbitpi-theme') || 'dark';
@@ -451,13 +479,43 @@
     }
 
     function switchTab(tab) {
+      activeEmbedPort = null;
       const isHome = tab === 'home';
       document.getElementById('viewHome').style.display = isHome ? 'flex' : 'none';
-      document.getElementById('viewChat').classList.toggle('active', !isHome);
+      document.getElementById('viewChat').classList.toggle('active', tab === 'chat');
+      document.getElementById('viewEmbed').classList.remove('active');
       document.getElementById('tabHome').classList.toggle('active', isHome);
-      document.getElementById('tabChat').classList.toggle('active', !isHome);
+      document.getElementById('tabChat').classList.toggle('active', tab === 'chat');
       document.getElementById('navHome').classList.toggle('active', isHome);
-      document.getElementById('navChat').classList.toggle('active', !isHome);
+      document.getElementById('navChat').classList.toggle('active', tab === 'chat');
+      document.querySelectorAll('#serviceNav .nav-item').forEach(el => el.classList.remove('active'));
+    }
+
+    function openEmbed(name, port, path) {
+      activeEmbedPort = port;
+      const url = `http://${host}:${port}${path}`;
+      document.getElementById('viewHome').style.display = 'none';
+      document.getElementById('viewChat').classList.remove('active');
+      document.getElementById('viewEmbed').classList.add('active');
+      document.getElementById('tabHome').classList.remove('active');
+      document.getElementById('tabChat').classList.remove('active');
+      document.getElementById('navHome').classList.remove('active');
+      document.getElementById('navChat').classList.remove('active');
+
+      document.getElementById('embedTitle').textContent = name;
+      document.getElementById('embedUrlTag').textContent = `:${port}${path}`;
+      document.getElementById('embedExtLink').href = url;
+      const frame = document.getElementById('embedFrame');
+      if (frame.src !== url) frame.src = url;
+
+      document.querySelectorAll('#serviceNav .nav-item').forEach(el => {
+        el.classList.toggle('active', Number(el.dataset.port) === port);
+      });
+    }
+
+    function reloadEmbed() {
+      const frame = document.getElementById('embedFrame');
+      if (frame.src) frame.src = frame.src;
     }
 
     function fmtUptime(sec) {
@@ -479,10 +537,11 @@
         { name: 'Ad Blocker Stats', port: 8053, path: '/stats', ok: mods?.adblock?.online }
       ];
       document.getElementById('serviceNav').innerHTML = items.map(s => `
-        <a class="nav-item" href="http://${host}:${s.port}${s.path}" target="_blank" rel="noopener noreferrer">
+        <button type="button" class="nav-item ${activeEmbedPort === s.port ? 'active' : ''}" data-port="${s.port}"
+                onclick="openEmbed('${s.name}', ${s.port}, '${s.path}')">
           <span class="nav-item-left"><span class="dot ${s.ok === false ? 'off' : ''}"></span> ${s.name}</span>
           <span class="font-mono port-tag">:${s.port}</span>
-        </a>
+        </button>
       `).join('');
     }
 
