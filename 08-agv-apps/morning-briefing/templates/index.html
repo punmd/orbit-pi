@@ -3,297 +3,636 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OrbitPi — Morning Briefing</title>
+  <title>OrbitPi — Morning Digest</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Noto+Serif+Thai:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Noto+Serif+Thai:wght@500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg-base: #F4F1EA;
-      --mesh-1: rgba(217, 119, 87, 0.28);
-      --mesh-2: rgba(251, 191, 120, 0.28);
-      --mesh-3: rgba(147, 197, 253, 0.24);
-      --mesh-4: rgba(167, 243, 208, 0.20);
+      --bg-base: #F5F2EB;
+      --mesh-1: rgba(217, 119, 87, 0.22);
+      --mesh-2: rgba(251, 191, 120, 0.20);
+      --mesh-3: rgba(147, 197, 253, 0.18);
 
-      --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.40) 100%);
-      --glass-chip: rgba(255, 255, 255, 0.58);
-      --glass-hover: rgba(255, 255, 255, 0.84);
-      --glass-border: rgba(255, 255, 255, 0.74);
-      --glass-specular: inset 0 1.5px 0 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 0 rgba(255, 255, 255, 0.30);
-      --glass-shadow: 0 14px 36px rgba(20, 20, 19, 0.08), 0 2px 8px rgba(20, 20, 19, 0.04);
+      --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.60) 100%);
+      --glass-solid: rgba(255, 255, 255, 0.78);
+      --glass-chip: rgba(255, 255, 255, 0.72);
+      --glass-hover: rgba(255, 255, 255, 0.96);
+      --glass-border: rgba(20, 20, 19, 0.09);
+      --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.92);
+      --glass-shadow: 0 10px 28px rgba(20, 20, 19, 0.06), 0 1px 4px rgba(20, 20, 19, 0.04);
 
       --text-primary: #141413;
-      --text-secondary: #4D4B46;
-      --text-muted: #78756E;
+      --text-secondary: #3D3B37;
+      --text-muted: #66635C;
       --divider: rgba(20, 20, 19, 0.08);
-      --accent: #D97757;
-      --accent-soft: rgba(217, 119, 87, 0.16);
-      --green: #1E7B46;
-      --green-soft: rgba(30, 123, 70, 0.14);
-      --red: #B8423A;
-      --red-soft: rgba(184, 66, 58, 0.14);
+      --accent: #C96442;
+      --accent-soft: rgba(201, 100, 66, 0.14);
+      --green: #1B7A44;
+      --green-soft: rgba(27, 122, 68, 0.13);
+      --red: #B83D35;
+      --red-soft: rgba(184, 61, 53, 0.13);
     }
 
     [data-theme="dark"] {
-      --bg-base: #1A1918;
-      --mesh-1: rgba(217, 119, 87, 0.26);
-      --mesh-2: rgba(234, 179, 8, 0.14);
-      --mesh-3: rgba(99, 102, 241, 0.22);
-      --mesh-4: rgba(16, 185, 129, 0.14);
+      --bg-base: #171615;
+      --mesh-1: rgba(217, 119, 87, 0.18);
+      --mesh-2: rgba(234, 179, 8, 0.10);
+      --mesh-3: rgba(99, 102, 241, 0.16);
 
-      --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
-      --glass-chip: rgba(255, 255, 255, 0.08);
-      --glass-hover: rgba(255, 255, 255, 0.16);
-      --glass-border: rgba(255, 255, 255, 0.16);
-      --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.26), inset 0 -1px 0 0 rgba(255, 255, 255, 0.06);
-      --glass-shadow: 0 20px 44px rgba(0, 0, 0, 0.42), 0 2px 10px rgba(0, 0, 0, 0.24);
+      --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.04) 100%);
+      --glass-solid: rgba(34, 33, 31, 0.82);
+      --glass-chip: rgba(255, 255, 255, 0.07);
+      --glass-hover: rgba(255, 255, 255, 0.13);
+      --glass-border: rgba(255, 255, 255, 0.12);
+      --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+      --glass-shadow: 0 18px 40px rgba(0, 0, 0, 0.38), 0 2px 8px rgba(0, 0, 0, 0.22);
 
-      --text-primary: #F5F3EE;
-      --text-secondary: #C4C1B8;
-      --text-muted: #939087;
-      --divider: rgba(255, 255, 255, 0.08);
-      --accent: #E08263;
-      --accent-soft: rgba(224, 130, 99, 0.20);
-      --green: #69D195;
-      --green-soft: rgba(105, 209, 149, 0.16);
-      --red: #F08078;
-      --red-soft: rgba(240, 128, 120, 0.16);
+      --text-primary: #F7F5F0;
+      --text-secondary: #D4D1C8;
+      --text-muted: #AEA99F;
+      --divider: rgba(255, 255, 255, 0.09);
+      --accent: #E88A6B;
+      --accent-soft: rgba(232, 138, 107, 0.18);
+      --green: #6EE09D;
+      --green-soft: rgba(110, 224, 157, 0.15);
+      --red: #F58981;
+      --red-soft: rgba(245, 137, 129, 0.15);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       background-color: var(--bg-base);
       background-image:
-        radial-gradient(ellipse 52% 48% at 14% 10%, var(--mesh-1), transparent 70%),
-        radial-gradient(ellipse 46% 42% at 86% 14%, var(--mesh-3), transparent 70%),
-        radial-gradient(ellipse 50% 46% at 74% 88%, var(--mesh-2), transparent 70%),
-        radial-gradient(ellipse 40% 38% at 18% 85%, var(--mesh-4), transparent 70%);
+        radial-gradient(ellipse 50% 44% at 12% 8%, var(--mesh-1), transparent 68%),
+        radial-gradient(ellipse 46% 40% at 88% 12%, var(--mesh-3), transparent 68%),
+        radial-gradient(ellipse 48% 42% at 70% 90%, var(--mesh-2), transparent 68%);
       background-attachment: fixed;
       color: var(--text-primary);
       font-family: "IBM Plex Sans Thai", "Inter", system-ui, sans-serif;
       min-height: 100vh;
-      transition: background-color 220ms ease, color 220ms ease;
+      line-height: 1.65;
+      transition: background-color 200ms ease, color 200ms ease;
       -webkit-font-smoothing: antialiased;
     }
+
     .font-serif { font-family: "Newsreader", "Noto Serif Thai", Georgia, serif; }
     .font-mono { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; }
 
-    .container { max-width: 1120px; margin: 0 auto; padding: 24px 18px 48px; display: flex; flex-direction: column; gap: 18px; }
-    .liquid-glass {
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 20px 18px 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .glass {
       background: var(--glass-bg);
-      backdrop-filter: blur(28px) saturate(185%);
-      -webkit-backdrop-filter: blur(28px) saturate(185%);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
       border: 1px solid var(--glass-border);
       box-shadow: var(--glass-specular), var(--glass-shadow);
-      border-radius: 24px;
+      border-radius: 22px;
     }
 
-    .header { padding: 20px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
-    .kicker { font-size: 11.5px; font-weight: 600; color: var(--accent); letter-spacing: 0.06em; text-transform: uppercase; }
-    .header h1 { font-size: clamp(24px, 3.2vw, 32px); font-weight: 500; margin-top: 2px; }
-    .header-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    /* Compact Editorial Top Bar */
+    .topbar {
+      padding: 16px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand-kicker {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .topbar h1 {
+      font-size: clamp(21px, 2.6vw, 27px);
+      font-weight: 500;
+      margin-top: 2px;
+      letter-spacing: -0.01em;
+    }
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
     .pill {
-      display: inline-flex; align-items: center; gap: 7px;
-      padding: 7px 13px; border-radius: 999px; font-size: 12px;
-      background: var(--glass-chip); border: 1px solid var(--glass-border); box-shadow: var(--glass-specular);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: var(--glass-chip);
+      border: 1px solid var(--glass-border);
       color: var(--text-secondary);
     }
-    .pill.ai { color: var(--accent); background: var(--accent-soft); }
-    .theme-btn {
-      cursor: pointer; min-height: 38px; padding: 7px 14px; border-radius: 999px;
-      background: var(--glass-chip); border: 1px solid var(--glass-border); box-shadow: var(--glass-specular);
-      color: var(--text-primary); font-size: 12.5px; font-weight: 500;
-      display: inline-flex; align-items: center; gap: 6px; transition: all 160ms ease;
+    .pill.ai { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+    .btn {
+      cursor: pointer;
+      min-height: 36px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: var(--glass-chip);
+      border: 1px solid var(--glass-border);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 150ms ease, transform 150ms ease, border-color 150ms ease;
     }
-    .theme-btn:hover { background: var(--glass-hover); transform: translateY(-1px); }
+    .btn:hover { background: var(--glass-hover); transform: translateY(-1px); }
+    .btn.speaking { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 
-    .ticker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; }
-    .ticker-card { padding: 16px 18px; border-radius: 22px; }
-    .ticker-top { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--text-muted); }
-    .ticker-val { font-size: 21px; font-weight: 600; margin-top: 8px; }
-    .ticker-sub { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
-    .delta-up { background: var(--green-soft); color: var(--green); padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
-    .delta-down { background: var(--red-soft); color: var(--red); padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    /* Compact Single-Strip Market Ribbon */
+    .market-ribbon {
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .market-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .m-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 14px;
+      background: var(--glass-chip);
+      border: 1px solid var(--glass-border);
+      font-size: 12.5px;
+    }
+    .m-label { color: var(--text-muted); font-weight: 500; }
+    .m-val { color: var(--text-primary); font-weight: 600; }
+    .delta-up { background: var(--green-soft); color: var(--green); padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .delta-down { background: var(--red-soft); color: var(--red); padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .wl-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--divider);
+      font-size: 12px;
+    }
+    .wl-tag { color: var(--text-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; margin-right: 2px; }
+    .wl-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--glass-chip);
+      color: var(--text-secondary);
+    }
 
-    .watchlist { padding: 12px 18px; border-radius: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .wl-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--glass-chip); border: 1px solid var(--glass-border); font-size: 12.5px; }
+    /* Hero 30-Second Executive Digest */
+    .digest-card {
+      padding: 26px 28px;
+    }
+    .digest-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .read-badge {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 4px 11px;
+      border-radius: 999px;
+      letter-spacing: 0.03em;
+    }
+    .digest-headline {
+      font-size: clamp(21px, 2.8vw, 27px);
+      font-weight: 500;
+      line-height: 1.45;
+      color: var(--text-primary);
+      margin-bottom: 20px;
+    }
+    .digest-sections {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .digest-group {
+      padding-left: 16px;
+      border-left: 2.5px solid var(--accent-soft);
+    }
+    .digest-cat {
+      display: inline-block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 8px;
+      letter-spacing: 0.02em;
+    }
+    .digest-bullets {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .digest-bullets li {
+      font-size: 15.5px;
+      line-height: 1.72;
+      color: var(--text-secondary);
+      position: relative;
+      padding-left: 16px;
+    }
+    .digest-bullets li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 11px;
+      width: 6px;
+      height: 6px;
+      border-radius: 99px;
+      background: var(--accent);
+    }
 
-    .main-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
-    .summary-card { padding: 24px 26px; }
-    .summary-card h2 { font-size: 22px; font-weight: 500; line-height: 1.4; margin-top: 6px; }
-    .sec-title { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 18px 0 8px; }
-    .bullets { list-style: none; display: flex; flex-direction: column; gap: 9px; font-size: 14.5px; line-height: 1.68; color: var(--text-secondary); }
-    .bullets li { padding-left: 14px; position: relative; }
-    .bullets li::before { content: ""; position: absolute; left: 0; top: 10px; width: 5px; height: 5px; border-radius: 99px; background: var(--accent); }
+    /* Tabbed News & Trends Reader */
+    .reader-card {
+      padding: 20px 24px 24px;
+    }
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--divider);
+      margin-bottom: 14px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tab-btn {
+      cursor: pointer;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: all 150ms ease;
+    }
+    .tab-btn:hover { color: var(--text-primary); background: var(--glass-chip); }
+    .tab-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: rgba(232, 138, 107, 0.35);
+      font-weight: 600;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
 
-    .trends-col { display: flex; flex-direction: column; gap: 16px; }
-    .trend-card { padding: 20px 22px; }
-    .trend-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    .trend-tag { padding: 6px 12px; border-radius: 999px; font-size: 12.5px; background: var(--glass-chip); border: 1px solid var(--glass-border); box-shadow: var(--glass-specular); color: var(--text-secondary); }
+    /* Clean Wide News Rows (zero cramped 3-column wrapping) */
+    .news-rows {
+      display: flex;
+      flex-direction: column;
+    }
+    .news-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      padding: 14px 12px;
+      border-bottom: 1px solid var(--divider);
+      border-radius: 14px;
+      text-decoration: none;
+      color: inherit;
+      transition: background 150ms ease;
+    }
+    .news-row:last-child { border-bottom: none; }
+    .news-row:hover { background: var(--glass-chip); }
+    .news-num {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding-top: 4px;
+      min-width: 22px;
+    }
+    .news-body { flex: 1; min-width: 0; }
+    .news-title {
+      font-size: 15.5px;
+      font-weight: 500;
+      line-height: 1.55;
+      color: var(--text-primary);
+      overflow-wrap: break-word;
+    }
+    .news-row:hover .news-title { color: var(--accent); }
+    .news-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 5px;
+    }
+    .src-badge {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: var(--glass-chip);
+      border: 1px solid var(--glass-border);
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+    .ext-icon {
+      color: var(--text-muted);
+      padding-top: 4px;
+      flex-shrink: 0;
+      opacity: 0.65;
+      transition: opacity 150ms ease, transform 150ms ease;
+    }
+    .news-row:hover .ext-icon { opacity: 1; color: var(--accent); transform: translate(2px, -2px); }
 
-    .news-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-    .news-card { padding: 20px 22px; }
-    .news-list { list-style: none; margin-top: 10px; }
-    .news-item { padding: 10px 0; border-bottom: 1px solid var(--divider); }
-    .news-item:last-child { border-bottom: none; padding-bottom: 0; }
-    .news-item a { text-decoration: none; color: var(--text-primary); font-size: 14px; line-height: 1.5; display: block; transition: color 150ms ease; }
-    .news-item a:hover { color: var(--accent); }
-    .news-src { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+    /* Trends Grid inside Tab */
+    .trends-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .trend-box {
+      padding: 16px 18px;
+      border-radius: 16px;
+      background: var(--glass-chip);
+      border: 1px solid var(--glass-border);
+    }
+    .trend-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .trend-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+    .trend-chip {
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      background: var(--glass-solid);
+      border: 1px solid var(--glass-border);
+      color: var(--text-primary);
+      transition: border-color 150ms ease, color 150ms ease;
+    }
+    .trend-chip:hover { border-color: var(--accent); color: var(--accent); }
+    .trend-rank { color: var(--accent); font-weight: 600; margin-right: 4px; }
 
-    footer { text-align: center; font-size: 12px; color: var(--text-muted); padding-top: 8px; }
-    @media (max-width: 900px) { .main-grid, .news-grid { grid-template-columns: 1fr; } }
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      padding-top: 4px;
+    }
+
+    @media (max-width: 720px) {
+      .container { padding: 14px 12px 44px; }
+      .digest-card { padding: 20px 18px; }
+      .reader-card { padding: 16px 14px 18px; }
+      .trends-grid { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
   <main class="container">
-    <header class="liquid-glass header">
+    <!-- Top Header -->
+    <header class="glass topbar">
       <div>
-        <div class="kicker">OrbitPi Personal Command Center</div>
-        <h1 class="font-serif">Morning Briefing Dashboard</h1>
+        <div class="brand-kicker">OrbitPi • Morning Digest</div>
+        <h1 class="font-serif">สรุปข่าวและตลาดเช้านี้</h1>
       </div>
-      <div class="header-right">
+      <div class="top-actions">
         {% if summary.is_ai %}
-        <span class="pill ai font-mono">AI • {{ summary.model }}</span>
+        <span class="pill ai font-mono">{{ summary.model }}</span>
         {% else %}
-        <span class="pill font-mono">Fallback Mode</span>
+        <span class="pill font-mono">Fallback</span>
         {% endif %}
         <span class="pill font-mono">{{ generated_at }}</span>
-        <button type="button" class="theme-btn" onclick="toggleTheme()">
-          <span id="themeText">Dark Glass</span>
+        <button id="ttsBtn" type="button" class="btn" onclick="toggleSpeak()" aria-label="ฟังสรุปข่าว">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <span id="ttsText">ฟังสรุปข่าว</span>
+        </button>
+        <button type="button" class="btn" onclick="toggleTheme()">
+          <span id="themeText">Light Glass</span>
         </button>
       </div>
     </header>
 
-    {% if orbitpi_status %}
-    <section class="ticker-grid">
-      {% if orbitpi_status.trading_bot %}
-      <div class="liquid-glass ticker-card"><div class="ticker-top"><span>Gold Bot</span></div><div class="font-mono ticker-val">{{ orbitpi_status.trading_bot.status }}</div><div class="ticker-sub">PnL: {{ orbitpi_status.trading_bot.pnl }}</div></div>
-      {% endif %}
-      {% if orbitpi_status.pos %}
-      <div class="liquid-glass ticker-card"><div class="ticker-top"><span>POS Today</span></div><div class="font-mono ticker-val">{{ orbitpi_status.pos.revenue }}</div><div class="ticker-sub">{{ orbitpi_status.pos.orders }} บิล</div></div>
-      {% endif %}
-      {% if orbitpi_status.adblock %}
-      <div class="liquid-glass ticker-card"><div class="ticker-top"><span>Ad Blocker</span></div><div class="font-mono ticker-val">{{ orbitpi_status.adblock.blocked_queries }}</div><div class="ticker-sub">Blocked queries</div></div>
-      {% endif %}
-      {% if orbitpi_status.remote %}
-      <div class="liquid-glass ticker-card"><div class="ticker-top"><span>Remote</span></div><div class="font-mono ticker-val">{{ orbitpi_status.remote.online_count }}</div><div class="ticker-sub">{{ orbitpi_status.remote.note }}</div></div>
-      {% endif %}
-    </section>
-    {% endif %}
-
-    <section class="ticker-grid">
-      {% for m in markets.indices %}
-      <div class="liquid-glass ticker-card">
-        <div class="ticker-top">
-          <span>{{ m.label }}</span>
+    <!-- Compact Market Ribbon (Indices + Watchlist in 1 sleek card) -->
+    <section class="glass market-ribbon" aria-label="ภาพรวมตลาดการเงิน">
+      <div class="market-row">
+        {% for m in markets.indices %}
+        <div class="m-chip">
+          <span class="m-label">{{ m.label }}</span>
+          <span class="font-mono m-val">{% if m.ok %}{{ "{:,.2f}".format(m.price) }}{% else %}N/A{% endif %}</span>
           {% if m.ok %}
             {% if m.change_pct >= 0 %}
             <span class="delta-up font-mono">+{{ "%.2f"|format(m.change_pct) }}%</span>
             {% else %}
             <span class="delta-down font-mono">{{ "%.2f"|format(m.change_pct) }}%</span>
             {% endif %}
-          {% else %}
-            <span class="font-mono">--</span>
           {% endif %}
         </div>
-        <div class="font-mono ticker-val">{% if m.ok %}{{ "{:,.2f}".format(m.price) }}{% else %}N/A{% endif %}</div>
-        <div class="font-mono ticker-sub">{{ m.symbol }} • {{ m.unit }}</div>
+        {% endfor %}
       </div>
-      {% endfor %}
+      {% if markets.watchlist %}
+      <div class="wl-strip">
+        <span class="wl-tag">Watchlist</span>
+        {% for w in markets.watchlist %}
+        <span class="wl-pill">
+          <strong>{{ w.label }}</strong>
+          {% if w.ok %}
+            <span class="font-mono">{{ "{:,.2f}".format(w.price) }}</span>
+            <span class="font-mono" style="color:{{ 'var(--green)' if w.change_pct >= 0 else 'var(--red)' }}; font-weight:600;">
+              {{ '+' if w.change_pct >= 0 else '' }}{{ "%.2f"|format(w.change_pct) }}%
+            </span>
+          {% else %}
+            <span class="font-mono">N/A</span>
+          {% endif %}
+        </span>
+        {% endfor %}
+      </div>
+      {% endif %}
     </section>
 
-    {% if markets.watchlist %}
-    <section class="liquid-glass watchlist">
-      <span class="kicker" style="color:var(--text-muted); margin-right:4px;">Watchlist</span>
-      {% for w in markets.watchlist %}
-      <div class="wl-chip">
-        <strong>{{ w.label }}</strong>
-        {% if w.ok %}
-          <span class="font-mono">{{ "{:,.2f}".format(w.price) }} {{ w.unit }}</span>
-          <span class="font-mono" style="color:{{ 'var(--green)' if w.change_pct >= 0 else 'var(--red)' }}; font-weight:600;">
-            {{ '+' if w.change_pct >= 0 else '' }}{{ "%.2f"|format(w.change_pct) }}%
-          </span>
-        {% else %}
-          <span class="font-mono">N/A</span>
-        {% endif %}
+    <!-- Hero 30-Second Executive Digest -->
+    <article id="digestArticle" class="glass digest-card">
+      <div class="digest-head">
+        <span class="read-badge">สรุปสำคัญใน 30 วินาที</span>
+        <span class="font-mono" style="font-size:12px; color:var(--text-muted);">คัดกรองและย่อโดย AI</span>
       </div>
-      {% endfor %}
-    </section>
-    {% endif %}
-
-    <section class="main-grid">
-      <article class="liquid-glass summary-card">
-        <div class="kicker">Executive Summary</div>
-        <h2 class="font-serif">{{ summary.headline }}</h2>
+      <h2 class="font-serif digest-headline">{{ summary.headline }}</h2>
+      <div class="digest-sections">
         {% for section in summary.sections %}
-          <div class="sec-title">{{ section.category }}</div>
-          <ul class="bullets">
+        <div class="digest-group">
+          <div class="digest-cat">{{ section.category }}</div>
+          <ul class="digest-bullets">
             {% for b in section.bullets %}
             <li>{{ b }}</li>
             {% endfor %}
           </ul>
+        </div>
         {% endfor %}
-      </article>
+      </div>
+    </article>
 
-      <aside class="trends-col">
-        <div class="liquid-glass trend-card">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span class="kicker">X Trends Thailand</span>
-            <span class="font-mono" style="font-size:11px; color:var(--text-muted);">{{ trends.x_source }}</span>
-          </div>
-          <div class="trend-tags">
-            {% for tag in trends.x_thailand %}
-            <span class="trend-tag"><span class="font-mono" style="color:var(--accent); margin-right:4px;">#{{ loop.index }}</span>{{ tag }}</span>
-            {% else %}
-            <span style="font-size:12.5px; color:var(--text-muted);">ไม่สามารถดึงเทรนด์ X ได้ในขณะนี้</span>
-            {% endfor %}
-          </div>
-        </div>
-
-        <div class="liquid-glass trend-card">
-          <span class="kicker">Google Trends Thailand</span>
-          <div class="trend-tags">
-            {% for kw in trends.google_thailand %}
-            <span class="trend-tag">{{ kw }}</span>
-            {% else %}
-            <span style="font-size:12.5px; color:var(--text-muted);">ไม่สามารถดึง Google Trends TH ได้ในขณะนี้</span>
-            {% endfor %}
-          </div>
-        </div>
-      </aside>
-    </section>
-
-    <section class="news-grid">
-      {% for cat in categories %}
-      <div class="liquid-glass news-card">
-        <div class="kicker">{{ cat.title }}</div>
-        <ul class="news-list">
-          {% for item in cat['items'] %}
-          <li class="news-item">
-            <a href="{{ item.link }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
-            <div class="font-mono news-src">{{ item.source }}</div>
-          </li>
-          {% else %}
-          <li class="news-item" style="color:var(--text-muted); font-size:13px;">ไม่มีรายการข่าวในหมวดนี้</li>
+    <!-- Tabbed News & Trends Reader -->
+    <section class="glass reader-card" aria-label="อ่านข่าวตามหมวดหมู่และเทรนด์">
+      <div class="tabs-bar">
+        <div class="tabs" role="tablist">
+          {% for cat in categories %}
+          <button type="button" role="tab"
+                  class="tab-btn {% if loop.first %}active{% endif %}"
+                  data-tab="cat-{{ loop.index0 }}"
+                  onclick="selectTab('cat-{{ loop.index0 }}')">
+            {{ cat.title }} <span class="font-mono" style="font-size:11px; opacity:0.75;">({{ cat['items']|length }})</span>
+          </button>
           {% endfor %}
-        </ul>
+          <button type="button" role="tab"
+                  class="tab-btn"
+                  data-tab="trends"
+                  onclick="selectTab('trends')">
+            เทรนด์ X &amp; Google
+          </button>
+        </div>
+      </div>
+
+      {% for cat in categories %}
+      <div id="panel-cat-{{ loop.index0 }}" class="tab-panel {% if loop.first %}active{% endif %}">
+        <div class="news-rows">
+          {% for item in cat['items'] %}
+          <a class="news-row" href="{{ item.link }}" target="_blank" rel="noopener noreferrer">
+            <span class="font-mono news-num">{{ "%02d"|format(loop.index) }}</span>
+            <div class="news-body">
+              <div class="news-title">{{ item.title }}</div>
+              <div class="news-meta">
+                <span class="src-badge">{{ item.source }}</span>
+              </div>
+            </div>
+            <svg class="ext-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17L17 7"></path>
+              <path d="M7 7h10v10"></path>
+            </svg>
+          </a>
+          {% else %}
+          <div style="padding:18px 8px; color:var(--text-muted); font-size:14px;">ไม่มีรายการข่าวในหมวดนี้</div>
+          {% endfor %}
+        </div>
       </div>
       {% endfor %}
+
+      <div id="panel-trends" class="tab-panel">
+        <div class="trends-grid">
+          <div class="trend-box">
+            <div class="trend-head">
+              <span class="brand-kicker">X Trends Thailand</span>
+              <span class="font-mono" style="font-size:11px; color:var(--text-muted);">{{ trends.x_source }}</span>
+            </div>
+            <div class="trend-tags">
+              {% for tag in trends.x_thailand %}
+              <a class="trend-chip" href="https://x.com/search?q={{ tag | urlencode }}" target="_blank" rel="noopener noreferrer">
+                <span class="font-mono trend-rank">#{{ loop.index }}</span>{{ tag }}
+              </a>
+              {% else %}
+              <span style="font-size:13px; color:var(--text-muted);">ไม่สามารถดึงเทรนด์ X ได้ในขณะนี้</span>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="trend-box">
+            <div class="trend-head">
+              <span class="brand-kicker">Google Trends Thailand</span>
+              <span class="font-mono" style="font-size:11px; color:var(--text-muted);">Daily TH</span>
+            </div>
+            <div class="trend-tags">
+              {% for kw in trends.google_thailand %}
+              <a class="trend-chip" href="https://www.google.com/search?q={{ kw | urlencode }}" target="_blank" rel="noopener noreferrer">
+                {{ kw }}
+              </a>
+              {% else %}
+              <span style="font-size:13px; color:var(--text-muted);">ไม่สามารถดึง Google Trends TH ได้ในขณะนี้</span>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <footer class="font-mono">OrbitPi • Claude × Apple Liquid Glass • 100% Self-Hosted</footer>
+    <footer class="font-mono">OrbitPi • Editorial Morning Digest • 100% Self-Hosted</footer>
   </main>
 
   <script>
     const saved = localStorage.getItem('orbitpi-theme') || 'dark';
     document.documentElement.setAttribute('data-theme', saved);
     document.getElementById('themeText').textContent = saved === 'dark' ? 'Light Glass' : 'Dark Glass';
+
     function toggleTheme() {
       const root = document.documentElement;
       const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       root.setAttribute('data-theme', next);
       localStorage.setItem('orbitpi-theme', next);
       document.getElementById('themeText').textContent = next === 'dark' ? 'Light Glass' : 'Dark Glass';
+    }
+
+    function selectTab(id) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === id);
+      });
+      document.querySelectorAll('.tab-panel').forEach(p => {
+        p.classList.toggle('active', p.id === 'panel-' + id);
+      });
+    }
+
+    function toggleSpeak() {
+      if (!('speechSynthesis' in window)) return;
+      const btn = document.getElementById('ttsBtn');
+      const txt = document.getElementById('ttsText');
+      if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+        btn.classList.remove('speaking');
+        txt.textContent = 'ฟังสรุปข่าว';
+        return;
+      }
+      const article = document.getElementById('digestArticle');
+      const textToRead = article ? article.innerText.replace('สรุปสำคัญใน 30 วินาที', '').replace('คัดกรองและย่อโดย AI', '').trim() : '';
+      if (!textToRead) return;
+      const u = new SpeechSynthesisUtterance(textToRead);
+      u.lang = 'th-TH';
+      u.rate = 1.05;
+      u.onend = () => { btn.classList.remove('speaking'); txt.textContent = 'ฟังสรุปข่าว'; };
+      u.onerror = () => { btn.classList.remove('speaking'); txt.textContent = 'ฟังสรุปข่าว'; };
+      btn.classList.add('speaking');
+      txt.textContent = 'หยุดฟัง';
+      window.speechSynthesis.speak(u);
     }
   </script>
 </body>

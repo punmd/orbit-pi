@@ -158,13 +158,20 @@ def fetch_trends(trends_cfg: Dict[str, Any]) -> Dict[str, Any]:
         try:
             resp = requests.get(src["url"], headers=HEADERS, timeout=HTTP_TIMEOUT)
             if resp.ok:
-                soup = BeautifulSoup(resp.text, "html.parser")
+                soup = BeautifulSoup(resp.content, "html.parser", from_encoding="utf-8")
                 seen: set[str] = set()
                 for anchor in soup.select(src["selector"]):
-                    txt = anchor.get_text(strip=True).lstrip("#")
+                    raw = anchor.get_text(strip=True)
+                    try:
+                        # Fix double-encoded UTF-8 mojibake (e.g. #à¹‚à¸...) if upstream served Latin-1
+                        if "à¸" in raw or "à¹" in raw:
+                            raw = raw.encode("latin-1").decode("utf-8")
+                    except Exception:
+                        pass
+                    txt = raw.lstrip("#").strip()
                     if txt and txt.lower() not in seen:
                         seen.add(txt.lower())
-                        x_tags.append(f"#{txt}" if not anchor.get_text(strip=True).startswith("#") else anchor.get_text(strip=True))
+                        x_tags.append(f"#{txt}" if not raw.startswith("#") else raw)
                     if len(x_tags) >= x_max:
                         break
                 if x_tags:
