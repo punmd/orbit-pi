@@ -38,13 +38,20 @@ def build_dnr_rules(sources: List[str], output_path: Path, limit: int = 25000) -
     all_lines: List[str] = []
     for src in sources:
         if src.startswith(("http://", "https://")):
-            req = urllib.request.Request(src, headers={"User-Agent": "OrbitPi-ABP/1.0"})
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                all_lines.extend(resp.read().decode("utf-8", errors="ignore").splitlines())
+            try:
+                req = urllib.request.Request(src, headers={"User-Agent": "OrbitPi-ABP/1.0"})
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    lines = resp.read().decode("utf-8", errors="ignore").splitlines()
+                    all_lines.extend(lines)
+                    print(f"[OK] Fetched {src} ({len(lines)} lines)")
+            except Exception as exc:
+                print(f"[WARN] Skipping {src}: {exc}")
         else:
             p = Path(src)
             if p.is_file():
-                all_lines.extend(p.read_text(encoding="utf-8", errors="ignore").splitlines())
+                lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
+                all_lines.extend(lines)
+                print(f"[OK] Loaded {src} ({len(lines)} lines)")
 
     blocked, allowed = parse_abp_lines(all_lines)
     rules = []

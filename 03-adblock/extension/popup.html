@@ -3,26 +3,86 @@
 <head>
   <meta charset="UTF-8" />
   <style>
-    body { width: 280px; font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 14px; margin: 0; }
-    h3 { margin: 0 0 8px; font-size: 15px; color: #38bdf8; }
-    p { font-size: 12px; color: #94a3b8; margin: 6px 0; }
-    .row { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; }
-    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
-    .on { background: #065f46; color: #6ee7b7; }
-    .off { background: #7f1d1d; color: #fca5a5; }
-    button { width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 12px; font-weight: 600; cursor: pointer; }
-    button:hover { background: #334155; }
-    .domain { font-family: monospace; color: #e2e8f0; font-size: 12px; }
+    :root {
+      --bg: #1A1918;
+      --glass: linear-gradient(135deg, rgba(255,255,255,0.12), rgba(255,255,255,0.04));
+      --border: rgba(255,255,255,0.16);
+      --fg: #F5F3EE;
+      --muted: #9E9B92;
+      --accent: #E08263;
+      --green: #69D195;
+      --green-soft: rgba(105,209,149,0.16);
+      --red: #F08078;
+      --red-soft: rgba(240,128,120,0.16);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 310px;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 12% 10%, rgba(224,130,99,0.26), transparent 55%),
+        radial-gradient(circle at 88% 90%, rgba(99,102,241,0.20), transparent 55%);
+      color: var(--fg);
+      padding: 14px;
+    }
+    .card {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
+      border-radius: 18px;
+      padding: 13px;
+      margin-bottom: 10px;
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    h3 { font-size: 14.5px; font-weight: 600; color: var(--fg); }
+    .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .badge { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .on { background: var(--green-soft); color: var(--green); }
+    .off { background: var(--red-soft); color: var(--red); }
+    .domain { font-family: monospace; color: var(--accent); font-size: 12px; font-weight: 600; }
+    button {
+      width: 100%; margin-top: 8px; padding: 9px 12px; border-radius: 12px;
+      border: 1px solid var(--border); background: rgba(255,255,255,0.08);
+      color: var(--fg); font-size: 12.5px; font-weight: 600; cursor: pointer;
+      transition: background 150ms ease;
+    }
+    button:hover { background: rgba(255,255,255,0.16); }
+    button.accent { background: rgba(224,130,99,0.20); border-color: rgba(224,130,99,0.45); color: var(--accent); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    details { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+    summary { cursor: pointer; padding: 4px 0; }
+    input {
+      width: 100%; margin-top: 6px; padding: 7px 9px; border-radius: 9px;
+      border: 1px solid var(--border); background: rgba(0,0,0,0.3); color: var(--fg); font-size: 11.5px;
+    }
+    #msg { font-size: 11px; color: var(--green); margin-top: 6px; min-height: 14px; text-align: center; }
   </style>
 </head>
 <body>
-  <div class="row">
-    <h3>OrbitPi Ad Blocker</h3>
-    <span id="statusBadge" class="badge on">Active</span>
+  <div class="card">
+    <div class="row">
+      <div>
+        <h3>OrbitPi Ad Blocker</h3>
+        <div class="sub">v2.0 • 25,000 Rules + Cosmetic</div>
+      </div>
+      <span id="statusBadge" class="badge on">Active</span>
+    </div>
+    <div class="sub" style="margin-top:10px;">เว็บปัจจุบัน: <span id="currentDomain" class="domain">-</span></div>
+    <button id="toggleGlobalBtn">ปิดชั่วคราว</button>
+    <button id="toggleSiteBtn">ยกเว้นโดเมนนี้</button>
+    <button id="syncPiBtn" class="accent">ซิงก์ยกเว้นไป Pi 4 DNS ด้วย</button>
+    <div id="msg"></div>
   </div>
-  <p>เว็บปัจจุบัน: <span id="currentDomain" class="domain">-</span></p>
-  <button id="toggleGlobalBtn">ปิดชั่วคราว</button>
-  <button id="toggleSiteBtn">ยกเว้นโดเมนนี้</button>
+
+  <div class="card" style="margin-bottom:0; padding:10px 13px;">
+    <details>
+      <summary>ตั้งค่าเชื่อม Pi 4 DNS (100.114.148.34)</summary>
+      <input id="piUrl" type="text" placeholder="http://100.114.148.34:8053" />
+      <input id="piKey" type="password" placeholder="ADBLOCK_ADMIN_KEY (ถ้าตั้งไว้)" />
+      <button id="savePiBtn" style="margin-top:6px;">บันทึกการตั้งค่า Pi 4</button>
+    </details>
+  </div>
   <script src="popup.js"></script>
 </body>
 </html>

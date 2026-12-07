@@ -1,17 +1,33 @@
 {
   "manifest_version": 3,
   "name": "OrbitPi Custom Ad Blocker",
-  "version": "1.1.0",
-  "description": "Manifest V3 companion ad blocker powered by shared OrbitPi ABP rules with per-domain whitelist.",
+  "version": "2.0.0",
+  "description": "OrbitPi Pro MV3 Ad Blocker: 25,000 EasyList + Thai rules, Cosmetic Hiding, Live Badge Counter, and Pi 4 DNS Whitelist Sync.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "permissions": [
     "declarativeNetRequest",
     "declarativeNetRequestFeedback",
     "storage",
     "tabs"
   ],
+  "host_permissions": [
+    "http://100.114.148.34:8053/*",
+    "http://192.168.1.11:8053/*"
+  ],
   "background": {
     "service_worker": "background.js"
   },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ],
   "declarative_net_request": {
     "rule_resources": [
       {
@@ -23,6 +39,10 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "OrbitPi Ad Blocker"
+    "default_title": "OrbitPi Ad Blocker Pro",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png"
+    }
   }
 }
