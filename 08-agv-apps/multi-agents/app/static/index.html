@@ -429,8 +429,17 @@
       <div id="messages" class="messages" role="log" aria-live="polite" style="display:none;"></div>
       <div class="glass composer">
         <textarea id="inputBox" rows="2" placeholder="พิมพ์คำสั่ง เช่น เช็กสถานะระบบทั้งหมด, ยอดขาย POS วันนี้, สรุปข่าวเช้า..."></textarea>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
-          <span id="modelLabel" class="mono" style="font-size:12px; color:var(--muted);">gemini-3.5-flash-lite</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:8px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <select id="modelSelect" aria-label="เลือกโมเดล AI"
+                    style="background:var(--glass-chip); color:var(--fg); border:1px solid var(--glass-border); border-radius:999px; padding:5px 11px; font-size:12px; font-family:inherit; outline:none; cursor:pointer;">
+              <option value="">Auto: Gemini 3.5 Flash (+Fallback)</option>
+              <option value="gemini:gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
+              <option value="openrouter:deepseek/deepseek-r1:free">DeepSeek R1 Free (OpenRouter)</option>
+              <option value="openrouter:qwen/qwen3-235b-a22b:free">Qwen3 235B Free (OpenRouter)</option>
+            </select>
+            <button type="button" class="pill-btn" style="min-height:30px; padding:4px 10px; font-size:11.5px;" onclick="resetMemory()">ล้างความจำ</button>
+          </div>
           <button id="sendBtn" type="button" class="send-btn" onclick="sendChat()" aria-label="ส่งคำสั่ง">↑</button>
         </div>
       </div>
@@ -566,7 +575,6 @@
         document.getElementById('onlineCount').textContent = `${upCount} / ${Object.keys(mods).length} Services Online`;
         document.getElementById('sideHost').textContent = hw.hostname || host;
         document.getElementById('sideTemp').textContent = hw.cpu_temp_c != null ? `${hw.cpu_temp_c.toFixed(1)}°C` : '--';
-        document.getElementById('modelLabel').textContent = d.ai?.model || 'fallback';
 
         // Radial Gauges + Thai Labels
         const temp = hw.cpu_temp_c ?? 0;
@@ -685,11 +693,21 @@
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); }
     });
 
+    async function resetMemory() {
+      await fetch('/api/chat/reset', { method: 'POST' });
+      document.getElementById('messages').innerHTML = '';
+      document.getElementById('messages').style.display = 'none';
+      document.getElementById('heroSection').style.display = 'block';
+      document.getElementById('viewChat').classList.remove('has-messages');
+      showToast('ล้างประวัติความจำแชตแล้ว');
+    }
+
     async function sendChat() {
       const box = document.getElementById('inputBox');
       const btn = document.getElementById('sendBtn');
       const message = box.value.trim();
       if (!message) return;
+      const model_override = document.getElementById('modelSelect').value || null;
       box.value = '';
       btn.disabled = true;
       document.getElementById('heroSection').style.display = 'none';
@@ -699,8 +717,12 @@
       const u = document.createElement('div'); u.className = 'msg-user'; u.textContent = message; msgs.appendChild(u);
       const b = document.createElement('div'); b.className = 'msg-bot glass'; b.textContent = 'กำลังประมวลผลผ่าน Specialist Agents...'; msgs.appendChild(b);
       try {
-        const data = await (await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) })).json();
-        b.textContent = data.reply || JSON.stringify(data);
+        const data = await (await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, model_override })
+        })).json();
+        b.textContent = `${data.reply || JSON.stringify(data)}\n\n— ${data.mode || ''}`;
       } catch (e) { b.textContent = 'Error: ' + e.message; }
       btn.disabled = false;
       msgs.scrollTop = msgs.scrollHeight;

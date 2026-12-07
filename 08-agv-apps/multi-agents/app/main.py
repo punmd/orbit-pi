@@ -16,15 +16,16 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from app.config import HubConfig
-from app.orchestrator import handle_user_message
+from app.orchestrator import clear_memory, handle_user_message
 
 API_KEY = os.getenv("AGENT_HUB_API_KEY", "").strip()
 TEMP_HISTORY: Deque[float] = deque(maxlen=24)
-app = FastAPI(title="OrbitPi Command Center & Multi-Agent Hub", version="2.1.0")
+app = FastAPI(title="OrbitPi Command Center & Multi-Agent Hub", version="2.2.0")
 
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
+    model_override: Optional[str] = None
 
 
 def _read_pi_hardware() -> Dict[str, Any]:
@@ -232,4 +233,10 @@ async def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)
     if API_KEY and x_api_key != API_KEY:
         raise HTTPException(status_code=401, detail="Invalid X-API-Key")
     cfg = HubConfig()
-    return await handle_user_message(req.message, cfg)
+    return await handle_user_message(req.message, cfg, model_override=req.model_override)
+
+
+@app.post("/api/chat/reset")
+def reset_chat_memory():
+    clear_memory()
+    return {"cleared": True}

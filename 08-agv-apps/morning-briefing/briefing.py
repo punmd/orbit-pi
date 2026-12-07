@@ -236,40 +236,43 @@ def generate_executive_summary(
     trends: Dict[str, Any],
 ) -> Dict[str, Any]:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
+    primary_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash").strip() or "gemini-3.5-flash"
+    fallback_model = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     if not api_key:
         return build_fallback_summary(markets, categories, trends)
 
-    try:
-        from google import genai  # type: ignore
+    prompt = (
+        "คุณคือนักวิเคราะห์และบรรณาธิการข่าวส่วนตัวของระบบ OrbitPi "
+        "จงคัดกรองข่าวซ้ำและสรุปประเด็นสำคัญเช้านี้เป็นภาษาไทยแบบกระชับ อ่านเข้าใจทันที "
+        "ตอบกลับเป็น JSON เท่านั้นตามโครงสร้างนี้:\n"
+        '{"headline": "ประโยคสรุปภาพรวม 1 ประโยค", '
+        '"sections": [{"category": "ชื่อหมวด", "bullets": ["สรุปสั้นๆ ข้อ 1", "ข้อ 2"]}]}\n\n'
+        f"Markets: {json.dumps(markets, ensure_ascii=False)}\n"
+        f"News: {json.dumps(categories, ensure_ascii=False)}\n"
+        f"Trends: {json.dumps(trends, ensure_ascii=False)}"
+    )
 
-        client = genai.Client(api_key=api_key)
-        prompt = (
-            "คุณคือนักวิเคราะห์และบรรณาธิการข่าวส่วนตัวของระบบ OrbitPi "
-            "จงคัดกรองข่าวซ้ำและสรุปประเด็นสำคัญเช้านี้เป็นภาษาไทยแบบกระชับ อ่านเข้าใจทันที "
-            "ตอบกลับเป็น JSON เท่านั้นตามโครงสร้างนี้:\n"
-            '{"headline": "ประโยคสรุปภาพรวม 1 ประโยค", '
-            '"sections": [{"category": "ชื่อหมวด", "bullets": ["สรุปสั้นๆ ข้อ 1", "ข้อ 2"]}]}\n\n'
-            f"Markets: {json.dumps(markets, ensure_ascii=False)}\n"
-            f"News: {json.dumps(categories, ensure_ascii=False)}\n"
-            f"Trends: {json.dumps(trends, ensure_ascii=False)}"
-        )
-        resp = client.models.generate_content(model=model_name, contents=prompt)
-        raw = (resp.text or "").strip()
-        if raw.startswith("```"):
-            raw = raw.split("```")[1]
-            if raw.startswith("json"):
-                raw = raw[4:]
-        parsed = json.loads(raw.strip())
-        if parsed.get("headline") and isinstance(parsed.get("sections"), list):
-            return {
-                "is_ai": True,
-                "model": model_name,
-                "headline": parsed["headline"],
-                "sections": parsed["sections"],
-            }
-    except Exception as exc:
-        print(f"[WARN] Gemini API error ({model_name}), switching to Fallback Mode: {exc}")
+    from google import genai  # type: ignore
+
+    client = genai.Client(api_key=api_key)
+    for model_name in dict.fromkeys([primary_model, fallback_model]):
+        try:
+            resp = client.models.generate_content(model=model_name, contents=prompt)
+            raw = (resp.text or "").strip()
+            if raw.startswith("```"):
+                raw = raw.split("```")[1]
+                if raw.startswith("json"):
+                    raw = raw[4:]
+            parsed = json.loads(raw.strip())
+            if parsed.get("headline") and isinstance(parsed.get("sections"), list):
+                return {
+                    "is_ai": True,
+                    "model": model_name,
+                    "headline": parsed["headline"],
+                    "sections": parsed["sections"],
+                }
+        except Exception as exc:
+            print(f"[WARN] Gemini API error ({model_name}), trying next fallback: {exc}")
 
     return build_fallback_summary(markets, categories, trends)
 

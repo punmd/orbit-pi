@@ -1,9 +1,12 @@
-"""Coordinator Agent: routes Thai/English requests to Specialist Agents and synthesizes replies."""
+"""Coordinator Agent: routes requests, runs Smart LLM Fallback Chain (Gemini + OpenRouter), and keeps short-term memory."""
 from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any, Dict, List
+from collections import deque
+from typing import Any, Deque, Dict, List, Optional, Tuple
+
+import httpx
 
 from app.config import AgentResult, HubConfig
 from app.specialists import (
@@ -20,9 +23,16 @@ SPECIALIST_MAP = {
     "briefing": run_briefing_agent,
 }
 
+# Short-term conversation memory (last 6 turns, RAM-only — zero SD writes)
+CHAT_MEMORY: Deque[Dict[str, str]] = deque(maxlen=6)
+
+
+def clear_memory() -> None:
+    CHAT_MEMORY.clear()
+
 
 def route_deterministic(message: str) -> List[str]:
-    """Fast zero-dependency intent router used as Fallback Mode or pre-filter."""
+    """Fast zero-dependency intent router."""
     msg = message.lower()
     selected: List[str] = []
 
@@ -41,60 +51,132 @@ def route_deterministic(message: str) -> List[str]:
     return selected or ["briefing", "ops"]
 
 
-def _synthesize_with_gemini(
-    message: str,
-    results: List[AgentResult],
-    cfg: HubConfig,
-) -> tuple[str, bool]:
-    if not cfg.gemini_api_key:
-        return _synthesize_fallback(results), False
+def _build_prompt(message: str, results: List[AgentResult]) -> str:
+    agent_payload = [
+        {"agent": r.agent, "ok": r.ok, "summary": r.summary, "tools_used": r.tools_used}
+        for r in results
+    ]
+    history_block = ""
+    if CHAT_MEMORY:
+        turns = "\n".join(f"- ผู้ใช้: {t['user']}\n  OrbitPi: {t['assistant'][:300]}" for t in CHAT_MEMORY)
+        history_block = f"\nประวัติการคุยล่าสุด:\n{turns}\n"
 
+    return (
+        "คุณคือ Coordinator AI ของระบบ OrbitPi (Home Micro-Server ส่วนตัวบน Raspberry Pi 4) "
+        "จงใช้ข้อมูลจริงจาก Specialist Agents และบริบทการคุยล่าสุดเพื่อตอบผู้ใช้เป็นภาษาไทยที่กระชับ ชัดเจน และตรงประเด็น:\n"
+        f"{history_block}\n"
+        f"คำสั่งผู้ใช้ปัจจุบัน: {message}\n"
+        f"ผลจาก Specialist Agents: {json.dumps(agent_payload, ensure_ascii=False)}"
+    )
+
+
+def _call_gemini(prompt: str, api_key: str, model: str) -> Optional[str]:
+    if not api_key or not model:
+        return None
     try:
         from google import genai  # type: ignore
 
-        client = genai.Client(api_key=cfg.gemini_api_key)
-        agent_payload = [
-            {
-                "agent": r.agent,
-                "ok": r.ok,
-                "summary": r.summary,
-                "tools_used": r.tools_used,
-            }
-            for r in results
-        ]
-        prompt = (
-            "คุณคือ Coordinator AI ของระบบ OrbitPi (Home Micro-Server ส่วนตัว) "
-            "จงสรุปผลลัพธ์จาก Specialist Agents ด้านล่างตอบกลับผู้ใช้เป็นภาษาไทยที่กระชับ ชัดเจน อ่านง่าย:\n"
-            f"คำสั่งผู้ใช้: {message}\n"
-            f"ผลจาก Specialist Agents: {json.dumps(agent_payload, ensure_ascii=False)}"
-        )
-        resp = client.models.generate_content(model=cfg.gemini_model, contents=prompt)
+        client = genai.Client(api_key=api_key)
+        resp = client.models.generate_content(model=model, contents=prompt)
         text = (resp.text or "").strip()
-        if text:
-            return text, True
+        return text or None
     except Exception as exc:
-        print(f"[WARN] Gemini Coordinator fallback triggered: {exc}")
+        print(f"[WARN] Gemini ({model}) failed: {exc}")
+        return None
 
-    return _synthesize_fallback(results), False
+
+async def _call_openrouter(prompt: str, api_key: str, model: str) -> Optional[str]:
+    if not api_key or not model:
+        return None
+    try:
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://orbitpi.local",
+            "X-Title": "OrbitPi Multi-Agent Hub",
+        }
+        payload = {
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            r = await client.post("https://openrouter.ai/api/v1/chat/completions", json=payload, headers=headers)
+            r.raise_for_status()
+            data = r.json()
+            text = (data["choices"][0]["message"]["content"] or "").strip()
+            return text or None
+    except Exception as exc:
+        print(f"[WARN] OpenRouter ({model}) failed: {exc}")
+        return None
 
 
 def _synthesize_fallback(results: List[AgentResult]) -> str:
-    lines = ["สรุปผลจากทีม OrbitPi Multi-Agents (Fallback Mode):"]
+    lines = ["สรุปผลจากทีม OrbitPi Multi-Agents (Offline Fallback Mode):"]
     for r in results:
-        icon = "✅" if r.ok else "⚠️"
+        icon = "[OK]" if r.ok else "[OFFLINE]"
         lines.append(f"{icon} [{r.agent}] {r.summary}")
     return "\n".join(lines)
 
 
-async def handle_user_message(message: str, cfg: HubConfig) -> Dict[str, Any]:
+async def _run_llm_chain(
+    prompt: str,
+    cfg: HubConfig,
+    model_override: Optional[str] = None,
+) -> Tuple[Optional[str], str]:
+    """Smart Fallback Chain supporting Gemini 3.5 Flash -> Lite -> OpenRouter (DeepSeek/Qwen)."""
+    ov = (model_override or "").strip()
+
+    # Explicit OpenRouter model selected (e.g. deepseek/deepseek-r1:free or qwen/...)
+    if ov.startswith("openrouter:"):
+        or_model = ov.split(":", 1)[1]
+        if cfg.openrouter_api_key:
+            text = await _call_openrouter(prompt, cfg.openrouter_api_key, or_model)
+            if text:
+                return text, f"OpenRouter ({or_model})"
+        else:
+            print("[WARN] OpenRouter selected but OPENROUTER_API_KEY is not set; falling back to Gemini.")
+
+    # Explicit Gemini model selected
+    if ov.startswith("gemini:"):
+        gm = ov.split(":", 1)[1]
+        text = await asyncio.to_thread(_call_gemini, prompt, cfg.gemini_api_key, gm)
+        if text:
+            return text, f"Gemini AI ({gm})"
+
+    # Default Smart Fallback Chain
+    for gm in dict.fromkeys([cfg.gemini_model, cfg.gemini_fallback_model]):
+        text = await asyncio.to_thread(_call_gemini, prompt, cfg.gemini_api_key, gm)
+        if text:
+            return text, f"Gemini AI ({gm})"
+
+    if cfg.openrouter_api_key:
+        text = await _call_openrouter(prompt, cfg.openrouter_api_key, cfg.openrouter_model)
+        if text:
+            return text, f"OpenRouter ({cfg.openrouter_model})"
+
+    return None, "Offline Fallback Mode"
+
+
+async def handle_user_message(
+    message: str,
+    cfg: HubConfig,
+    model_override: Optional[str] = None,
+) -> Dict[str, Any]:
     targets = route_deterministic(message)
     tasks = [SPECIALIST_MAP[t](message, cfg) for t in targets]
     results: List[AgentResult] = await asyncio.gather(*tasks)
 
-    reply_text, used_ai = _synthesize_with_gemini(message, results, cfg)
+    prompt = _build_prompt(message, results)
+    reply_text, mode_label = await _run_llm_chain(prompt, cfg, model_override=model_override)
+    if not reply_text:
+        reply_text = _synthesize_fallback(results)
+
+    CHAT_MEMORY.append({"user": message, "assistant": reply_text})
+
     return {
         "reply": reply_text,
-        "mode": f"Gemini AI ({cfg.gemini_model})" if used_ai else "Fallback Router Mode",
+        "mode": mode_label,
+        "memory_turns": len(CHAT_MEMORY),
         "delegated_agents": [
             {
                 "agent": r.agent,
