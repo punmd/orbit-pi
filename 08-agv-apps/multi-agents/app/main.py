@@ -183,6 +183,19 @@ async def system_overview():
     }
 
 
+@app.post("/api/adblock/toggle")
+async def toggle_adblock():
+    cfg = HubConfig()
+    headers = {"X-API-Key": cfg.adblock_admin_key} if cfg.adblock_admin_key else {}
+    try:
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            r = await client.post(f"{cfg.adblock_url}/toggle", headers=headers)
+            r.raise_for_status()
+            return r.json()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Ad Blocker toggle failed: {exc}") from exc
+
+
 @app.post("/api/chat")
 async def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)):
     if API_KEY and x_api_key != API_KEY:

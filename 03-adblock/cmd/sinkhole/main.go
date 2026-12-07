@@ -101,11 +101,34 @@ func main() {
 		blk, alw := srv.Rules.Load().Stats()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
+			"enabled":         srv.Enabled.Load(),
 			"blocked_domains": blk,
 			"allowed_domains": alw,
 			"total_queries":   srv.TotalQueries.Load(),
 			"blocked_queries": srv.BlockedQueries.Load(),
 		})
+	})
+	mux.HandleFunc("/toggle", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if !checkAdminKey(r, adminKey) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			Enabled *bool `json:"enabled"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		next := !srv.Enabled.Load()
+		if body.Enabled != nil {
+			next = *body.Enabled
+		}
+		srv.Enabled.Store(next)
+		log.Printf("[DNS] Blocking toggled -> enabled=%v", next)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"enabled": next})
 	})
 	mux.HandleFunc("/reload", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

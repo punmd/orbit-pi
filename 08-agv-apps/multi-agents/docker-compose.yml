@@ -15,6 +15,7 @@ services:
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash-lite}
       - AGENT_HUB_API_KEY=${AGENT_HUB_API_KEY:-}
       - ADBLOCK_API_URL=${ADBLOCK_API_URL:-http://127.0.0.1:8053}
+      - ADBLOCK_ADMIN_KEY=${ADBLOCK_ADMIN_KEY:-}
       - REMOTE_API_URL=${REMOTE_API_URL:-http://127.0.0.1:8040}
       - REMOTE_API_TOKEN=${REMOTE_API_TOKEN:-}
       - POS_API_URL=${POS_API_URL:-http://127.0.0.1:8060}

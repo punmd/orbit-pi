@@ -1,0 +1,11 @@
+{
+  "account_username": "your-okam-email@example.com",
+  "account_password": "your-okam-password",
+  "api_token": "replace-with-random-secret-token",
+  "idle_timeout_seconds": 120,
+  "run_connect_test": false,
+  "run_auth_test": false,
+  "run_stream_test": false,
+  "run_snapshot_test": false,
+  "pc_client_live_start": false
+}

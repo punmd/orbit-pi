@@ -1,0 +1,43 @@
+services:
+  okam-bridge:
+    image: ghcr.io/oleandor/okam-ha-native:latest
+    container_name: orbit-okam-bridge
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    network_mode: host
+    volumes:
+      - /srv/orbit-pi/data/agv-apps/okam-bridge:/data
+    tmpfs:
+      - /tmp
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  okam-3lens:
+    image: ghcr.io/oleandor/okam-ha-native:latest
+    container_name: orbit-okam-3lens
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    network_mode: host
+    entrypoint: ["python3", "/data/three_lens/multilens_server.py"]
+    volumes:
+      - /srv/orbit-pi/data/agv-apps/okam-bridge:/data
+    tmpfs:
+      - /tmp
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+      - PORT=8100
+      - CAMERA_ALIAS=front_door
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

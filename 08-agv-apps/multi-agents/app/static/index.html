@@ -356,7 +356,13 @@
         <div class="liquid-glass mod-card">
           <div class="mod-head">
             <span class="mod-title"><span id="dotAd" class="dot"></span> Custom Ad Blocker (DNS)</span>
-            <a id="lnkAd" class="mod-link" target="_blank" rel="noopener">ดูสถิติ →</a>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button id="adToggleBtn" type="button" onclick="toggleAdblock()"
+                      style="cursor:pointer; border:none; font-family:inherit; font-size:12px; font-weight:600; padding:5px 12px; border-radius:999px; background:var(--green-soft); color:var(--green);">
+                เปิดอยู่ • กดพัก
+              </button>
+              <a id="lnkAd" class="mod-link" target="_blank" rel="noopener">สถิติ →</a>
+            </div>
           </div>
           <div id="adMetric" class="font-mono mod-metric">-- โดเมน</div>
           <div id="adDesc" class="mod-desc">กำลังตรวจสอบ Local DNS Sinkhole...</div>
@@ -531,11 +537,26 @@
         }
 
         const ad = mods.adblock || {};
-        document.getElementById('dotAd').className = 'dot ' + (ad.online ? '' : 'off');
+        const adEnabled = ad.data?.enabled !== false;
+        document.getElementById('dotAd').className = 'dot ' + (ad.online && adEnabled ? '' : 'off');
+        const adBtn = document.getElementById('adToggleBtn');
         if (ad.online && ad.data) {
+          adBtn.disabled = false;
+          if (adEnabled) {
+            adBtn.textContent = 'เปิดบล็อกอยู่ • กดปิด';
+            adBtn.style.background = 'var(--green-soft)';
+            adBtn.style.color = 'var(--green)';
+          } else {
+            adBtn.textContent = 'ปิดชั่วคราว • กดเปิด';
+            adBtn.style.background = 'var(--red-soft)';
+            adBtn.style.color = 'var(--red)';
+          }
           document.getElementById('adMetric').textContent = `${Number(ad.data.blocked_domains || 0).toLocaleString()} โดเมน`;
-          document.getElementById('adDesc').textContent = `บล็อกไปแล้ว ${ad.data.blocked_queries} / ${ad.data.total_queries} queries • ยกเว้น ${ad.data.allowed_domains} โดเมน`;
+          document.getElementById('adDesc').textContent =
+            `${adEnabled ? 'กำลังกรองโฆษณา' : 'พักการกรอง (ส่งตรง 1.1.1.1)'} • บล็อก ${ad.data.blocked_queries} / ${ad.data.total_queries} queries`;
         } else {
+          adBtn.disabled = true;
+          adBtn.textContent = 'ออฟไลน์';
           document.getElementById('adDesc').textContent = 'ออฟไลน์';
         }
 
@@ -557,6 +578,19 @@
         renderSidebar(mods);
       } catch (e) {
         document.getElementById('heroMeta').textContent = 'ไม่สามารถดึงข้อมูลสถานะได้: ' + e.message;
+      }
+    }
+
+    async function toggleAdblock() {
+      const btn = document.getElementById('adToggleBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังสลับ...';
+      try {
+        await fetch('/api/adblock/toggle', { method: 'POST' });
+        await loadOverview();
+      } catch (e) {
+        btn.textContent = 'ผิดพลาด';
+        btn.disabled = false;
       }
     }
 

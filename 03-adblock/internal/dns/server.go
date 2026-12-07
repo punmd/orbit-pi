@@ -21,6 +21,7 @@ type Server struct {
 	ListenAddr string
 	Upstream   string
 	Rules      atomic.Pointer[abp.RuleSet]
+	Enabled    atomic.Bool
 
 	TotalQueries   atomic.Uint64
 	BlockedQueries atomic.Uint64
@@ -32,6 +33,7 @@ func NewServer(listenAddr, upstream string, rules *abp.RuleSet) *Server {
 		Upstream:   upstream,
 	}
 	s.Rules.Store(rules)
+	s.Enabled.Store(true)
 	return s
 }
 
@@ -66,7 +68,7 @@ func (s *Server) Start() error {
 func (s *Server) handlePacket(conn *net.UDPConn, clientAddr *net.UDPAddr, req []byte) {
 	s.TotalQueries.Add(1)
 	domain, qtype, qEnd, err := parseQuestion(req)
-	if err == nil && s.Rules.Load().IsBlocked(domain) {
+	if s.Enabled.Load() && err == nil && s.Rules.Load().IsBlocked(domain) {
 		s.BlockedQueries.Add(1)
 		resp := buildSinkholeResponse(req, qtype, qEnd)
 		_, _ = conn.WriteToUDP(resp, clientAddr)
