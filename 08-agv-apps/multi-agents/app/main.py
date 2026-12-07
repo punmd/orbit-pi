@@ -6,8 +6,9 @@ import json
 import os
 import platform
 import shutil
+from collections import deque
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Deque, Dict, Optional
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException
@@ -18,7 +19,8 @@ from app.config import HubConfig
 from app.orchestrator import handle_user_message
 
 API_KEY = os.getenv("AGENT_HUB_API_KEY", "").strip()
-app = FastAPI(title="OrbitPi Command Center & Multi-Agent Hub", version="2.0.0")
+TEMP_HISTORY: Deque[float] = deque(maxlen=24)
+app = FastAPI(title="OrbitPi Command Center & Multi-Agent Hub", version="2.1.0")
 
 
 class ChatRequest(BaseModel):
@@ -136,6 +138,9 @@ async def system_overview():
     """Aggregated real-time Raspberry Pi 4 hardware + OrbitPi module status for Home Portal."""
     cfg = HubConfig()
     hw = _read_pi_hardware()
+    if hw["cpu_temp_c"] is not None:
+        TEMP_HISTORY.append(hw["cpu_temp_c"])
+    hw["temp_history"] = list(TEMP_HISTORY)
 
     async with httpx.AsyncClient(timeout=2.0) as client:
         adblock, remote, pos, trading, n8n_ok, portainer_ok, fb_ok, briefing_ok = await asyncio.gather(
@@ -194,6 +199,32 @@ async def toggle_adblock():
             return r.json()
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Ad Blocker toggle failed: {exc}") from exc
+
+
+@app.post("/api/remote/wol")
+async def quick_wol():
+    cfg = HubConfig()
+    headers = {"Authorization": f"Bearer {cfg.remote_token}"} if cfg.remote_token else {}
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            r = await client.post(f"{cfg.remote_url}/api/wol", json={}, headers=headers)
+            r.raise_for_status()
+            return r.json()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"WoL failed: {exc}") from exc
+
+
+@app.post("/api/pos/backup")
+async def quick_pos_backup():
+    cfg = HubConfig()
+    headers = {"X-API-Key": cfg.pos_backup_key} if cfg.pos_backup_key else {}
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            r = await client.post(f"{cfg.pos_url}/api/backup", headers=headers)
+            r.raise_for_status()
+            return r.json()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"POS backup failed: {exc}") from exc
 
 
 @app.post("/api/chat")

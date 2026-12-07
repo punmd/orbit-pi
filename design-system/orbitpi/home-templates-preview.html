@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrbitPi — 4 Home Portal Templates (Dark Liquid Glass)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Noto+Serif+Thai:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-base: #1A1918;
+      --mesh-1: rgba(217, 119, 87, 0.28);
+      --mesh-2: rgba(234, 179, 8, 0.14);
+      --mesh-3: rgba(99, 102, 241, 0.22);
+      --mesh-4: rgba(16, 185, 129, 0.15);
+      --glass: linear-gradient(135deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.04) 100%);
+      --glass-soft: rgba(255,255,255,0.07);
+      --border: rgba(255,255,255,0.16);
+      --spec: inset 0 1px 0 rgba(255,255,255,0.26), inset 0 -1px 0 rgba(255,255,255,0.05);
+      --shadow: 0 20px 44px rgba(0,0,0,0.42), 0 2px 10px rgba(0,0,0,0.22);
+      --fg: #F5F3EE;
+      --fg2: #C4C1B8;
+      --muted: #939087;
+      --accent: #E08263;
+      --accent-soft: rgba(224,130,99,0.20);
+      --green: #69D195;
+      --green-soft: rgba(105,209,149,0.16);
+      --red: #F08078;
+      --red-soft: rgba(240,128,120,0.16);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(ellipse 52% 48% at 14% 12%, var(--mesh-1), transparent 70%),
+        radial-gradient(ellipse 46% 42% at 86% 16%, var(--mesh-3), transparent 70%),
+        radial-gradient(ellipse 50% 46% at 74% 88%, var(--mesh-2), transparent 70%),
+        radial-gradient(ellipse 40% 38% at 18% 85%, var(--mesh-4), transparent 70%);
+      color: var(--fg);
+      font-family: "IBM Plex Sans Thai", "Inter", system-ui, sans-serif;
+      min-height: 100vh;
+      padding: 18px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .serif { font-family: "Newsreader", "Noto Serif Thai", Georgia, serif; }
+    .mono { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; }
+    .glass {
+      background: var(--glass);
+      backdrop-filter: blur(28px) saturate(185%);
+      border: 1px solid var(--border);
+      box-shadow: var(--spec), var(--shadow);
+      border-radius: 24px;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px;
+      border-radius: 999px; background: var(--glass-soft); border: 1px solid var(--border);
+      font-size: 12px; color: var(--fg2);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 99px; background: var(--green); box-shadow: 0 0 8px var(--green); display: inline-block; }
+    .badge-tag {
+      position: fixed; top: 18px; right: 22px; z-index: 50;
+      padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(224,130,99,0.45);
+      backdrop-filter: blur(18px);
+    }
+    .variant { display: none; width: 100%; height: calc(100vh - 36px); }
+    .variant.active { display: flex; }
+
+    /* Shared Sidebar */
+    .side {
+      width: 240px; padding: 16px 14px; display: flex; flex-direction: column; justify-content: space-between;
+      flex-shrink: 0; margin-right: 16px;
+    }
+    .nav-it {
+      display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 12px;
+      font-size: 13px; color: var(--fg2); margin-bottom: 3px;
+    }
+    .nav-it.on { background: var(--glass-soft); border: 1px solid var(--border); color: var(--fg); }
+
+    /* V1: macOS Control Center x Bento */
+    .v1-main { flex: 1; display: flex; flex-direction: column; gap: 14px; }
+    .v1-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; border-radius: 20px; }
+    .cmd-bar {
+      display: flex; align-items: center; justify-content: space-between; width: 380px;
+      padding: 8px 14px; border-radius: 999px; background: var(--glass-soft); border: 1px solid var(--border);
+      font-size: 13px; color: var(--muted);
+    }
+    .v1-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; flex: 1; }
+    .tile-btn {
+      padding: 12px; border-radius: 18px; background: var(--glass-soft); border: 1px solid var(--border);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+    }
+    .tile-btn.active { background: var(--green-soft); border-color: rgba(105,209,149,0.4); }
+
+    /* V2: Ops Cockpit */
+    .v2-main { flex: 1; display: flex; flex-direction: column; gap: 14px; }
+    .tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+    .tbl th { text-align: left; color: var(--muted); font-weight: 500; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+    .tbl td { padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+
+    /* V3: VisionOS Floating Dock */
+    .v3-wrap { flex-direction: column; align-items: center; justify-content: space-between; padding: 8px 24px 10px; }
+    .v3-widgets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; width: 100%; max-width: 1060px; }
+    .dock {
+      display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;
+    }
+    .dock-item {
+      padding: 9px 14px; border-radius: 999px; background: var(--glass-soft); border: 1px solid var(--border);
+      font-size: 12.5px; color: var(--fg); display: inline-flex; align-items: center; gap: 6px;
+    }
+    .dock-item.on { background: var(--accent-soft); color: var(--accent); border-color: rgba(224,130,99,0.5); }
+
+    /* V4: Editorial Split */
+    .v4-split { flex: 1; display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+    .bullet { font-size: 14px; color: var(--fg2); line-height: 1.7; padding-left: 14px; position: relative; margin-bottom: 8px; }
+    .bullet::before { content:""; position:absolute; left:0; top:10px; width:5px; height:5px; border-radius:99px; background:var(--accent); }
+  </style>
+</head>
+<body>
+  <div id="badgeTag" class="badge-tag">Option 1 • macOS Control Center × Bento</div>
+
+  <!-- ====================================================================== -->
+  <!-- OPTION 1: macOS Control Center x Bento Grid (Recommended)              -->
+  <!-- ====================================================================== -->
+  <div id="v1" class="variant">
+    <aside class="glass side">
+      <div>
+        <div class="serif" style="font-size:20px; font-weight:600; padding:6px 8px 16px; display:flex; align-items:center; gap:8px;">
+          <span style="color:var(--accent);">✦</span> OrbitPi
+        </div>
+        <div class="nav-it on"><span><span class="dot"></span> Control Center</span><span class="mono" style="font-size:11px;">HOME</span></div>
+        <div class="nav-it"><span><span class="dot"></span> AI Multi-Agents</span><span class="mono" style="font-size:11px;">4</span></div>
+        <div style="font-size:10.5px; color:var(--muted); padding:12px 8px 6px; text-transform:uppercase;">Modules (In-Page)</div>
+        <div class="nav-it"><span><span class="dot"></span> Morning Briefing</span><span class="mono" style="font-size:11px;">:8080</span></div>
+        <div class="nav-it"><span><span class="dot"></span> Self-Hosted POS</span><span class="mono" style="font-size:11px;">:8060</span></div>
+        <div class="nav-it"><span><span class="dot"></span> Gold Trading Bot</span><span class="mono" style="font-size:11px;">:8070</span></div>
+        <div class="nav-it"><span><span class="dot"></span> Remote Control</span><span class="mono" style="font-size:11px;">:8040</span></div>
+        <div class="nav-it"><span><span class="dot"></span> n8n Automation</span><span class="mono" style="font-size:11px;">:5678</span></div>
+        <div class="nav-it"><span><span class="dot"></span> Portainer</span><span class="mono" style="font-size:11px;">:9000</span></div>
+        <div class="nav-it"><span><span class="dot"></span> FileBrowser</span><span class="mono" style="font-size:11px;">:8085</span></div>
+      </div>
+      <div class="pill" style="justify-content:space-between;"><span>orbitpi • ARM64</span><span class="mono" style="color:var(--green)">45.3°C</span></div>
+    </aside>
+
+    <main class="v1-main">
+      <header class="glass v1-top">
+        <div>
+          <div style="font-size:11px; color:var(--accent); font-weight:600; letter-spacing:0.06em;">OPTION 1 • RECOMMENDED</div>
+          <h1 class="serif" style="font-size:23px; font-weight:500;">สวัสดีครับ, ศูนย์ควบคุม OrbitPi</h1>
+        </div>
+        <div class="cmd-bar">
+          <span>พิมพ์สั่ง AI หรือค้นหาโมดูล...</span>
+          <span class="mono" style="font-size:11px; padding:2px 7px; border-radius:6px; background:rgba(255,255,255,0.1);">Ctrl K</span>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <span class="pill mono">07 Dec • 23:35 ICT</span>
+          <span class="pill">Light Glass</span>
+        </div>
+      </header>
+
+      <div class="v1-grid">
+        <!-- Radial Gauges Card -->
+        <section class="glass" style="grid-column: span 7; padding: 20px; display:flex; flex-direction:column; justify-content:space-between;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:13px; font-weight:600;">Raspberry Pi 4 Live Telemetry</span>
+            <span class="pill mono" style="font-size:11px; color:var(--green);">13/13 Containers Healthy</span>
+          </div>
+          <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap: 16px; text-align:center; margin: 12px 0;">
+            <div>
+              <svg width="108" height="108" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="10"/>
+                <circle cx="60" cy="60" r="48" fill="none" stroke="#69D195" stroke-width="10" stroke-linecap="round" stroke-dasharray="301" stroke-dashoffset="165" transform="rotate(-90 60 60)"/>
+                <text x="60" y="58" text-anchor="middle" fill="#F5F3EE" font-family="JetBrains Mono" font-size="18" font-weight="600">45.3°C</text>
+                <text x="60" y="75" text-anchor="middle" fill="#939087" font-size="10">CPU Temp</text>
+              </svg>
+            </div>
+            <div>
+              <svg width="108" height="108" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="10"/>
+                <circle cx="60" cy="60" r="48" fill="none" stroke="#E08263" stroke-width="10" stroke-linecap="round" stroke-dasharray="301" stroke-dashoffset="261" transform="rotate(-90 60 60)"/>
+                <text x="60" y="58" text-anchor="middle" fill="#F5F3EE" font-family="JetBrains Mono" font-size="18" font-weight="600">13%</text>
+                <text x="60" y="75" text-anchor="middle" fill="#939087" font-size="10">1.0 / 7.6 GB</text>
+              </svg>
+            </div>
+            <div>
+              <svg width="108" height="108" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="10"/>
+                <circle cx="60" cy="60" r="48" fill="none" stroke="#818CF8" stroke-width="10" stroke-linecap="round" stroke-dasharray="301" stroke-dashoffset="262" transform="rotate(-90 60 60)"/>
+                <text x="60" y="58" text-anchor="middle" fill="#F5F3EE" font-family="JetBrains Mono" font-size="18" font-weight="600">13%</text>
+                <text x="60" y="75" text-anchor="middle" fill="#939087" font-size="10">7.6 / 58 GB</text>
+              </svg>
+            </div>
+          </div>
+          <!-- Mini Sparkline -->
+          <div style="background:var(--glass-soft); border-radius:14px; padding:10px 14px; display:flex; align-items:center; justify-content:space-between;">
+            <span style="font-size:11.5px; color:var(--muted);">CPU Temp History (30m)</span>
+            <svg width="320" height="32" viewBox="0 0 320 32">
+              <polyline fill="none" stroke="#E08263" stroke-width="2" points="0,22 30,20 60,18 90,21 120,16 150,15 180,19 210,14 240,16 270,13 300,15 320,14"/>
+            </svg>
+          </div>
+        </section>
+
+        <!-- macOS Quick Controls Tile -->
+        <section class="glass" style="grid-column: span 5; padding: 20px; display:flex; flex-direction:column; gap:12px;">
+          <span style="font-size:13px; font-weight:600;">Quick Controls (1-Click)</span>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; flex:1;">
+            <div class="tile-btn active">
+              <span class="mono" style="font-size:11px; color:var(--green);">ON • 50,409</span>
+              <strong style="font-size:14px;">DNS Ad Blocker</strong>
+              <span style="font-size:11px; color:var(--fg2);">กดเพื่อพักชั่วคราว</span>
+            </div>
+            <div class="tile-btn">
+              <span class="mono" style="font-size:11px; color:var(--accent);">TAILSCALE</span>
+              <strong style="font-size:14px;">Exit Node VPN</strong>
+              <span style="font-size:11px; color:var(--fg2);">100.114.148.34</span>
+            </div>
+            <div class="tile-btn">
+              <span class="mono" style="font-size:11px; color:var(--fg2);">WOL • LAN</span>
+              <strong style="font-size:14px;">ปลุก PC บ้าน</strong>
+              <span style="font-size:11px; color:var(--muted);">legion5pro</span>
+            </div>
+            <div class="tile-btn">
+              <span class="mono" style="font-size:11px; color:var(--fg2);">SQLITE WAL</span>
+              <strong style="font-size:14px;">Backup POS</strong>
+              <span style="font-size:11px; color:var(--muted);">อัตโนมัติ 02:00</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Bottom Row: POS + Gold Bot + Briefing -->
+        <section class="glass" style="grid-column: span 4; padding:18px;">
+          <div style="font-size:12px; color:var(--muted);">Self-Hosted POS วันนี้</div>
+          <div class="mono" style="font-size:26px; font-weight:600; margin-top:6px;">฿4,850.00</div>
+          <div style="font-size:12px; color:var(--green); margin-top:4px;">32 บิล • ออฟไลน์ได้ 100%</div>
+        </section>
+        <section class="glass" style="grid-column: span 4; padding:18px;">
+          <div style="font-size:12px; color:var(--muted);">24/7 Gold Trading Bot</div>
+          <div class="mono" style="font-size:24px; font-weight:600; margin-top:6px;">PAPER • XAUUSD</div>
+          <div style="font-size:12px; color:var(--green); margin-top:4px;">PnL วันนี้ +$42.50 • Risk Guard OK</div>
+        </section>
+        <section class="glass" style="grid-column: span 4; padding:18px;">
+          <div style="font-size:12px; color:var(--accent); font-weight:600;">Morning Briefing • Gemini 3.5</div>
+          <div class="serif" style="font-size:15px; margin-top:6px; line-height:1.45;">ทองคำ 3,783 USD (+0.33%) • BTC 46,772 (+8.7%) • SET 1,467</div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- OPTION 2: Real-Time Ops Cockpit (DevOps / Grafana Style)               -->
+  <!-- ====================================================================== -->
+  <div id="v2" class="variant">
+    <aside class="glass side">
+      <div>
+        <div class="serif" style="font-size:20px; font-weight:600; padding:6px 8px 16px;"><span style="color:var(--accent);">✦</span> OrbitPi Ops</div>
+        <div class="nav-it on"><span><span class="dot"></span> Ops Cockpit</span><span class="mono" style="font-size:11px;">LIVE</span></div>
+        <div class="nav-it"><span><span class="dot"></span> AI Multi-Agents</span></div>
+        <div class="nav-it"><span><span class="dot"></span> Morning Briefing</span></div>
+        <div class="nav-it"><span><span class="dot"></span> POS &amp; Gold Bot</span></div>
+        <div class="nav-it"><span><span class="dot"></span> Remote &amp; Adblock</span></div>
+      </div>
+      <div class="pill mono" style="justify-content:space-between;"><span>STREAMING</span><span style="color:var(--green);">5s</span></div>
+    </aside>
+    <main class="v2-main">
+      <div class="glass" style="padding:14px 20px; display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <div style="font-size:11px; color:var(--accent); font-weight:600;">OPTION 2 • REAL-TIME OPS COCKPIT</div>
+          <h1 class="serif" style="font-size:22px;">System Telemetry &amp; 13 Containers Monitor</h1>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <span class="pill mono" style="color:var(--green);"><span class="dot"></span> Live Stream ON</span>
+          <span class="pill mono">Pause</span>
+          <span class="pill mono">CPU 45.3°C • RAM 1.0/7.6GB</span>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:14px; flex:1;">
+        <div class="glass" style="padding:20px; display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between;"><strong>Live Resource &amp; DNS Query Stream</strong><span class="mono" style="font-size:11px; color:var(--muted);">Last 60 samples</span></div>
+          <svg width="100%" height="180" viewBox="0 0 600 180">
+            <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#E08263" stop-opacity="0.45"/><stop offset="100%" stop-color="#E08263" stop-opacity="0"/></linearGradient></defs>
+            <path d="M0,130 L50,122 L100,118 L150,125 L200,104 L250,110 L300,92 L350,98 L400,85 L450,94 L500,82 L550,88 L600,78 L600,180 L0,180 Z" fill="url(#g1)"/>
+            <polyline fill="none" stroke="#E08263" stroke-width="2.5" points="0,130 50,122 100,118 150,125 200,104 250,110 300,92 350,98 400,85 450,94 500,82 550,88 600,78"/>
+            <polyline fill="none" stroke="#69D195" stroke-width="2" stroke-dasharray="4 4" points="0,150 60,146 120,148 180,140 240,142 300,136 360,138 420,132 480,135 540,130 600,128"/>
+          </svg>
+          <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px;">
+            <div class="tile-btn"><span style="font-size:11px; color:var(--muted);">DNS Blocked</span><strong class="mono" style="font-size:18px;">50,409</strong></div>
+            <div class="tile-btn"><span style="font-size:11px; color:var(--muted);">POS Revenue</span><strong class="mono" style="font-size:18px;">฿4,850</strong></div>
+            <div class="tile-btn"><span style="font-size:11px; color:var(--muted);">Gold Bot PnL</span><strong class="mono" style="font-size:18px; color:var(--green);">+$42.50</strong></div>
+          </div>
+        </div>
+        <div class="glass" style="padding:20px;">
+          <strong>Container Health Matrix (13 Active)</strong>
+          <table class="tbl mono">
+            <thead><tr><th>Service</th><th>Port</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              <tr><td>orbit-multi-agents</td><td>:8090</td><td style="color:var(--green);">UP</td><td style="color:var(--accent);">Open</td></tr>
+              <tr><td>orbit-adblock</td><td>:53 / :8053</td><td style="color:var(--green);">BLOCKING</td><td style="color:var(--accent);">Toggle</td></tr>
+              <tr><td>orbit-pos</td><td>:8060</td><td style="color:var(--green);">UP</td><td style="color:var(--accent);">Open</td></tr>
+              <tr><td>orbit-gold-bot</td><td>:8070</td><td style="color:var(--green);">PAPER</td><td style="color:var(--accent);">Logs</td></tr>
+              <tr><td>orbit-n8n</td><td>:5678</td><td style="color:var(--green);">UP</td><td style="color:var(--accent);">Open</td></tr>
+              <tr><td>orbit-remote</td><td>:8040</td><td style="color:var(--green);">UP</td><td style="color:var(--accent);">Open</td></tr>
+              <tr><td>orbit-rustdesk</td><td>hbbs/hbbr</td><td style="color:var(--green);">RELAY OK</td><td style="color:var(--muted);">—</td></tr>
+              <tr><td>orbit-filebrowser</td><td>:8085</td><td style="color:var(--green);">HEALTHY</td><td style="color:var(--accent);">Open</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- OPTION 3: Apple VisionOS / Floating Spatial Dock (Minimalist)          -->
+  <!-- ====================================================================== -->
+  <div id="v3" class="variant v3-wrap">
+    <div style="width:100%; max-width:1060px; display:flex; justify-content:space-between; align-items:center;">
+      <div class="pill"><span class="dot"></span> orbitpi • 45.3°C • 1.0/7.6 GB RAM</div>
+      <div class="pill mono">07 Dec 2026 • 23:35 ICT • Dark Glass</div>
+    </div>
+
+    <div style="text-align:center; max-width:740px; width:100%;">
+      <div style="font-size:11.5px; color:var(--accent); font-weight:600; letter-spacing:0.08em; margin-bottom:10px;">OPTION 3 • APPLE VISIONOS SPATIAL DOCK</div>
+      <h1 class="serif" style="font-size:38px; font-weight:400; margin-bottom:22px;">สวัสดีครับ, วันนี้ให้ OrbitPi ช่วยอะไรดี?</h1>
+      <div class="glass" style="padding:18px 22px; text-align:left; border-radius:28px;">
+        <div style="color:var(--muted); font-size:15px; margin-bottom:16px;">พิมพ์สั่ง Multi-Agents เช่น เช็กสถานะระบบทั้งหมด, ปิด Ad Blocker ชั่วคราว, สรุปข่าวเช้า...</div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="pill"><span class="dot"></span> Gemini 3.5 Flash Lite • 4 Agents</span>
+          <span style="width:38px; height:38px; border-radius:99px; background:var(--accent); display:inline-flex; align-items:center; justify-content:center; color:#fff; font-weight:700;">↑</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="v3-widgets">
+      <div class="glass" style="padding:16px 18px;"><div style="font-size:12px; color:var(--muted);">DNS Ad Blocker</div><div class="mono" style="font-size:19px; font-weight:600; margin:6px 0;">50,409 โดเมน</div><span class="pill" style="background:var(--green-soft); color:var(--green); font-size:11px;">เปิดอยู่ • กดปิด</span></div>
+      <div class="glass" style="padding:16px 18px;"><div style="font-size:12px; color:var(--muted);">POS ยอดขายวันนี้</div><div class="mono" style="font-size:19px; font-weight:600; margin:6px 0;">฿4,850.00</div><span style="font-size:11.5px; color:var(--fg2);">32 บิล • Backup OK</span></div>
+      <div class="glass" style="padding:16px 18px;"><div style="font-size:12px; color:var(--muted);">Gold Trading Bot</div><div class="mono" style="font-size:19px; font-weight:600; margin:6px 0;">XAUUSD</div><span style="font-size:11.5px; color:var(--green);">PAPER • +$42.50</span></div>
+      <div class="glass" style="padding:16px 18px;"><div style="font-size:12px; color:var(--muted);">ตลาด &amp; ทองคำ</div><div class="mono" style="font-size:19px; font-weight:600; margin:6px 0;">3,783.30</div><span style="font-size:11.5px; color:var(--green);">Gold +0.33% • SET 1,467</span></div>
+    </div>
+
+    <nav class="glass dock">
+      <span class="dock-item on">Home</span>
+      <span class="dock-item">Briefing</span>
+      <span class="dock-item">POS</span>
+      <span class="dock-item">Gold Bot</span>
+      <span class="dock-item">Remote</span>
+      <span class="dock-item">n8n</span>
+      <span class="dock-item">Portainer</span>
+      <span class="dock-item">Cloud</span>
+    </nav>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- OPTION 4: Editorial Split Workspace (Claude x Notion Morning Desk)     -->
+  <!-- ====================================================================== -->
+  <div id="v4" class="variant">
+    <aside class="glass side">
+      <div>
+        <div class="serif" style="font-size:20px; font-weight:600; padding:6px 8px 16px;"><span style="color:var(--accent);">✦</span> OrbitPi Desk</div>
+        <div class="nav-it on"><span><span class="dot"></span> Morning Desk</span></div>
+        <div class="nav-it"><span><span class="dot"></span> AI Multi-Agents</span></div>
+        <div class="nav-it"><span><span class="dot"></span> Self-Hosted POS</span></div>
+        <div class="nav-it"><span><span class="dot"></span> Gold Trading Bot</span></div>
+        <div class="nav-it"><span><span class="dot"></span> Remote Control</span></div>
+        <div class="nav-it"><span><span class="dot"></span> n8n / Portainer</span></div>
+      </div>
+      <div class="pill mono">Pi 4 • 45.3°C • 1.0GB</div>
+    </aside>
+    <main class="v4-split">
+      <article class="glass" style="padding:28px; display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div style="font-size:11.5px; color:var(--accent); font-weight:600; letter-spacing:0.06em;">OPTION 4 • EDITORIAL SPLIT WORKSPACE</div>
+          <h1 class="serif" style="font-size:30px; font-weight:500; margin:6px 0 14px; line-height:1.3;">สรุปสถานการณ์เช้านี้โดย Gemini 3.5 Flash Lite</h1>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px;">
+            <span class="pill mono">SET 1,467 <span style="color:var(--green)">+0.0%</span></span>
+            <span class="pill mono">Gold 3,783 <span style="color:var(--green)">+0.33%</span></span>
+            <span class="pill mono">BTC 46,772 <span style="color:var(--green)">+8.7%</span></span>
+            <span class="pill mono">USD/THB 33.96</span>
+          </div>
+          <div class="bullet"><strong>ตลาดการเงิน:</strong> ทองคำและ Bitcoin ปรับตัวขึ้นเด่น ขณะที่ตลาดหุ้นสหรัฐฯ ย่อตัวจากแรงขายกลุ่มเทค</div>
+          <div class="bullet"><strong>ข่าวไทย &amp; ธุรกิจ:</strong> ภาคธุรกิจไทยยกระดับความมั่นคงไซเบอร์ หลังพบความเสี่ยงในกลุ่มโรงพยาบาลและองค์กรขนาดใหญ่</div>
+          <div class="bullet"><strong>เทคโนโลยี &amp; AI:</strong> กระแส Multi-Agent Automation และความปลอดภัยระดับควอนตัมเป็นประเด็นร้อนบน Hacker News</div>
+        </div>
+        <div class="glass" style="padding:12px 16px; border-radius:18px; display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:13px; color:var(--muted);">ถาม AI ต่อจากข่าวเช้าหรือสั่งงานระบบ...</span>
+          <span class="pill" style="background:var(--accent-soft); color:var(--accent);">Ask OrbitPi →</span>
+        </div>
+      </article>
+
+      <aside style="display:flex; flex-direction:column; gap:14px;">
+        <div class="glass" style="padding:20px;">
+          <div style="display:flex; justify-content:space-between; margin-bottom:10px;"><strong>Raspberry Pi 4 Health</strong><span class="mono" style="color:var(--green); font-size:12px;">ONLINE 8/8</span></div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;" class="mono">
+            <div class="tile-btn"><span style="font-size:11px; color:var(--muted);">CPU Temp</span><strong>45.3°C</strong></div>
+            <div class="tile-btn"><span style="font-size:11px; color:var(--muted);">RAM Used</span><strong>1.0 / 7.6 GB</strong></div>
+          </div>
+        </div>
+        <div class="glass" style="padding:20px; display:flex; flex-direction:column; gap:10px; flex:1;">
+          <strong>Live Modules &amp; Controls</strong>
+          <div class="tile-btn active" style="flex-direction:row; align-items:center;">
+            <div><strong>DNS Ad Blocker</strong><div style="font-size:11.5px; color:var(--fg2);">50,409 โดเมน</div></div>
+            <span class="pill" style="background:var(--green-soft); color:var(--green);">เปิดอยู่</span>
+          </div>
+          <div class="tile-btn" style="flex-direction:row; align-items:center;">
+            <div><strong>Self-Hosted POS</strong><div style="font-size:11.5px; color:var(--fg2);">32 บิลวันนี้</div></div>
+            <strong class="mono">฿4,850</strong>
+          </div>
+          <div class="tile-btn" style="flex-direction:row; align-items:center;">
+            <div><strong>Gold Trading Bot</strong><div style="font-size:11.5px; color:var(--fg2);">PAPER • XAUUSD</div></div>
+            <strong class="mono" style="color:var(--green);">+$42.50</strong>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const v = new URLSearchParams(window.location.search).get('v') || '1';
+    const labels = {
+      '1': 'Option 1 • macOS Control Center × Bento (Recommended)',
+      '2': 'Option 2 • Real-Time Ops Cockpit (DevOps)',
+      '3': 'Option 3 • Apple VisionOS Floating Dock (Minimal)',
+      '4': 'Option 4 • Editorial Split Workspace (Claude × Notion)'
+    };
+    document.getElementById('v' + v).classList.add('active');
+    document.getElementById('badgeTag').textContent = labels[v] || labels['1'];
+  </script>
+</body>
+</html>
