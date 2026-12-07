@@ -232,44 +232,72 @@
       margin-bottom: 20px;
     }
     .digest-sections {
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
     }
     .digest-group {
-      padding-left: 16px;
-      border-left: 2.5px solid var(--accent-soft);
+      padding: 15px 16px;
+      border-radius: 16px;
+      background: var(--glass-chip);
+      border: 1px solid var(--glass-border);
+      cursor: pointer;
+      transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+    }
+    .digest-group:hover {
+      background: var(--glass-hover);
+      border-color: rgba(232, 138, 107, 0.45);
+      transform: translateY(-1px);
+    }
+    .digest-cat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
     }
     .digest-cat {
-      display: inline-block;
-      font-size: 12.5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
       font-weight: 600;
       color: var(--accent);
-      margin-bottom: 8px;
-      letter-spacing: 0.02em;
+      letter-spacing: 0.01em;
+    }
+    .cat-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 99px;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+    .digest-jump {
+      font-size: 11px;
+      color: var(--text-muted);
     }
     .digest-bullets {
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 7px;
     }
     .digest-bullets li {
-      font-size: 15.5px;
-      line-height: 1.72;
+      font-size: 14px;
+      line-height: 1.62;
       color: var(--text-secondary);
       position: relative;
-      padding-left: 16px;
+      padding-left: 13px;
     }
     .digest-bullets li::before {
       content: "";
       position: absolute;
       left: 0;
-      top: 11px;
-      width: 6px;
-      height: 6px;
+      top: 9px;
+      width: 4.5px;
+      height: 4.5px;
       border-radius: 99px;
-      background: var(--accent);
+      background: var(--text-muted);
     }
 
     /* Tabbed News & Trends Reader */
@@ -413,6 +441,7 @@
     @media (max-width: 720px) {
       .container { padding: 14px 12px 44px; }
       .digest-card { padding: 20px 18px; }
+      .digest-sections { grid-template-columns: 1fr; }
       .reader-card { padding: 16px 14px 18px; }
       .trends-grid { grid-template-columns: 1fr; }
     }
@@ -493,8 +522,11 @@
       <h2 class="font-serif digest-headline">{{ summary.headline }}</h2>
       <div class="digest-sections">
         {% for section in summary.sections %}
-        <div class="digest-group">
-          <div class="digest-cat">{{ section.category }}</div>
+        <div class="digest-group" onclick="jumpToCategory('{{ section.id or '' }}')">
+          <div class="digest-cat-row">
+            <span class="digest-cat"><span class="cat-dot"></span>{{ section.category }}</span>
+            {% if section.id %}<span class="digest-jump">ดูข่าวเต็ม ↓</span>{% endif %}
+          </div>
           <ul class="digest-bullets">
             {% for b in section.bullets %}
             <li>{{ b }}</li>
@@ -506,14 +538,14 @@
     </article>
 
     <!-- Tabbed News & Trends Reader -->
-    <section class="glass reader-card" aria-label="อ่านข่าวตามหมวดหมู่และเทรนด์">
+    <section id="newsReader" class="glass reader-card" aria-label="อ่านข่าวตามหมวดหมู่และเทรนด์">
       <div class="tabs-bar">
         <div class="tabs" role="tablist">
           {% for cat in categories %}
           <button type="button" role="tab"
                   class="tab-btn {% if loop.first %}active{% endif %}"
-                  data-tab="cat-{{ loop.index0 }}"
-                  onclick="selectTab('cat-{{ loop.index0 }}')">
+                  data-tab="{{ cat.id }}"
+                  onclick="selectTab('{{ cat.id }}')">
             {{ cat.title }} <span class="font-mono" style="font-size:11px; opacity:0.75;">({{ cat['items']|length }})</span>
           </button>
           {% endfor %}
@@ -527,7 +559,7 @@
       </div>
 
       {% for cat in categories %}
-      <div id="panel-cat-{{ loop.index0 }}" class="tab-panel {% if loop.first %}active{% endif %}">
+      <div id="panel-{{ cat.id }}" class="tab-panel {% if loop.first %}active{% endif %}">
         <div class="news-rows">
           {% for item in cat['items'] %}
           <a class="news-row" href="{{ item.link }}" target="_blank" rel="noopener noreferrer">
@@ -610,6 +642,15 @@
       document.querySelectorAll('.tab-panel').forEach(p => {
         p.classList.toggle('active', p.id === 'panel-' + id);
       });
+    }
+
+    function jumpToCategory(catId) {
+      if (!catId) return;
+      const targetPanel = document.getElementById('panel-' + catId);
+      if (targetPanel) {
+        selectTab(catId);
+        document.getElementById('newsReader').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }
 
     function toggleSpeak() {

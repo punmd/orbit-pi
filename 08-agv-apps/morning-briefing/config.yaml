@@ -36,27 +36,8 @@ markets:
       unit: "THB"
 
 rss_categories:
-  - id: "economy"
-    title: "เศรษฐกิจ & การลงทุน"
-    max_items: 6
-    feeds:
-      - name: "InfoQuest"
-        url: "https://www.infoquest.co.th/feed"
-      - name: "THE STANDARD WEALTH"
-        url: "https://thestandard.co/category/wealth/feed/"
-      - name: "ประชาชาติธุรกิจ"
-        url: "https://www.prachachat.net/finance/feed"
-      - name: "กรุงเทพธุรกิจ"
-        url: "https://www.bangkokbiznews.com/rss/feed/business.xml"
-      - name: "CNBC World"
-        url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100727362"
-      - name: "Yahoo Finance"
-        url: "https://finance.yahoo.com/news/rssindex"
-      - name: "Reuters Business (via Google News)"
-        url: "https://news.google.com/rss/search?q=when:24h+allinurl:reuters.com+business&ceid=US:en&hl=en-US&gl=US"
-
-  - id: "thai_world"
-    title: "ข่าวทั่วไป ไทย & โลก"
+  - id: "thai_news"
+    title: "ข่าวไทย"
     max_items: 6
     feeds:
       - name: "Thai PBS"
@@ -65,15 +46,48 @@ rss_categories:
         url: "https://thestandard.co/feed/"
       - name: "BBC Thai"
         url: "https://feeds.bbci.co.uk/thai/rss.xml"
+
+  - id: "world_news"
+    title: "ข่าวโลก"
+    max_items: 6
+    feeds:
       - name: "BBC World"
         url: "https://feeds.bbci.co.uk/news/world/rss.xml"
-      - name: "AP / Nikkei Asia (via Google News)"
+      - name: "AP / Nikkei Asia"
         url: "https://news.google.com/rss/search?q=when:24h+(site:apnews.com+OR+site:asia.nikkei.com)&ceid=US:en&hl=en-US&gl=US"
+      - name: "Al Jazeera"
+        url: "https://www.aljazeera.com/xml/rss/all.xml"
+
+  - id: "economy"
+    title: "เศรษฐกิจ & หุ้น"
+    max_items: 6
+    feeds:
+      - name: "InfoQuest"
+        url: "https://www.infoquest.co.th/feed"
+      - name: "THE STANDARD WEALTH"
+        url: "https://thestandard.co/category/wealth/feed/"
+      - name: "ประชาชาติธุรกิจ"
+        url: "https://www.prachachat.net/finance/feed"
+      - name: "CNBC World"
+        url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100727362"
+      - name: "Yahoo Finance"
+        url: "https://finance.yahoo.com/news/rssindex"
+
+  - id: "gold_crypto"
+    title: "ทองคำ & คริปโต"
+    max_items: 6
+    feeds:
+      - name: "Gold & XAUUSD (TH)"
+        url: "https://news.google.com/rss/search?q=ราคาทองคำ+OR+ทองคำโลก+when:2d&hl=th&gl=TH&ceid=TH:th"
+      - name: "CoinDesk"
+        url: "https://www.coindesk.com/arc/outboundfeeds/rss/"
+      - name: "Cointelegraph"
+        url: "https://cointelegraph.com/rss"
 
   - id: "tech_ai"
     title: "เทคโนโลยี & AI"
     max_items: 6
-    hacker_news_top: 4
+    hacker_news_top: 3
     feeds:
       - name: "Blognone"
         url: "https://www.blognone.com/node/feed"
@@ -81,6 +95,17 @@ rss_categories:
         url: "https://techsauce.co/feed"
       - name: "TechCrunch"
         url: "https://techcrunch.com/feed/"
+
+  - id: "sports_ent"
+    title: "กีฬา & บันเทิง"
+    max_items: 6
+    feeds:
+      - name: "THE STANDARD POP"
+        url: "https://thestandard.co/category/pop/feed/"
+      - name: "BBC Sport"
+        url: "https://feeds.bbci.co.uk/sport/rss.xml"
+      - name: "ข่าวกีฬาไทย"
+        url: "https://news.google.com/rss/search?q=ฟุตบอล+OR+กีฬา+when:2d&hl=th&gl=TH&ceid=TH:th"
 
 trends:
   x_thailand:

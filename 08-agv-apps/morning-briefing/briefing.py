@@ -221,8 +221,9 @@ def build_fallback_summary(
     for cat in categories:
         if cat["items"]:
             sections.append({
+                "id": cat["id"],
                 "category": cat["title"],
-                "bullets": [f"[{it['source']}] {it['title']}" for it in cat["items"][:3]],
+                "bullets": [f"[{it['source']}] {it['title']}" for it in cat["items"][:2]],
             })
 
     top_social = (trends["x_thailand"][:4] + trends["google_thailand"][:3])[:6]
@@ -248,12 +249,15 @@ def generate_executive_summary(
     if not api_key:
         return build_fallback_summary(markets, categories, trends)
 
+    cat_spec = [{"id": c["id"], "category": c["title"]} for c in categories]
     prompt = (
         "คุณคือนักวิเคราะห์และบรรณาธิการข่าวส่วนตัวของระบบ OrbitPi "
-        "จงคัดกรองข่าวซ้ำและสรุปประเด็นสำคัญเช้านี้เป็นภาษาไทยแบบกระชับ อ่านเข้าใจทันที "
+        "จงคัดกรองข่าวซ้ำและสรุปประเด็นสำคัญเช้านี้เป็นภาษาไทยแบบกระชับ อ่านจบไว "
+        "โดยต้องแยกสรุปให้ครบทุกหมวดตามรายการหมวดที่กำหนด (หมวดละ 2 ข้อสั้นๆ ตรงประเด็น) "
         "ตอบกลับเป็น JSON เท่านั้นตามโครงสร้างนี้:\n"
-        '{"headline": "ประโยคสรุปภาพรวม 1 ประโยค", '
-        '"sections": [{"category": "ชื่อหมวด", "bullets": ["สรุปสั้นๆ ข้อ 1", "ข้อ 2"]}]}\n\n'
+        '{"headline": "ประโยคสรุปภาพรวมเช้านี้ 1 ประโยค", '
+        '"sections": [{"id": "id_ของหมวด", "category": "ชื่อหมวดตามที่กำหนด", "bullets": ["สรุปสั้นๆ ข้อ 1", "ข้อ 2"]}]}\n\n'
+        f"Required Categories: {json.dumps(cat_spec, ensure_ascii=False)}\n"
         f"Markets: {json.dumps(markets, ensure_ascii=False)}\n"
         f"News: {json.dumps(categories, ensure_ascii=False)}\n"
         f"Trends: {json.dumps(trends, ensure_ascii=False)}"
