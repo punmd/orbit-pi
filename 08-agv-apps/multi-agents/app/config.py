@@ -26,6 +26,9 @@ class HubConfig:
     remote_token: str = field(default_factory=lambda: os.getenv("REMOTE_API_TOKEN", "").strip())
     pos_url: str = field(default_factory=lambda: os.getenv("POS_API_URL", "http://127.0.0.1:8060").rstrip("/"))
     pos_backup_key: str = field(default_factory=lambda: os.getenv("POS_BACKUP_KEY", "").strip())
+    supabase_url: str = field(default_factory=lambda: os.getenv("SUPABASE_URL", "").rstrip("/"))
+    supabase_anon_key: str = field(default_factory=lambda: os.getenv("SUPABASE_ANON_KEY", "").strip())
+    pos_backup_dir: Path = field(default_factory=lambda: Path(os.getenv("POS_BACKUP_DIR", "/pos-backups")))
     trading_url: str = field(default_factory=lambda: os.getenv("TRADING_API_URL", "http://127.0.0.1:8070").rstrip("/"))
     briefing_path: Path = field(
         default_factory=lambda: Path(os.getenv("BRIEFING_DATA_PATH", str(DEFAULT_BRIEFING)))

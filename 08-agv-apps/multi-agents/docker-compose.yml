@@ -23,10 +23,14 @@ services:
       - REMOTE_API_TOKEN=${REMOTE_API_TOKEN:-}
       - POS_API_URL=${POS_API_URL:-http://127.0.0.1:8060}
       - POS_BACKUP_KEY=${POS_BACKUP_KEY:-}
+      - SUPABASE_URL=${SUPABASE_URL:-}
+      - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-}
+      - POS_BACKUP_DIR=/pos-backups
       - TRADING_API_URL=${TRADING_API_URL:-http://127.0.0.1:8070}
       - BRIEFING_DATA_PATH=/briefing-dist/data.json
     volumes:
       - /srv/orbit-pi/08-agv-apps/morning-briefing/dist:/briefing-dist:ro
+      - /srv/orbit-pi/data/pos-supabase-backups:/pos-backups
       - /sys/class/thermal:/sys/class/thermal:ro
     tmpfs:
       - /tmp

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from app.config import HubConfig
 from app.orchestrator import clear_memory, handle_user_message
+from app.specialists import backup_supabase_pos, fetch_supabase_pos_summary
 
 API_KEY = os.getenv("AGENT_HUB_API_KEY", "").strip()
 TEMP_HISTORY: Deque[float] = deque(maxlen=24)
@@ -143,17 +144,22 @@ async def system_overview():
         TEMP_HISTORY.append(hw["cpu_temp_c"])
     hw["temp_history"] = list(TEMP_HISTORY)
 
-    async with httpx.AsyncClient(timeout=2.0) as client:
-        adblock, remote, pos, trading, n8n_ok, portainer_ok, fb_ok, briefing_ok = await asyncio.gather(
+    async with httpx.AsyncClient(timeout=2.5) as client:
+        adblock, remote, pos_http, trading, n8n_ok, portainer_ok, fb_ok, briefing_ok = await asyncio.gather(
             _probe_json(client, f"{cfg.adblock_url}/stats"),
             _probe_json(client, f"{cfg.remote_url}/health"),
-            _probe_json(client, f"{cfg.pos_url}/api/summary/today"),
+            _probe_http(client, cfg.pos_url),
             _probe_json(client, f"{cfg.trading_url}/status"),
             _probe_http(client, "http://127.0.0.1:5678"),
             _probe_http(client, "http://127.0.0.1:9000"),
             _probe_http(client, "http://127.0.0.1:8085"),
             _probe_http(client, "http://127.0.0.1:8080"),
         )
+        if cfg.supabase_url and cfg.supabase_anon_key:
+            sb = await fetch_supabase_pos_summary(cfg)
+            pos = {"online": pos_http or sb.get("ok", False), "data": sb.get("data", {})}
+        else:
+            pos = await _probe_json(client, f"{cfg.pos_url}/api/summary/today")
 
     briefing_data = None
     if cfg.briefing_path.is_file():
@@ -218,6 +224,11 @@ async def quick_wol():
 @app.post("/api/pos/backup")
 async def quick_pos_backup():
     cfg = HubConfig()
+    if cfg.supabase_url and cfg.supabase_anon_key:
+        res = await backup_supabase_pos(cfg)
+        if res.get("ok"):
+            return res["data"]
+        raise HTTPException(status_code=502, detail=f"Supabase POS backup failed: {res.get('error')}")
     headers = {"X-API-Key": cfg.pos_backup_key} if cfg.pos_backup_key else {}
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:

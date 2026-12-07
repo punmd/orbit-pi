@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
 import httpx
@@ -9,6 +10,92 @@ import httpx
 from app.config import AgentResult, HubConfig
 
 HTTP_TIMEOUT = 5.0
+BKK_TZ = timezone(timedelta(hours=7))
+
+
+async def fetch_supabase_pos_summary(cfg: HubConfig) -> Dict[str, Any]:
+    """Query live today's income/expense from Family Shop POS Supabase."""
+    if not cfg.supabase_url or not cfg.supabase_anon_key:
+        return {"ok": False, "error": "Supabase not configured"}
+    now_bkk = datetime.now(BKK_TZ)
+    today_start = now_bkk.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    headers = {
+        "apikey": cfg.supabase_anon_key,
+        "Authorization": f"Bearer {cfg.supabase_anon_key}",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+            r = await client.get(
+                f"{cfg.supabase_url}/rest/v1/transactions",
+                params={"select": "amount,type,payment_method,category,created_at", "created_at": f"gte.{today_start}"},
+                headers=headers,
+            )
+            r.raise_for_status()
+            rows = r.json()
+        income = sum(float(x.get("amount") or 0) for x in rows if x.get("type") == "income")
+        expense = sum(float(x.get("amount") or 0) for x in rows if x.get("type") == "expense")
+        orders_count = sum(1 for x in rows if x.get("type") == "income")
+        expense_count = sum(1 for x in rows if x.get("type") == "expense")
+        return {
+            "ok": True,
+            "data": {
+                "date": now_bkk.strftime("%Y-%m-%d"),
+                "revenue": round(income, 2),
+                "expense": round(expense, 2),
+                "net": round(income - expense, 2),
+                "orders_count": orders_count,
+                "expense_count": expense_count,
+                "source": "Zero-Token POS (Supabase)",
+            },
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+async def backup_supabase_pos(cfg: HubConfig) -> Dict[str, Any]:
+    """Trigger immediate Supabase POS Keep-Alive + local JSON snapshot."""
+    if not cfg.supabase_url or not cfg.supabase_anon_key:
+        return {"ok": False, "error": "Supabase not configured"}
+    headers = {
+        "apikey": cfg.supabase_anon_key,
+        "Authorization": f"Bearer {cfg.supabase_anon_key}",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            r_set = await client.get(f"{cfg.supabase_url}/rest/v1/shop_settings?select=*", headers=headers)
+            r_tx = await client.get(
+                f"{cfg.supabase_url}/rest/v1/transactions?select=*&order=created_at.desc&limit=5000",
+                headers=headers,
+            )
+            r_set.raise_for_status()
+            r_tx.raise_for_status()
+            settings_rows = r_set.json()
+            tx_rows = r_tx.json()
+
+        cfg.pos_backup_dir.mkdir(parents=True, exist_ok=True)
+        now_bkk = datetime.now(BKK_TZ)
+        fname = f"pos-supabase-{now_bkk.strftime('%Y%m%d-%H%M%S')}.json"
+        out_path = cfg.pos_backup_dir / fname
+        payload = {
+            "backup_at_ict": now_bkk.isoformat(),
+            "source": "orbitpi-control-center",
+            "shop_settings_count": len(settings_rows),
+            "transactions_count": len(tx_rows),
+            "shop_settings": settings_rows,
+            "transactions": tx_rows,
+        }
+        out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        size_kb = round(out_path.stat().st_size / 1024.0, 1)
+        return {
+            "ok": True,
+            "data": {
+                "backup_file": fname,
+                "size_kb": size_kb,
+                "transactions_count": len(tx_rows),
+            },
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 async def _safe_get(url: str, headers: Dict[str, str] | None = None) -> Dict[str, Any]:
@@ -92,39 +179,59 @@ async def run_ops_agent(message: str, cfg: HubConfig) -> AgentResult:
 
 
 async def run_pos_agent(message: str, cfg: HubConfig) -> AgentResult:
-    """Handles 06-pos (today's sales summary, low stock check, online SQLite backup)."""
+    """Handles Zero-Token POS (Supabase) or fallback local POS (sales, expenses, backup)."""
     msg = message.lower()
     tools: List[str] = []
     data: Dict[str, Any] = {}
     notes: List[str] = []
+    use_supabase = bool(cfg.supabase_url and cfg.supabase_anon_key)
 
     if any(k in msg for k in ("backup", "สำรอง")):
-        tools.append("pos:POST /api/backup")
-        headers = {"X-API-Key": cfg.pos_backup_key} if cfg.pos_backup_key else {}
-        res = await _safe_post(f"{cfg.pos_url}/api/backup", headers=headers)
+        if use_supabase:
+            tools.append("supabase:backup_pos_snapshot")
+            res = await backup_supabase_pos(cfg)
+        else:
+            tools.append("pos:POST /api/backup")
+            headers = {"X-API-Key": cfg.pos_backup_key} if cfg.pos_backup_key else {}
+            res = await _safe_post(f"{cfg.pos_url}/api/backup", headers=headers)
         data["pos_backup"] = res
         if res["ok"]:
             b = res["data"]
-            notes.append(f"สำรองฐานข้อมูล POS สำเร็จ: {b.get('backup_file')} ({b.get('size_kb')} KB)")
+            extra = f" ({b.get('transactions_count')} รายการ)" if "transactions_count" in b else ""
+            notes.append(f"สำรองฐานข้อมูล POS สำเร็จ: {b.get('backup_file')} ({b.get('size_kb')} KB){extra}")
         else:
             notes.append(f"ไม่สามารถสำรอง POS ได้ ({res['error']})")
     else:
-        tools.append("pos:GET /api/summary/today")
-        res = await _safe_get(f"{cfg.pos_url}/api/summary/today")
-        data["pos_summary"] = res
-        if res["ok"]:
-            s = res["data"]
-            notes.append(f"ยอดขาย POS วันนี้ ({s.get('date')}): ฿{s.get('revenue', 0):,.2f} ({s.get('orders_count', 0)} บิล)")
+        if use_supabase:
+            tools.append("supabase:GET /rest/v1/transactions (today)")
+            res = await fetch_supabase_pos_summary(cfg)
+            data["pos_summary"] = res
+            if res["ok"]:
+                s = res["data"]
+                notes.append(
+                    f"ยอดขายร้านวันนี้ ({s.get('date')}): รายรับ ฿{s.get('revenue', 0):,.2f} "
+                    f"({s.get('orders_count', 0)} บิล) | รายจ่าย ฿{s.get('expense', 0):,.2f} "
+                    f"| คงเหลือสุทธิ ฿{s.get('net', 0):,.2f}"
+                )
+            else:
+                notes.append(f"ไม่สามารถเชื่อมต่อ Supabase POS ได้ ({res['error']})")
         else:
-            notes.append("ระบบ POS ยังไม่ได้เปิดรันบนเครื่องนี้ (ออฟไลน์)")
+            tools.append("pos:GET /api/summary/today")
+            res = await _safe_get(f"{cfg.pos_url}/api/summary/today")
+            data["pos_summary"] = res
+            if res["ok"]:
+                s = res["data"]
+                notes.append(f"ยอดขาย POS วันนี้ ({s.get('date')}): ฿{s.get('revenue', 0):,.2f} ({s.get('orders_count', 0)} บิล)")
+            else:
+                notes.append("ระบบ POS ยังไม่ได้เปิดรันบนเครื่องนี้ (ออฟไลน์)")
 
-        if any(k in msg for k in ("สต็อก", "สินค้า", "stock", "ใกล้หมด")):
-            tools.append("pos:GET /api/products")
-            prod_res = await _safe_get(f"{cfg.pos_url}/api/products")
-            data["pos_products"] = prod_res
-            if prod_res["ok"]:
-                low = [p["name"] for p in prod_res["data"] if p.get("stock", 0) <= 10]
-                notes.append(f"สินค้าใกล้หมด (<=10 ชิ้น): {', '.join(low)}" if low else "สต็อกสินค้าทุกรายการอยู่ในเกณฑ์ปกติ")
+            if any(k in msg for k in ("สต็อก", "สินค้า", "stock", "ใกล้หมด")):
+                tools.append("pos:GET /api/products")
+                prod_res = await _safe_get(f"{cfg.pos_url}/api/products")
+                data["pos_products"] = prod_res
+                if prod_res["ok"]:
+                    low = [p["name"] for p in prod_res["data"] if p.get("stock", 0) <= 10]
+                    notes.append(f"สินค้าใกล้หมด (<=10 ชิ้น): {', '.join(low)}" if low else "สต็อกสินค้าทุกรายการอยู่ในเกณฑ์ปกติ")
 
     return AgentResult(
         agent="POS & Business Agent",
