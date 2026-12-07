@@ -36,6 +36,7 @@
     }
 
     [data-theme="dark"] {
+      color-scheme: dark;
       --bg-base: #1A1918;
       --mesh-1: rgba(217, 119, 87, 0.26);
       --mesh-2: rgba(234, 179, 8, 0.14);
@@ -201,6 +202,8 @@
     .chat-wrap.has-messages { justify-content: space-between; }
     .composer { border-radius: 24px; padding: 14px 16px; }
     .composer textarea { width: 100%; border: none; outline: none; resize: none; background: transparent; color: var(--fg); font-family: inherit; font-size: 15px; min-height: 48px; }
+    select option { background-color: #FAF9F5; color: #141413; }
+    [data-theme="dark"] select option { background-color: #262523; color: #F5F3EE; }
     .send-btn { width: 40px; height: 40px; border-radius: 99px; border: none; background: linear-gradient(135deg, var(--accent), var(--accent-hover)); color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
     .messages { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; overflow-y: auto; max-height: 55vh; }
     .msg-user { align-self: flex-end; padding: 11px 16px; border-radius: 18px; background: var(--glass-chip); border: 1px solid var(--glass-border); max-width: 82%; font-size: 14.5px; }
