@@ -219,15 +219,24 @@
       </div>
 
       <div class="glass card">
-        <div class="card-title">เชื่อมบอตฟรี 100% (Webhook &amp; cTrader Ready)</div>
-        <div style="font-size:13px; color:var(--fg2); line-height:1.6;">
-          รับสัญญาณจากบอต <strong>XAUUSD / USOIL</strong> บน PC หรือ <strong>TradingView / n8n</strong> เพื่อผ่าน Risk Guard และบันทึกลง Trade Journal บน Pi 4 ได้ฟรีตลอด 24 ชม.
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <span class="card-title">เชื่อมต่อ cTrader Open API (ฟรี 100%)</span>
+          <span id="ctBadge" class="pill paper mono" style="font-size:11px;">รอ Token</span>
         </div>
-        <div class="code-box mono">
-          POST <span id="hookUrl">http://100.114.148.34:8070/webhook/signal</span>
+        <div id="ctStatusText" style="font-size:12.5px; color:var(--fg2); line-height:1.55;">
+          กำลังตรวจสอบสถานะ cTrader Open API...
         </div>
-        <div style="font-size:12px; color:var(--muted);">
-          พร้อมต่อยอดเชื่อม <strong>cTrader Open API</strong> (ฟรี 100% ไม่มีค่ารายเดือน) เพื่อรันเทรด 24/7 บน Pi 4 โดยไม่ต้องเปิด PC
+        <div class="field">
+          <label for="ctAccess">cTrader Access Token (ได้จากปุ่ม Get token หลัง Active)</label>
+          <input id="ctAccess" type="password" placeholder="วาง Access Token ที่นี่..." />
+        </div>
+        <div class="field">
+          <label for="ctRefresh">Refresh Token (ถ้ามี — สำหรับต่ออายุอัตโนมัติ)</label>
+          <input id="ctRefresh" type="password" placeholder="วาง Refresh Token (ไม่บังคับ)..." />
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:2px;">
+          <button type="button" class="btn" onclick="runStrategySelfTest()">ทดสอบสมองบอต v4.1</button>
+          <button type="button" class="btn primary" onclick="saveCTraderToken()">บันทึก &amp; เชื่อม cTrader</button>
         </div>
       </div>
     </section>
@@ -287,14 +296,22 @@
       setTimeout(() => t.classList.remove('show'), 3200);
     }
 
-    document.getElementById('hookUrl').textContent = `${window.location.origin}/webhook/signal`;
-
     async function loadAll() {
       try {
-        const [st, trades] = await Promise.all([
+        const [st, trades, ct] = await Promise.all([
           fetch('/status').then(r => r.json()),
           fetch('/trades?limit=30').then(r => r.json()),
+          fetch('/api/ctrader/status').then(r => r.json()),
         ]);
+        const ctBadge = document.getElementById('ctBadge');
+        document.getElementById('ctStatusText').textContent = ct.label || 'พร้อมตั้งค่า';
+        if (ct.state === 'READY_WITH_TOKEN') {
+          ctBadge.textContent = `Demo #${ct.account_id}`;
+          ctBadge.className = 'pill live mono';
+        } else {
+          ctBadge.textContent = ct.account_id ? `รอ Active (#${ct.account_id})` : 'ยังไม่ตั้งค่า';
+          ctBadge.className = 'pill paper mono';
+        }
         const isPaper = st.mode === 'PAPER';
         const mb = document.getElementById('modeBadge');
         mb.textContent = st.mode;
@@ -351,9 +368,79 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Order rejected');
         showToast(`บันทึกออเดอร์ #${data.trade_id} (${payload.action} ${payload.symbol}) สำเร็จ`);
+        async function saveCTraderToken() {
+      const access_token = document.getElementById('ctAccess').value.trim();
+      const refresh_token = document.getElementById('ctRefresh').value.trim();
+      if (!access_token) { showToast('กรุณาวาง Access Token ก่อนครับ'); return; }
+      try {
+        const res = await fetch('/api/ctrader/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ access_token, refresh_token }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Save failed');
+        if (data.connection && data.connection.ok) {
+          showToast(`เชื่อมต่อ cTrader #${data.connection.account_id} สำเร็จ! ยอดเงิน $${data.connection.balance}`);
+        } else {
+          showToast('บันทึก Token แล้ว แต่เชื่อมต่อไม่สำเร็จ: ' + JSON.stringify(data.connection?.error || ''));
+        }
+        document.getElementById('ctAccess').value = '';
+        document.getElementById('ctRefresh').value = '';
         loadAll();
       } catch (e) {
+        showToast('ผิดพลาด: ' + e.message);
+      }
+    }
+
+    async function runStrategySelfTest() {
+      try {
+        const res = await fetch('/api/strategy/selftest', { method: 'POST' });
+        const d = await res.json();
+        showToast(`Quant Engine v4.1: ${d.signal} @ $${d.price} | Lot ${d.lot ?? '-'} | ADX ${d.metrics?.adx} | RSI ${d.metrics?.rsi}`);
+      } catch (e) {
+        showToast('ทดสอบไม่สำเร็จ: ' + e.message);
+      }
+    }
+
+    loadAll();
+      } catch (e) {
         showToast('ไม่ผ่าน Risk Guard: ' + e.message);
+      }
+    }
+
+    async function saveCTraderToken() {
+      const access_token = document.getElementById('ctAccess').value.trim();
+      const refresh_token = document.getElementById('ctRefresh').value.trim();
+      if (!access_token) { showToast('กรุณาวาง Access Token ก่อนครับ'); return; }
+      try {
+        const res = await fetch('/api/ctrader/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ access_token, refresh_token }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Save failed');
+        if (data.connection && data.connection.ok) {
+          showToast(`เชื่อมต่อ cTrader #${data.connection.account_id} สำเร็จ! ยอดเงิน $${data.connection.balance}`);
+        } else {
+          showToast('บันทึก Token แล้ว แต่เชื่อมต่อไม่สำเร็จ: ' + JSON.stringify(data.connection?.error || ''));
+        }
+        document.getElementById('ctAccess').value = '';
+        document.getElementById('ctRefresh').value = '';
+        loadAll();
+      } catch (e) {
+        showToast('ผิดพลาด: ' + e.message);
+      }
+    }
+
+    async function runStrategySelfTest() {
+      try {
+        const res = await fetch('/api/strategy/selftest', { method: 'POST' });
+        const d = await res.json();
+        showToast(`Quant Engine v4.1: ${d.signal} @ $${d.price} | Lot ${d.lot ?? '-'} | ADX ${d.metrics?.adx} | RSI ${d.metrics?.rsi}`);
+      } catch (e) {
+        showToast('ทดสอบไม่สำเร็จ: ' + e.message);
       }
     }
 

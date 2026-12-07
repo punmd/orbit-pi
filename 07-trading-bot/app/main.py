@@ -11,6 +11,8 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from app.broker import execute_order
+from app.ctrader_client import CTraderClient
+from app.quant_strategy import Candle, evaluate_candles
 from app.risk import RiskConfig, validate_signal
 
 TRADING_MODE = os.getenv("TRADING_MODE", "PAPER").upper()
@@ -145,6 +147,46 @@ async def create_paper_order(req: PaperOrderIn):
         note=req.note,
     )
     return await receive_signal(sig)
+
+
+class CTraderTokenIn(BaseModel):
+    access_token: str = Field(min_length=8)
+    refresh_token: str = ""
+
+
+@app.get("/api/ctrader/status")
+def ctrader_status():
+    return CTraderClient().status_summary()
+
+
+@app.post("/api/ctrader/token")
+async def save_ctrader_token(req: CTraderTokenIn):
+    cli = CTraderClient()
+    cli.save_tokens(req.access_token, req.refresh_token)
+    conn = await cli.test_connection()
+    return {"saved": True, "connection": conn, "status": cli.status_summary()}
+
+
+@app.get("/api/ctrader/test")
+async def test_ctrader_connection():
+    return await CTraderClient().test_connection()
+
+
+@app.post("/api/strategy/selftest")
+def strategy_selftest():
+    """Verify v4.1 Sniper All-Weather quant engine math on a synthetic bullish trend."""
+    candles = []
+    price = 2600.0
+    for i in range(80):
+        o = price
+        c = price + (0.9 if i % 4 != 0 else -0.25)
+        h = max(o, c) + 0.6
+        l = min(o, c) - 0.5
+        candles.append(Candle(ts=1700000000 + i * 900, open=o, high=h, low=l, close=c))
+        price = c
+    from datetime import timezone
+    test_time = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+    return evaluate_candles(candles, equity_usd=100.0, max_lot=RISK_CFG.max_lot_size, now_utc=test_time)
 
 
 @app.post("/webhook/signal")

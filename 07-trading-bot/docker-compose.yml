@@ -21,6 +21,11 @@ services:
       - BROKER_API_URL=${BROKER_API_URL:-}
       - BROKER_API_KEY=${BROKER_API_KEY:-}
       - ALERT_WEBHOOK_URL=${ALERT_WEBHOOK_URL:-}
+      - CTRADER_HOST_TYPE=${CTRADER_HOST_TYPE:-demo}
+      - CTRADER_ACCOUNT_ID=${CTRADER_ACCOUNT_ID:-0}
+      - CTRADER_CLIENT_ID=${CTRADER_CLIENT_ID:-}
+      - CTRADER_CLIENT_SECRET=${CTRADER_CLIENT_SECRET:-}
+      - CTRADER_TOKEN_PATH=/data/ctrader_tokens.json
       - BOT_DB_PATH=/data/trades.sqlite
     volumes:
       - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/trading:/data
