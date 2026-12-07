@@ -7,6 +7,7 @@ from typing import Optional
 
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from app.broker import execute_order
@@ -85,6 +86,11 @@ async def send_alert(message: str) -> None:
         pass
 
 
+@app.get("/", response_class=HTMLResponse)
+def dashboard():
+    return (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "mode": TRADING_MODE, "symbol": DEFAULT_SYMBOL}
@@ -112,6 +118,33 @@ def list_trades(limit: int = 50):
     with get_conn() as conn:
         rows = conn.execute("SELECT * FROM trades ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
     return [dict(r) for r in rows]
+
+
+class PaperOrderIn(BaseModel):
+    symbol: str = DEFAULT_SYMBOL
+    action: str = "BUY"
+    lot: float = Field(default=0.01, gt=0)
+    price: float = Field(default=2650.0, gt=0)
+    sl: Optional[float] = None
+    tp: Optional[float] = None
+    note: str = "Paper test from Dashboard"
+
+
+@app.post("/api/paper-order")
+async def create_paper_order(req: PaperOrderIn):
+    if TRADING_MODE != "PAPER":
+        raise HTTPException(status_code=403, detail="Dashboard test orders are allowed only in PAPER mode")
+    sig = SignalPayload(
+        secret=WEBHOOK_SECRET,
+        symbol=req.symbol,
+        action=req.action,
+        lot=req.lot,
+        price=req.price,
+        sl=req.sl,
+        tp=req.tp,
+        note=req.note,
+    )
+    return await receive_signal(sig)
 
 
 @app.post("/webhook/signal")

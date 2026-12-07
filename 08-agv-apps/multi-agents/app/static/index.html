@@ -390,7 +390,7 @@
         <div id="posDesc" class="kpi-foot">กำลังตรวจสอบยอดขายวันนี้...</div>
       </section>
 
-      <section class="glass kpi-card span-4" onclick="openEmbed('Gold Trading Bot', 8070, '/status')">
+      <section class="glass kpi-card span-4" onclick="openEmbed('Gold Trading Bot', 8070, '/')">
         <div class="card-head">
           <span class="card-title"><span id="dotBot" class="dot"></span> 24/7 Gold Bot</span>
           <span style="font-size:11.5px; color:var(--accent);">ดูสถานะ →</span>
@@ -570,7 +570,7 @@
     const serviceDefs = [
       { name: 'Morning Briefing', port: 8080, path: '/', key: 'briefing_web' },
       { name: 'Self-Hosted POS', port: 8060, path: '/', key: 'pos' },
-      { name: 'Gold Trading Bot', port: 8070, path: '/status', key: 'trading' },
+      { name: 'Gold Trading Bot', port: 8070, path: '/', key: 'trading' },
       { name: 'Remote Control', port: 8040, path: '/', key: 'remote' },
       { name: 'n8n Automation', port: 5678, path: '/', key: 'n8n' },
       { name: 'Portainer Docker', port: 9000, path: '/', key: 'portainer' },
