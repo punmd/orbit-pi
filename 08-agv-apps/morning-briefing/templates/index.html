@@ -438,6 +438,11 @@
       padding-top: 4px;
     }
 
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--glass-border); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
     @media (max-width: 720px) {
       .container { padding: 14px 12px 44px; }
       .digest-card { padding: 20px 18px; }
@@ -470,7 +475,7 @@
           </svg>
           <span id="ttsText">ฟังสรุปข่าว</span>
         </button>
-        <button type="button" class="btn" onclick="toggleTheme()">
+        <button id="themeBtn" type="button" class="btn" onclick="toggleTheme()">
           <span id="themeText">Light Glass</span>
         </button>
       </div>
@@ -623,16 +628,31 @@
   </main>
 
   <script>
-    const saved = localStorage.getItem('orbitpi-theme') || 'dark';
-    document.documentElement.setAttribute('data-theme', saved);
-    document.getElementById('themeText').textContent = saved === 'dark' ? 'Light Glass' : 'Dark Glass';
+    function applyTheme(t) {
+      const next = t === 'light' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('orbitpi-theme', next);
+      const txt = document.getElementById('themeText');
+      if (txt) txt.textContent = next === 'dark' ? 'Light Glass' : 'Dark Glass';
+    }
+
+    applyTheme(localStorage.getItem('orbitpi-theme') || 'dark');
+
+    // Hide duplicate theme button when embedded inside OrbitPi Control Center iframe
+    if (window.self !== window.top) {
+      const tb = document.getElementById('themeBtn');
+      if (tb) tb.style.display = 'none';
+    }
+
+    window.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'orbitpi-theme') {
+        applyTheme(e.data.theme);
+      }
+    });
 
     function toggleTheme() {
-      const root = document.documentElement;
-      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-theme', next);
-      localStorage.setItem('orbitpi-theme', next);
-      document.getElementById('themeText').textContent = next === 'dark' ? 'Light Glass' : 'Dark Glass';
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
     }
 
     function selectTab(id) {
