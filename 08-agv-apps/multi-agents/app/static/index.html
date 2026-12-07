@@ -306,6 +306,8 @@
               <text id="txtTemp" x="60" y="58" text-anchor="middle" fill="var(--fg)" font-family="JetBrains Mono" font-size="18" font-weight="600">--°C</text>
               <text x="60" y="76" text-anchor="middle" fill="var(--muted)" font-size="10">CPU Temp</text>
             </svg>
+            <div style="font-size:12.5px; font-weight:600; margin-top:4px;">อุณหภูมิ CPU</div>
+            <div id="lblTempState" style="font-size:11px; color:var(--green); margin-top:2px;">ปกติ (ควร &lt; 65°C)</div>
           </div>
           <div>
             <svg width="114" height="114" viewBox="0 0 120 120">
@@ -314,6 +316,8 @@
               <text id="txtRamPct" x="60" y="58" text-anchor="middle" fill="var(--fg)" font-family="JetBrains Mono" font-size="18" font-weight="600">--%</text>
               <text id="txtRamGb" x="60" y="76" text-anchor="middle" fill="var(--muted)" font-size="10">RAM GB</text>
             </svg>
+            <div style="font-size:12.5px; font-weight:600; margin-top:4px;">หน่วยความจำ (RAM)</div>
+            <div id="lblRamDetail" style="font-size:11px; color:var(--fg2); margin-top:2px;">ใช้ไป -- จาก -- GB</div>
           </div>
           <div>
             <svg width="114" height="114" viewBox="0 0 120 120">
@@ -322,15 +326,17 @@
               <text id="txtDiskPct" x="60" y="58" text-anchor="middle" fill="var(--fg)" font-family="JetBrains Mono" font-size="18" font-weight="600">--%</text>
               <text id="txtDiskGb" x="60" y="76" text-anchor="middle" fill="var(--muted)" font-size="10">microSD</text>
             </svg>
+            <div style="font-size:12.5px; font-weight:600; margin-top:4px;">พื้นที่ microSD</div>
+            <div id="lblDiskDetail" style="font-size:11px; color:var(--fg2); margin-top:2px;">ใช้ไป -- จาก -- GB</div>
           </div>
         </div>
 
         <div class="spark-box">
           <div>
-            <div style="font-size:11.5px; color:var(--muted);">CPU Temp History &amp; Uptime</div>
-            <div id="uptimeLoad" class="mono" style="font-size:12px; color:var(--fg2); margin-top:2px;">Uptime: -- • Load: --</div>
+            <div style="font-size:11.5px; color:var(--muted);">กราฟอุณหภูมิ CPU ย้อนหลัง &amp; สถานะเครื่อง</div>
+            <div id="uptimeLoad" style="font-size:12px; color:var(--fg2); margin-top:3px;">เปิดเครื่องมาแล้ว: -- • โหลด CPU: --</div>
           </div>
-          <svg width="240" height="36" viewBox="0 0 240 36" aria-label="CPU Temperature Sparkline">
+          <svg width="220" height="36" viewBox="0 0 240 36" aria-label="CPU Temperature Sparkline">
             <polyline id="sparkLine" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="0,20 240,20"/>
           </svg>
         </div>
@@ -562,17 +568,26 @@
         document.getElementById('sideTemp').textContent = hw.cpu_temp_c != null ? `${hw.cpu_temp_c.toFixed(1)}°C` : '--';
         document.getElementById('modelLabel').textContent = d.ai?.model || 'fallback';
 
-        // Radial Gauges
+        // Radial Gauges + Thai Labels
         const temp = hw.cpu_temp_c ?? 0;
         document.getElementById('txtTemp').textContent = hw.cpu_temp_c != null ? `${temp.toFixed(1)}°C` : 'N/A';
+        const tempLbl = document.getElementById('lblTempState');
+        if (hw.cpu_temp_c != null) {
+          if (temp < 60) { tempLbl.textContent = 'เย็นปกติ (เกณฑ์ < 65°C)'; tempLbl.style.color = 'var(--green)'; }
+          else if (temp < 75) { tempLbl.textContent = 'เริ่มอุ่น (60–75°C)'; tempLbl.style.color = 'var(--accent)'; }
+          else { tempLbl.textContent = 'ร้อนสูง! เช็กพัดลม (>75°C)'; tempLbl.style.color = 'var(--red)'; }
+        }
         setRing('ringTemp', Math.min(temp, 100));
         document.getElementById('txtRamPct').textContent = `${hw.mem_percent}%`;
         document.getElementById('txtRamGb').textContent = `${hw.mem_used_gb}/${hw.mem_total_gb}G`;
+        document.getElementById('lblRamDetail').textContent = `ใช้ไป ${hw.mem_used_gb} / ${hw.mem_total_gb} GB`;
         setRing('ringRam', hw.mem_percent);
         document.getElementById('txtDiskPct').textContent = `${hw.disk_percent}%`;
         document.getElementById('txtDiskGb').textContent = `${hw.disk_used_gb}/${hw.disk_total_gb}G`;
+        document.getElementById('lblDiskDetail').textContent = `ใช้ไป ${hw.disk_used_gb} / ${hw.disk_total_gb} GB`;
         setRing('ringDisk', hw.disk_percent);
-        document.getElementById('uptimeLoad').textContent = `Uptime: ${fmtUptime(hw.uptime_sec || 0)} • Load: ${hw.load_1m}`;
+        document.getElementById('uptimeLoad').textContent =
+          `เปิดเครื่องมาแล้ว: ${fmtUptime(hw.uptime_sec || 0)} • โหลด CPU: ${hw.load_1m} / ${hw.cpu_cores || 4} คอร์`;
         drawSparkline(hw.temp_history);
 
         // Ad Blocker Tile
