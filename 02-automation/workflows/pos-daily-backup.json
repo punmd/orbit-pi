@@ -64,7 +64,7 @@
         "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ chat_id: $env.TELEGRAM_CHAT_ID, text: $json.text, parse_mode: 'HTML', disable_web_page_preview: true }) }}",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.TELEGRAM_CHAT_ID, ...(Number($env.TELEGRAM_TOPIC_POS) > 0 ? { message_thread_id: Number($env.TELEGRAM_TOPIC_POS) } : {}), text: $json.text, parse_mode: 'HTML', disable_web_page_preview: true }) }}",
         "options": {
           "timeout": 15000
         }

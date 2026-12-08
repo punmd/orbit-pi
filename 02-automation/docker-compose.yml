@@ -23,9 +23,14 @@ services:
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
       - WEBHOOK_URL=${WEBHOOK_URL:-http://localhost:5678/n8n/}
       - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
-      # OrbitPi Notification & Integration Keys
+      # OrbitPi Notification & Integration Keys (Telegram Forum Supergroup + Topics)
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - TELEGRAM_TOPIC_BRIEFING=${TELEGRAM_TOPIC_BRIEFING:-}
+      - TELEGRAM_TOPIC_HEALTH=${TELEGRAM_TOPIC_HEALTH:-}
+      - TELEGRAM_TOPIC_POS=${TELEGRAM_TOPIC_POS:-}
+      - TELEGRAM_TOPIC_TRADING=${TELEGRAM_TOPIC_TRADING:-}
+      - TELEGRAM_TOPIC_CHAT=${TELEGRAM_TOPIC_CHAT:-}
       - ADBLOCK_ADMIN_KEY=${ADBLOCK_ADMIN_KEY:-}
       - AGENT_HUB_API_KEY=${AGENT_HUB_API_KEY:-}
       # SD-Card Protection: Aggressive execution pruning & minimal logging

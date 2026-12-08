@@ -17,7 +17,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const raw = $input.first().json;\nconst body = raw.body || raw || {};\nconst tgMsg = body.message || {};\nconst text = String(tgMsg.text || body.text || (typeof body.message === 'string' ? body.message : '') || 'เช็กสถานะระบบทั้งหมด').trim();\nconst chatId = String((tgMsg.chat && tgMsg.chat.id) || body.chat_id || $env.TELEGRAM_CHAT_ID || '');\nconst wlMatch = text.match(/^\\/?whitelist\\s+([a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})$/i);\nreturn [{ json: { text, chatId, isWhitelist: Boolean(wlMatch), domain: wlMatch ? wlMatch[1].toLowerCase() : '' } }];"
+        "jsCode": "const raw = $input.first().json;\nconst body = raw.body || raw || {};\nconst tgMsg = body.message || {};\nconst text = String(tgMsg.text || body.text || (typeof body.message === 'string' ? body.message : '') || 'เช็กสถานะระบบทั้งหมด').trim();\nconst chatId = String((tgMsg.chat && tgMsg.chat.id) || body.chat_id || $env.TELEGRAM_CHAT_ID || '');\nconst threadId = Number(tgMsg.message_thread_id || body.message_thread_id || $env.TELEGRAM_TOPIC_CHAT || 0);\nconst wlMatch = text.match(/^\\/?whitelist\\s+([a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})$/i);\nreturn [{ json: { text, chatId, threadId, isWhitelist: Boolean(wlMatch), domain: wlMatch ? wlMatch[1].toLowerCase() : '' } }];"
       },
       "id": "parse-cmd",
       "name": "Parse Chat / Whitelist Command",
@@ -108,7 +108,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const parsed = $('Parse Chat / Whitelist Command').first().json;\nconst res = $input.first().json || {};\nconst reply = parsed.isWhitelist\n  ? `✅ ยกเว้นโดเมน ${parsed.domain} บน OrbitPi DNS Ad Blocker เรียบร้อยแล้ว`\n  : String(res.reply || JSON.stringify(res));\nreturn [{ json: { chatId: parsed.chatId, reply: reply.slice(0, 3950) } }];"
+        "jsCode": "const parsed = $('Parse Chat / Whitelist Command').first().json;\nconst res = $input.first().json || {};\nconst reply = parsed.isWhitelist\n  ? `✅ ยกเว้นโดเมน ${parsed.domain} บน OrbitPi DNS Ad Blocker เรียบร้อยแล้ว`\n  : String(res.reply || JSON.stringify(res));\nreturn [{ json: { chatId: parsed.chatId, threadId: parsed.threadId || 0, reply: reply.slice(0, 3950) } }];"
       },
       "id": "build-reply",
       "name": "Build Reply",
@@ -122,7 +122,7 @@
         "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chatId, text: $json.reply }) }}",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chatId, ...(Number($json.threadId) > 0 ? { message_thread_id: Number($json.threadId) } : {}), text: $json.reply }) }}",
         "options": {
           "timeout": 15000
         }
