@@ -255,6 +255,69 @@
       background: var(--glass-chip);
       color: var(--text-secondary);
     }
+    .wl-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+    }
+    .wl-action-btn {
+      cursor: pointer;
+      padding: 4px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-chip);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      transition: all 140ms ease;
+    }
+    .wl-action-btn:hover { background: var(--glass-hover); color: var(--text-primary); }
+    .wl-action-btn.accent { background: var(--accent-soft); color: var(--accent); border-color: rgba(232, 138, 107, 0.35); font-weight: 600; }
+
+    /* Watchlist Selector Modal */
+    .modal-bg {
+      display: none; position: fixed; inset: 0; z-index: 200;
+      background: rgba(0, 0, 0, 0.56); backdrop-filter: blur(8px);
+      align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 720px; max-height: 86vh;
+      padding: 20px 22px; border-radius: 24px;
+      background: var(--bg-base);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+      display: flex; flex-direction: column; gap: 14px; overflow: hidden;
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .modal-scroll { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+    .wl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 8px; }
+    .wl-opt {
+      cursor: pointer; text-align: left; padding: 9px 11px; border-radius: 14px;
+      border: 1px solid var(--glass-border); background: var(--glass-chip); color: var(--text-secondary);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-family: inherit; font-size: 12.5px; transition: all 140ms ease;
+    }
+    .wl-opt:hover { background: var(--glass-hover); color: var(--text-primary); }
+    .wl-opt.checked { background: var(--accent-soft); border-color: var(--accent); color: var(--text-primary); }
+    .wl-chk {
+      width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--text-muted);
+      display: inline-flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0;
+    }
+    .wl-opt.checked .wl-chk { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .custom-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 8px; border-top: 1px solid var(--divider); }
+    .custom-input {
+      flex: 1; min-width: 170px; padding: 8px 12px; border-radius: 12px;
+      border: 1px solid var(--glass-border); background: var(--glass-chip); color: var(--text-primary);
+      font-family: inherit; font-size: 13px; outline: none;
+    }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 300;
+      padding: 10px 16px; border-radius: 14px; font-size: 13px; display: none;
+    }
+    .toast.show { display: block; }
 
     /* Hero 30-Second Executive Digest */
     .digest-card {
@@ -559,24 +622,30 @@
         </div>
         {% endfor %}
       </div>
-      {% if markets.watchlist %}
       <div class="wl-strip">
-        <span class="wl-tag">Watchlist</span>
-        {% for w in markets.watchlist %}
-        <span class="wl-pill">
-          <strong>{{ w.label }}</strong>
-          {% if w.ok %}
-            <span class="font-mono">{{ "{:,.2f}".format(w.price) }}</span>
-            <span class="font-mono" style="color:{{ 'var(--green)' if w.change_pct >= 0 else 'var(--red)' }}; font-weight:600;">
-              {{ '+' if w.change_pct >= 0 else '' }}{{ "%.2f"|format(w.change_pct) }}%
-            </span>
+        <span class="wl-tag">Watchlist (<span id="wlCount">{{ markets.watchlist|length }}</span>)</span>
+        <div id="wlChips" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; flex:1;">
+          {% for w in markets.watchlist %}
+          <span class="wl-pill">
+            <strong>{{ w.label }}</strong>
+            {% if w.ok %}
+              <span class="font-mono">{{ "{:,.2f}".format(w.price) }}</span>
+              <span class="font-mono" style="color:{{ 'var(--green)' if w.change_pct >= 0 else 'var(--red)' }}; font-weight:600;">
+                {{ '+' if w.change_pct >= 0 else '' }}{{ "%.2f"|format(w.change_pct) }}%
+              </span>
+            {% else %}
+              <span class="font-mono">N/A</span>
+            {% endif %}
+          </span>
           {% else %}
-            <span class="font-mono">N/A</span>
-          {% endif %}
-        </span>
-        {% endfor %}
+          <span style="font-size:12px; color:var(--text-muted);">ยังไม่ได้เลือก Watchlist — กดปุ่มทางขวาเพื่อเลือกได้เลย</span>
+          {% endfor %}
+        </div>
+        <div class="wl-actions">
+          <button id="wlRefreshBtn" type="button" class="wl-action-btn" onclick="refreshWatchlistPrices()">รีเฟรชราคา</button>
+          <button type="button" class="wl-action-btn accent" onclick="openWlModal()">+ เลือกทั้งหมด / แก้ไข</button>
+        </div>
       </div>
-      {% endif %}
     </section>
 
     <!-- Hero 30-Second Executive Digest -->
@@ -688,6 +757,51 @@
     <footer class="font-mono">OrbitPi • Editorial Morning Digest • 100% Self-Hosted</footer>
   </main>
 
+  <!-- Watchlist Selector Modal -->
+  <div id="wlModal" class="modal-bg" onclick="if(event.target===this) closeWlModal()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="brand-kicker">Customize Market Tracker</div>
+          <h3 class="font-serif" style="font-size:20px; font-weight:500;">เลือก Watchlist ที่ต้องการติดตาม</h3>
+        </div>
+        <button type="button" class="btn" onclick="closeWlModal()">ปิด</button>
+      </div>
+
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+        <div id="wlGroupTabs" class="tabs" role="tablist"></div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+          <button type="button" class="wl-action-btn" onclick="selectCurrentGroup(true)">เลือกทั้งหมวดนี้</button>
+          <button type="button" class="wl-action-btn accent" onclick="selectAllGroups(true)">เลือกทั้งหมดทุกหมวด</button>
+          <button type="button" class="wl-action-btn" onclick="selectAllGroups(false)">ล้างทั้งหมด</button>
+        </div>
+      </div>
+
+      <div class="modal-scroll">
+        <div id="wlOptionGrid" class="wl-grid"></div>
+        <div id="wlCustomSection" style="display:none;">
+          <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:6px;">รายการที่เพิ่มเอง (Custom):</div>
+          <div id="wlCustomList" class="wl-grid"></div>
+        </div>
+      </div>
+
+      <div class="custom-row">
+        <input id="wlCustomSym" class="custom-input mono" type="text" placeholder="พิมพ์รหัสเพิ่มเอง เช่น KBANK.BK, TSM, ETH-USD" onkeydown="if(event.key==='Enter'){event.preventDefault(); addCustomSymbol();}" />
+        <button id="wlAddCustomBtn" type="button" class="btn" onclick="addCustomSymbol()">ตรวจสอบ &amp; เพิ่ม</button>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding-top:6px;">
+        <span id="wlModalCount" class="font-mono" style="font-size:12px; color:var(--text-muted);">เลือกแล้ว 0 รายการ</span>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn" onclick="closeWlModal()">ยกเลิก</button>
+          <button id="wlSaveBtn" type="button" class="btn" style="background:var(--accent); color:#fff; border-color:transparent;" onclick="saveWatchlistSelection()">บันทึก &amp; ดึงราคาสด</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="glass toast"></div>
+
+  <script id="wlStateData" type="application/json">{{ {"items": markets.watchlist, "catalog": watchlist_catalog | default([])} | tojson }}</script>
   <script id="voiceData" type="application/json">{{ {"has_audio": summary.has_audio | default(false), "script": summary.voice_script | default(""), "ver": generated_at} | tojson }}</script>
   <script>
     function applyTheme(t) {
@@ -906,6 +1020,213 @@
 
     if ('speechSynthesis' in window && window.speechSynthesis.onvoiceschanged !== undefined) {
       window.speechSynthesis.onvoiceschanged = () => pickBestThaiVoice();
+    }
+
+    // =========================================================================
+    // Watchlist Customizer (Select All / Categories / Custom Symbol / Live API)
+    // =========================================================================
+    const wlInit = (() => {
+      try { return JSON.parse(document.getElementById('wlStateData').textContent); }
+      catch (e) { return { items: [], catalog: [] }; }
+    })();
+    let wlCatalog = wlInit.catalog || [];
+    let wlCurrentItems = (wlInit.items || []).map(x => ({ symbol: x.symbol, label: x.label, unit: x.unit || '' }));
+    let wlDraftMap = new Map(); // symbol -> {symbol, label, unit}
+    let wlActiveGroup = wlCatalog.length ? wlCatalog[0].group_id : '';
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 3200);
+    }
+
+    function escHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]));
+    }
+
+    function renderWlChips(list) {
+      document.getElementById('wlCount').textContent = String(list.length);
+      const box = document.getElementById('wlChips');
+      if (!list.length) {
+        box.innerHTML = '<span style="font-size:12px; color:var(--text-muted);">ยังไม่ได้เลือก Watchlist — กดปุ่มทางขวาเพื่อเลือกได้เลย</span>';
+        return;
+      }
+      box.innerHTML = list.map(w => {
+        if (w.ok) {
+          const pct = Number(w.change_pct || 0);
+          const cls = pct >= 0 ? 'var(--green)' : 'var(--red)';
+          const sign = pct >= 0 ? '+' : '';
+          const digits = Number(w.price) < 1 ? 4 : 2;
+          const pr = Number(w.price).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+          return `<span class="wl-pill"><strong>${escHtml(w.label)}</strong><span class="font-mono">${pr}</span><span class="font-mono" style="color:${cls}; font-weight:600;">${sign}${pct.toFixed(2)}%</span></span>`;
+        }
+        return `<span class="wl-pill"><strong>${escHtml(w.label)}</strong><span class="font-mono">N/A</span></span>`;
+      }).join('');
+    }
+
+    function catalogSymbolsSet() {
+      const set = new Set();
+      wlCatalog.forEach(g => g.items.forEach(it => set.add(it.symbol.toUpperCase())));
+      return set;
+    }
+
+    function renderModalBody() {
+      const tabsEl = document.getElementById('wlGroupTabs');
+      tabsEl.innerHTML = wlCatalog.map(g =>
+        `<button type="button" class="tab-btn ${g.group_id === wlActiveGroup ? 'active' : ''}" onclick="switchWlGroup('${escHtml(g.group_id)}')">${escHtml(g.group_name)}</button>`
+      ).join('');
+
+      const grp = wlCatalog.find(g => g.group_id === wlActiveGroup) || wlCatalog[0];
+      const grid = document.getElementById('wlOptionGrid');
+      grid.innerHTML = grp ? grp.items.map(it => {
+        const sym = it.symbol.toUpperCase();
+        const checked = wlDraftMap.has(sym);
+        return `<button type="button" class="wl-opt ${checked ? 'checked' : ''}" onclick="toggleDraftItem('${escHtml(sym)}', '${escHtml(it.label)}', '${escHtml(it.unit)}')">
+          <span><strong>${escHtml(it.label)}</strong><br><span class="font-mono" style="font-size:10.5px; opacity:0.75;">${escHtml(sym)}</span></span>
+          <span class="wl-chk">${checked ? '✓' : ''}</span>
+        </button>`;
+      }).join('') : '';
+
+      const catSet = catalogSymbolsSet();
+      const customEntries = Array.from(wlDraftMap.values()).filter(x => !catSet.has(x.symbol.toUpperCase()));
+      const custSec = document.getElementById('wlCustomSection');
+      const custList = document.getElementById('wlCustomList');
+      if (customEntries.length) {
+        custSec.style.display = 'block';
+        custList.innerHTML = customEntries.map(it =>
+          `<button type="button" class="wl-opt checked" onclick="toggleDraftItem('${escHtml(it.symbol)}', '${escHtml(it.label)}', '${escHtml(it.unit)}')">
+            <span><strong>${escHtml(it.label)}</strong><br><span class="font-mono" style="font-size:10.5px; opacity:0.75;">${escHtml(it.symbol)}</span></span>
+            <span class="wl-chk">✓</span>
+          </button>`
+        ).join('');
+      } else {
+        custSec.style.display = 'none';
+      }
+      document.getElementById('wlModalCount').textContent = `เลือกแล้ว ${wlDraftMap.size} รายการ (สูงสุด 45)`;
+    }
+
+    function switchWlGroup(gid) {
+      wlActiveGroup = gid;
+      renderModalBody();
+    }
+
+    function toggleDraftItem(sym, label, unit) {
+      const key = sym.toUpperCase();
+      if (wlDraftMap.has(key)) wlDraftMap.delete(key);
+      else wlDraftMap.set(key, { symbol: key, label, unit });
+      renderModalBody();
+    }
+
+    function selectCurrentGroup(flag) {
+      const grp = wlCatalog.find(g => g.group_id === wlActiveGroup);
+      if (!grp) return;
+      grp.items.forEach(it => {
+        const key = it.symbol.toUpperCase();
+        if (flag) wlDraftMap.set(key, { symbol: key, label: it.label, unit: it.unit });
+        else wlDraftMap.delete(key);
+      });
+      renderModalBody();
+    }
+
+    function selectAllGroups(flag) {
+      if (!flag) {
+        wlDraftMap.clear();
+      } else {
+        wlCatalog.forEach(g => g.items.forEach(it => {
+          const key = it.symbol.toUpperCase();
+          wlDraftMap.set(key, { symbol: key, label: it.label, unit: it.unit });
+        }));
+      }
+      renderModalBody();
+    }
+
+    async function openWlModal() {
+      if (!wlCatalog.length) {
+        try {
+          const res = await fetch('/api/watchlist');
+          if (res.ok) {
+            const d = await res.json();
+            wlCatalog = d.catalog || [];
+            wlCurrentItems = d.items || wlCurrentItems;
+            if (!wlActiveGroup && wlCatalog.length) wlActiveGroup = wlCatalog[0].group_id;
+          }
+        } catch (e) {}
+      }
+      wlDraftMap = new Map();
+      wlCurrentItems.forEach(it => wlDraftMap.set(it.symbol.toUpperCase(), { ...it }));
+      renderModalBody();
+      document.getElementById('wlModal').classList.add('open');
+    }
+
+    function closeWlModal() {
+      document.getElementById('wlModal').classList.remove('open');
+    }
+
+    async function addCustomSymbol() {
+      const inp = document.getElementById('wlCustomSym');
+      const btn = document.getElementById('wlAddCustomBtn');
+      const sym = inp.value.trim().toUpperCase();
+      if (!sym) return;
+      btn.disabled = true;
+      btn.textContent = 'กำลังตรวจ...';
+      try {
+        const res = await fetch('/api/watchlist/lookup?symbol=' + encodeURIComponent(sym));
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || 'ไม่พบรหัสนี้');
+        wlDraftMap.set(d.item.symbol, { symbol: d.item.symbol, label: d.item.label, unit: d.item.unit });
+        inp.value = '';
+        renderModalBody();
+        showToast(`เพิ่ม ${d.item.symbol} (${d.item.price}) สำเร็จ`);
+      } catch (e) {
+        showToast(e.message || 'ไม่สามารถตรวจสอบรหัสได้');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'ตรวจสอบ & เพิ่ม';
+      }
+    }
+
+    async function saveWatchlistSelection() {
+      const btn = document.getElementById('wlSaveBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึกราคา...';
+      try {
+        const items = Array.from(wlDraftMap.values());
+        const res = await fetch('/api/watchlist', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items }),
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || 'Save failed');
+        wlCurrentItems = d.items || items;
+        renderWlChips(d.watchlist || []);
+        closeWlModal();
+        showToast(`อัปเดต Watchlist ${wlCurrentItems.length} รายการเรียบร้อย!`);
+      } catch (e) {
+        showToast('บันทึกไม่สำเร็จ (ใช้งานได้เฉพาะบน OrbitPi Server): ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'บันทึก & ดึงราคาสด';
+      }
+    }
+
+    async function refreshWatchlistPrices() {
+      const btn = document.getElementById('wlRefreshBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังดึง...';
+      try {
+        const res = await fetch('/api/watchlist/refresh', { method: 'POST' });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || 'Refresh failed');
+        renderWlChips(d.watchlist || []);
+        showToast('อัปเดตราคา Watchlist ล่าสุดแล้ว');
+      } catch (e) {
+        showToast('รีเฟรชราคาไม่สำเร็จ: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'รีเฟรชราคา';
+      }
     }
   </script>
 </body>

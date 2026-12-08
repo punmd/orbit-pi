@@ -22,9 +22,14 @@ from typing import Any, Dict, List, Optional
 import feedparser
 import requests
 import yaml
-import yfinance as yf
 from bs4 import BeautifulSoup
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+from watchlist_catalog import (
+    WATCHLIST_CATALOG,
+    fetch_ticker_list,
+    load_watchlist,
+    render_html_from_data,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 BKK_TZ = timezone(timedelta(hours=7))
@@ -41,38 +46,6 @@ HEADERS = {
 def load_config(path: Path) -> Dict[str, Any]:
     with path.open("r", encoding="utf-8") as fh:
         return yaml.safe_load(fh)
-
-
-def fetch_ticker_list(items: List[Dict[str, str]]) -> List[Dict[str, Any]]:
-    results: List[Dict[str, Any]] = []
-    for item in items:
-        sym = item["symbol"]
-        try:
-            hist = yf.Ticker(sym).history(period="5d")
-            closes = hist["Close"].dropna() if hist is not None and "Close" in hist else []
-            if len(closes) >= 2:
-                last_close = float(closes.iloc[-1])
-                prev_close = float(closes.iloc[-2])
-                pct = ((last_close - prev_close) / prev_close) * 100.0 if prev_close else 0.0
-                results.append({
-                    **item,
-                    "price": round(last_close, 2),
-                    "change_pct": round(pct, 2),
-                    "ok": True,
-                })
-                continue
-            if len(closes) == 1:
-                results.append({
-                    **item,
-                    "price": round(float(closes.iloc[-1]), 2),
-                    "change_pct": 0.0,
-                    "ok": True,
-                })
-                continue
-        except Exception as exc:
-            print(f"[WARN] Market ticker failed ({sym}): {exc}")
-        results.append({**item, "price": None, "change_pct": 0.0, "ok": False})
-    return results
 
 
 def fetch_hacker_news_top(count: int = 4) -> List[Dict[str, str]]:
@@ -537,9 +510,10 @@ def main() -> None:
     cfg = load_config(cfg_path)
     now_bkk = datetime.now(BKK_TZ).strftime("%d/%m/%Y %H:%M น.")
 
+    watchlist_items = load_watchlist(cfg, out_dir)
     markets = {
         "indices": fetch_ticker_list(cfg.get("markets", {}).get("indices", [])),
-        "watchlist": fetch_ticker_list(cfg.get("markets", {}).get("watchlist", [])),
+        "watchlist": fetch_ticker_list(watchlist_items),
     }
     categories = fetch_rss_categories(cfg.get("rss_categories", []))
     trends = fetch_trends(cfg.get("trends", {}))
@@ -555,6 +529,7 @@ def main() -> None:
         "trends": trends,
         "summary": summary,
         "orbitpi_status": orbitpi_status,
+        "watchlist_catalog": WATCHLIST_CATALOG,
     }
 
     (out_dir / "data.json").write_text(
@@ -562,12 +537,7 @@ def main() -> None:
         encoding="utf-8",
     )
 
-    env = Environment(
-        loader=FileSystemLoader(str(BASE_DIR / "templates")),
-        autoescape=select_autoescape(["html", "xml"]),
-    )
-    html_out = env.get_template("index.html").render(**payload)
-    (out_dir / "index.html").write_text(html_out, encoding="utf-8")
+    render_html_from_data(payload, out_dir, BASE_DIR / "templates")
     print(f"[OK] Built {out_dir / 'index.html'} and {out_dir / 'data.json'} ({summary['model']})")
 
 

@@ -1,19 +1,25 @@
 services:
-  # Phase 2 Self-Hosted on Raspberry Pi 4: Static Dashboard Server
+  # Phase 2 Self-Hosted on Raspberry Pi 4: Morning Briefing Web + Live Watchlist API
   briefing-web:
-    image: nginx:alpine
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: orbit-briefing-web
     platform: linux/arm64
     restart: unless-stopped
-    mem_limit: 64m
-    cpus: 0.25
+    mem_limit: 256m
+    cpus: 0.5
     ports:
-      - "8080:80"
+      - "8080:8080"
+    command: ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8080"]
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+      - CONFIG_PATH=/app/config.yaml
+      - OUTPUT_DIR=/app/dist
     volumes:
-      - /srv/orbit-pi/08-agv-apps/morning-briefing/dist:/usr/share/nginx/html:ro
+      - ./config.yaml:/app/config.yaml:ro
+      - /srv/orbit-pi/08-agv-apps/morning-briefing/dist:/app/dist
     tmpfs:
-      - /var/cache/nginx
-      - /var/run
       - /tmp
     logging:
       driver: json-file
