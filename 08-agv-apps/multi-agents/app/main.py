@@ -314,8 +314,11 @@ async def proxy_portainer(path: str, request: Request):
 
     fwd_headers = {
         k: v for k, v in request.headers.items()
-        if k.lower() not in _HOP_BY_HOP
+        if k.lower() not in (_HOP_BY_HOP | {"origin", "referer", "sec-fetch-site"})
     }
+    fwd_headers["Origin"] = "http://127.0.0.1:9000"
+    fwd_headers["Referer"] = "http://127.0.0.1:9000/"
+    fwd_headers["Sec-Fetch-Site"] = "same-origin"
     fwd_headers["X-Forwarded-Host"] = request.headers.get("host", "")
     fwd_headers["X-Forwarded-Proto"] = request.url.scheme
     if request.client:
