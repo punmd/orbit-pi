@@ -27,7 +27,7 @@ from bs4 import BeautifulSoup
 from watchlist_catalog import (
     WATCHLIST_CATALOG,
     fetch_ticker_list,
-    load_watchlist,
+    load_tickers,
     render_html_from_data,
 )
 
@@ -131,7 +131,7 @@ def fetch_rss_categories(cat_configs: List[Dict[str, Any]]) -> List[Dict[str, An
                 if not resp.ok:
                     continue
                 parsed = feedparser.parse(resp.content)
-                for entry in parsed.entries[:6]:
+                for entry in parsed.entries[:10]:
                     title = (entry.get("title") or "").strip()
                     link = (entry.get("link") or "#").strip()
                     norm = title.lower()
@@ -146,7 +146,7 @@ def fetch_rss_categories(cat_configs: List[Dict[str, Any]]) -> List[Dict[str, An
                         "source": fname,
                         "summary": _clean_summary(raw_sum, max_len=200),
                     })
-                    if len(bucket) >= 3:
+                    if len(bucket) >= 5:
                         break
             except Exception as exc:
                 print(f"[WARN] RSS source failed ({fname}): {exc}")
@@ -411,7 +411,7 @@ def generate_executive_summary(
     prompt = (
         "คุณคือบรรณาธิการข่าวและผู้ประกาศข่าวส่วนตัวของระบบ OrbitPi "
         "จงอ่านทั้งพาดหัว (title) และเนื้อหาย่อ (summary) ของทุกสำนักข่าว แล้วสรุปเป็นภาษาไทยที่ถูกต้อง แม่นยำ และกระชับ "
-        "โดยต้องแยกสรุปให้ครบทุกหมวดตามรายการหมวดที่กำหนด (หมวดละ 2 ข้อสั้นๆ ตรงประเด็น) "
+        "โดยต้องแยกสรุปให้ครบทุกหมวดตามรายการหมวดที่กำหนด (หมวดละ 2-3 ข้อสั้นๆ ตรงประเด็น และใช้ตัวเลขอารบิกอ่านง่ายในหัวข้อสรุป) "
         "พร้อมสร้าง voice_script เป็นบทพูดอ่านข่าวเช้าความยาวประมาณ 45 วินาที ภาษาพูดลื่นไหลเป็นธรรมชาติเหมือนผู้ประกาศข่าว "
         "(ขึ้นต้นด้วย 'สวัสดีครับ สรุปข่าวเช้าออร์บิทพายวันนี้...' และสะกดหน่วย/สัญลักษณ์เป็นคำอ่านภาษาไทยทั้งหมด ห้ามใส่ %, $, +, -, (), [], #) "
         "ตอบกลับเป็น JSON เท่านั้นตามโครงสร้างนี้:\n"
@@ -510,9 +510,10 @@ def main() -> None:
     cfg = load_config(cfg_path)
     now_bkk = datetime.now(BKK_TZ).strftime("%d/%m/%Y %H:%M น.")
 
-    watchlist_items = load_watchlist(cfg, out_dir)
+    indices_items = load_tickers("indices", cfg, out_dir)
+    watchlist_items = load_tickers("watchlist", cfg, out_dir)
     markets = {
-        "indices": fetch_ticker_list(cfg.get("markets", {}).get("indices", [])),
+        "indices": fetch_ticker_list(indices_items),
         "watchlist": fetch_ticker_list(watchlist_items),
     }
     categories = fetch_rss_categories(cfg.get("rss_categories", []))

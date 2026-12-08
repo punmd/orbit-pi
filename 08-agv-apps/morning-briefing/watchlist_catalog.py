@@ -77,6 +77,10 @@ WATCHLIST_CATALOG: List[Dict[str, Any]] = [
             {"symbol": "^SET.BK", "label": "SET Index", "unit": "pts"},
             {"symbol": "^GSPC", "label": "S&P 500", "unit": "pts"},
             {"symbol": "^IXIC", "label": "Nasdaq", "unit": "pts"},
+            {"symbol": "^DJI", "label": "Dow Jones", "unit": "pts"},
+            {"symbol": "^N225", "label": "Nikkei 225", "unit": "pts"},
+            {"symbol": "^HSI", "label": "Hang Seng", "unit": "pts"},
+            {"symbol": "DX-Y.NYB", "label": "Dollar Index", "unit": "pts"},
         ],
     },
 ]
@@ -88,44 +92,60 @@ _CATALOG_BY_SYM: Dict[str, Dict[str, str]] = {
 }
 
 
-def sanitize_watchlist_items(raw_items: List[Dict[str, Any]]) -> List[Dict[str, str]]:
-    """Validate, normalize, and deduplicate user-selected watchlist tickers (max 45)."""
+def sanitize_watchlist_items(raw_items: List[Dict[str, Any]], max_items: int = 45) -> List[Dict[str, str]]:
+    """Validate, normalize, and deduplicate user-selected tickers preserving order."""
     cleaned: List[Dict[str, str]] = []
     seen: set[str] = set()
-    for entry in raw_items[:45]:
+    for entry in raw_items[:max_items]:
         sym = re.sub(r"\s+", "", str(entry.get("symbol", "")).upper())
         if not sym or not re.match(r"^[A-Z0-9\.\-\^=]{1,20}$", sym) or sym in seen:
             continue
         seen.add(sym)
         preset = _CATALOG_BY_SYM.get(sym, {})
         label = str(entry.get("label") or preset.get("label") or sym).strip()[:32]
-        default_unit = "THB" if sym.endswith(".BK") or "THB=X" in sym else ("pts" if sym.startswith("^") else "USD")
+        default_unit = "THB" if sym.endswith(".BK") or "THB=X" in sym else ("pts" if sym.startswith("^") or "DX-Y" in sym else "USD")
         unit = str(entry.get("unit") or preset.get("unit") or default_unit).strip()[:8]
         cleaned.append({"symbol": sym, "label": label, "unit": unit})
     return cleaned
 
 
-def load_watchlist(cfg: Dict[str, Any], out_dir: Path) -> List[Dict[str, str]]:
-    wl_file = out_dir / "watchlist.json"
-    if wl_file.is_file():
+def load_tickers(kind: str, cfg: Dict[str, Any], out_dir: Path) -> List[Dict[str, str]]:
+    """Load persisted user tickers for 'indices' (top row) or 'watchlist' (bottom row)."""
+    if kind not in ("indices", "watchlist"):
+        raise ValueError(f"Unsupported ticker group: {kind}")
+    limit = 16 if kind == "indices" else 45
+    fpath = out_dir / f"{kind}.json"
+    if fpath.is_file():
         try:
-            data = json.loads(wl_file.read_text(encoding="utf-8"))
+            data = json.loads(fpath.read_text(encoding="utf-8"))
             if isinstance(data, list):
-                return sanitize_watchlist_items(data)
+                return sanitize_watchlist_items(data, max_items=limit)
         except Exception as exc:
-            print(f"[WARN] Failed to read {wl_file}: {exc}")
-    default_items = cfg.get("markets", {}).get("watchlist", [])
-    return sanitize_watchlist_items(default_items)
+            print(f"[WARN] Failed to read {fpath}: {exc}")
+    default_items = cfg.get("markets", {}).get(kind, [])
+    return sanitize_watchlist_items(default_items, max_items=limit)
+
+
+def save_tickers(kind: str, items: List[Dict[str, Any]], out_dir: Path) -> List[Dict[str, str]]:
+    """Persist user tickers atomically for 'indices' or 'watchlist'."""
+    if kind not in ("indices", "watchlist"):
+        raise ValueError(f"Unsupported ticker group: {kind}")
+    limit = 16 if kind == "indices" else 45
+    cleaned = sanitize_watchlist_items(items, max_items=limit)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fpath = out_dir / f"{kind}.json"
+    tmp_file = out_dir / f"{kind}.json.tmp"
+    tmp_file.write_text(json.dumps(cleaned, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp_file.replace(fpath)
+    return cleaned
+
+
+def load_watchlist(cfg: Dict[str, Any], out_dir: Path) -> List[Dict[str, str]]:
+    return load_tickers("watchlist", cfg, out_dir)
 
 
 def save_watchlist(items: List[Dict[str, Any]], out_dir: Path) -> List[Dict[str, str]]:
-    cleaned = sanitize_watchlist_items(items)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    wl_file = out_dir / "watchlist.json"
-    tmp_file = out_dir / "watchlist.json.tmp"
-    tmp_file.write_text(json.dumps(cleaned, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp_file.replace(wl_file)
-    return cleaned
+    return save_tickers("watchlist", items, out_dir)
 
 
 def _fetch_one_ticker(item: Dict[str, str]) -> Dict[str, Any]:

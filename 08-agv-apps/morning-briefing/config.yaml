@@ -38,7 +38,7 @@ markets:
 rss_categories:
   - id: "thai_news"
     title: "ข่าวไทย"
-    max_items: 6
+    max_items: 12
     feeds:
       - name: "Thai PBS"
         url: "https://news.thaipbs.or.th/rss/news"
@@ -49,7 +49,7 @@ rss_categories:
 
   - id: "world_news"
     title: "ข่าวโลก"
-    max_items: 6
+    max_items: 12
     feeds:
       - name: "BBC World"
         url: "https://feeds.bbci.co.uk/news/world/rss.xml"
@@ -60,7 +60,7 @@ rss_categories:
 
   - id: "economy"
     title: "เศรษฐกิจ & หุ้น"
-    max_items: 6
+    max_items: 12
     feeds:
       - name: "InfoQuest"
         url: "https://www.infoquest.co.th/feed"
@@ -73,7 +73,7 @@ rss_categories:
 
   - id: "gold_crypto"
     title: "ทองคำ & คริปโต"
-    max_items: 6
+    max_items: 12
     feeds:
       - name: "Gold & XAUUSD (TH)"
         url: "https://news.google.com/rss/search?q=ราคาทองคำ+OR+ทองคำโลก+when:2d&hl=th&gl=TH&ceid=TH:th"
@@ -84,8 +84,8 @@ rss_categories:
 
   - id: "tech_ai"
     title: "เทคโนโลยี & AI"
-    max_items: 6
-    hacker_news_top: 3
+    max_items: 12
+    hacker_news_top: 4
     feeds:
       - name: "Blognone"
         url: "https://www.blognone.com/node/feed"
@@ -96,7 +96,7 @@ rss_categories:
 
   - id: "sports_ent"
     title: "กีฬา & บันเทิง"
-    max_items: 6
+    max_items: 12
     feeds:
       - name: "THE STANDARD POP"
         url: "https://thestandard.co/category/pop/feed/"
