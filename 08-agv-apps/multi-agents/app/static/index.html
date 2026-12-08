@@ -171,9 +171,9 @@
     /* Quick Control Tiles (macOS Control Center style) */
     .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; }
     .tile {
-      padding: 13px 14px; border-radius: 18px; min-height: 88px;
+      padding: 13px 14px; border-radius: 18px; min-height: 102px;
       background: var(--glass-chip); border: 1px solid var(--glass-border); box-shadow: var(--glass-spec);
-      display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 5px;
       text-align: left; color: var(--fg); cursor: pointer; font-family: inherit;
       transition: all 160ms ease;
     }
@@ -182,7 +182,7 @@
     .tile.active-red { background: var(--red-soft); border-color: rgba(240,128,120,0.42); }
     .tile-kicker { font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; }
     .tile-name { font-size: 14px; font-weight: 600; }
-    .tile-sub { font-size: 11.5px; color: var(--fg2); }
+    .tile-sub { font-size: 11.5px; color: var(--fg2); line-height: 1.45; }
 
     /* Bottom KPI Cards */
     .kpi-card { padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; cursor: pointer; transition: transform 160ms ease; }
@@ -357,25 +357,25 @@
           <button id="tileAd" type="button" class="tile active-green" onclick="toggleAdblock()">
             <span id="tileAdKicker" class="mono tile-kicker" style="color:var(--green);">ON • --</span>
             <span class="tile-name">DNS Ad Blocker</span>
-            <span id="tileAdSub" class="tile-sub">กดเพื่อพักชั่วคราว</span>
+            <span id="tileAdSub" class="tile-sub">ช่วยบล็อกโฆษณาทั้งวงแลน &amp; มือถือ — กดเพื่อเปิด/ปิดทันที</span>
           </button>
 
           <button type="button" class="tile" onclick="openEmbed('Remote Control', 8040, '/')">
-            <span class="mono tile-kicker" style="color:var(--accent);">TAILSCALE VPN</span>
-            <span class="tile-name">Exit Node Ready</span>
-            <span id="tileHostSub" class="tile-sub mono">100.114.148.34</span>
+            <span class="mono tile-kicker" style="color:var(--accent);">REMOTE &amp; VPN (<span id="tileHostSub">192.168.1.11</span>)</span>
+            <span class="tile-name">Remote &amp; Exit Node</span>
+            <span class="tile-sub">เปิดหน้าคุม PC ระยะไกล และใช้ Tailscale VPN ผ่านเน็ตบ้าน</span>
           </button>
 
           <button type="button" class="tile" onclick="triggerWoL()">
             <span class="mono tile-kicker" style="color:var(--fg2);">WAKE-ON-LAN</span>
-            <span class="tile-name">ปลุก PC บ้าน</span>
-            <span class="tile-sub">legion5pro • กดส่งสัญญาณ</span>
+            <span class="tile-name">ปลุกเปิด PC บ้าน</span>
+            <span class="tile-sub">ส่งคลื่นสั่งเปิดคอม (legion5pro) จากระยะไกล 1 คลิก</span>
           </button>
 
           <button type="button" class="tile" onclick="triggerPosBackup()">
-            <span class="mono tile-kicker" style="color:var(--fg2);">SQLITE WAL</span>
-            <span class="tile-name">Backup POS ด่วน</span>
-            <span class="tile-sub">Snapshot ปลอดภัย 100%</span>
+            <span class="mono tile-kicker" style="color:var(--fg2);">SUPABASE SNAPSHOT</span>
+            <span class="tile-name">สำรองข้อมูล POS</span>
+            <span class="tile-sub">เซฟยอดขายร้านจาก Supabase ลง Pi 4 ทันที &amp; กันระบบหลับ</span>
           </button>
         </div>
       </section>
@@ -628,18 +628,18 @@
         adTile.className = 'tile ' + (adOn ? 'active-green' : 'active-red');
         document.getElementById('tileAdKicker').style.color = adOn ? 'var(--green)' : 'var(--red)';
         document.getElementById('tileAdKicker').textContent = adOn
-          ? `ON • ${Number(ad.data?.blocked_domains || 0).toLocaleString()}`
+          ? `ON • ${Number(ad.data?.blocked_domains || 0).toLocaleString()} โดเมน`
           : 'PAUSED • 1.1.1.1';
         document.getElementById('tileAdSub').textContent = adOn
-          ? `บล็อก ${ad.data?.blocked_queries || 0}/${ad.data?.total_queries || 0} • กดปิด`
-          : 'พักการกรอง • กดเปิดกลับ';
+          ? `บล็อกโฆษณาทั้งวงแลนแล้ว ${ad.data?.blocked_queries || 0}/${ad.data?.total_queries || 0} ครั้ง — กดเพื่อพัก`
+          : 'พักการบล็อกโฆษณาชั่วคราวอยู่ — กดเพื่อเปิดใช้งานใหม่';
 
         // Bottom Bento Cards
         const pos = mods.pos || {};
         document.getElementById('dotPos').className = 'dot ' + (pos.online ? '' : 'off');
         if (pos.online && pos.data) {
           document.getElementById('posMetric').textContent = `฿${Number(pos.data.revenue || 0).toLocaleString('en-US', {minimumFractionDigits:2})}`;
-          document.getElementById('posDesc').textContent = `${pos.data.orders_count} บิลวันนี้ (${pos.data.date}) • SQLite WAL`;
+          document.getElementById('posDesc').textContent = `${pos.data.orders_count} บิลวันนี้ (${pos.data.date}) • ${pos.data.source || 'Zero-Token POS'}`;
         }
         const bot = mods.trading || {};
         document.getElementById('dotBot').className = 'dot ' + (bot.online ? '' : 'off');
