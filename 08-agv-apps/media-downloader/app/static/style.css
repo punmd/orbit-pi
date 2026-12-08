@@ -1,0 +1,457 @@
+/* Tesla Thailand Minimalist Showroom Theme (Light + Dark Modes) */
+
+:root {
+  color-scheme: light;
+
+  /* Light Mode (Default — Tesla.com/en_th Pure White & Light Ash) */
+  --tesla-bg: #FFFFFF;
+  --tesla-surface: #FFFFFF;
+  --tesla-surface-alt: #F4F4F4;
+  --tesla-surface-hover: #EAEAEA;
+  --tesla-input-bg: #F4F4F4;
+  --tesla-input-focus-bg: #FFFFFF;
+
+  --tesla-text: #171A20;
+  --tesla-text-secondary: #393C41;
+  --tesla-text-muted: #5C5E62;
+
+  --tesla-border: #E2E3E5;
+  --tesla-border-strong: #D0D1D2;
+
+  --tesla-accent: #3E6AE1;
+  --tesla-accent-hover: #3457B1;
+  --tesla-on-accent: #FFFFFF;
+
+  --tesla-btn-sec-bg: #F4F4F4;
+  --tesla-btn-sec-hover: #E5E6E8;
+  --tesla-btn-sec-text: #171A20;
+
+  --tesla-glass-bg: rgba(255, 255, 255, 0.84);
+  --tesla-modal-bg: rgba(255, 255, 255, 0.96);
+  --tesla-modal-overlay: rgba(23, 26, 32, 0.45);
+  --blur-amount: 14px;
+
+  --tesla-destructive: #DC2626;
+  --tesla-destructive-bg: rgba(220, 38, 38, 0.08);
+  --tesla-destructive-border: rgba(220, 38, 38, 0.28);
+
+  --tesla-success: #15803D;
+  --tesla-success-bg: rgba(21, 128, 61, 0.10);
+  --tesla-success-border: rgba(21, 128, 61, 0.28);
+
+  --tesla-warning: #B45309;
+  --tesla-warning-bg: rgba(217, 119, 6, 0.10);
+  --tesla-warning-border: rgba(217, 119, 6, 0.28);
+
+  --tesla-ring: #171A20;
+
+  --font-heading: 'Plus Jakarta Sans', 'Kanit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Plus Jakarta Sans', 'Kanit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --tesla-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+  --tesla-shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.14);
+}
+
+html.dark {
+  color-scheme: dark;
+
+  /* Dark Mode (Tesla Carbon Dark #171A20 + Deep #0A0B0E) */
+  --tesla-bg: #0A0B0E;
+  --tesla-surface: #14171D;
+  --tesla-surface-alt: #1C2028;
+  --tesla-surface-hover: #262B35;
+  --tesla-input-bg: #1C2028;
+  --tesla-input-focus-bg: #222731;
+
+  --tesla-text: #FFFFFF;
+  --tesla-text-secondary: #D0D1D2;
+  --tesla-text-muted: #9EA3AE;
+
+  --tesla-border: rgba(255, 255, 255, 0.12);
+  --tesla-border-strong: rgba(255, 255, 255, 0.24);
+
+  --tesla-accent: #3E6AE1;
+  --tesla-accent-hover: #537CE8;
+  --tesla-on-accent: #FFFFFF;
+
+  --tesla-btn-sec-bg: #22262E;
+  --tesla-btn-sec-hover: #2E333E;
+  --tesla-btn-sec-text: #FFFFFF;
+
+  --tesla-glass-bg: rgba(10, 11, 14, 0.82);
+  --tesla-modal-bg: rgba(20, 23, 29, 0.95);
+  --tesla-modal-overlay: rgba(0, 0, 0, 0.72);
+
+  --tesla-destructive: #F87171;
+  --tesla-destructive-bg: rgba(239, 68, 68, 0.14);
+  --tesla-destructive-border: rgba(248, 113, 113, 0.35);
+
+  --tesla-success: #34D399;
+  --tesla-success-bg: rgba(16, 185, 129, 0.14);
+  --tesla-success-border: rgba(52, 211, 153, 0.32);
+
+  --tesla-warning: #FBBF24;
+  --tesla-warning-bg: rgba(245, 158, 11, 0.14);
+  --tesla-warning-border: rgba(251, 191, 36, 0.32);
+
+  --tesla-ring: #FFFFFF;
+
+  --tesla-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --tesla-shadow-lg: 0 24px 48px rgba(0, 0, 0, 0.65);
+}
+
+/* Smooth scroll & font rendering */
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+}
+
+body.tesla-body {
+  background-color: var(--tesla-bg);
+  color: var(--tesla-text);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.font-heading {
+  font-family: var(--font-heading);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Visible keyboard focus ring */
+:focus-visible {
+  outline: 2px solid var(--tesla-ring);
+  outline-offset: 2px;
+}
+
+/* Semantic Text & Borders */
+.tesla-text {
+  color: var(--tesla-text);
+}
+
+.tesla-text-secondary {
+  color: var(--tesla-text-secondary);
+}
+
+.tesla-text-muted {
+  color: var(--tesla-text-muted);
+}
+
+.tesla-divider {
+  border-color: var(--tesla-border);
+}
+
+.tesla-divide > * + * {
+  border-top: 1px solid var(--tesla-border);
+}
+
+/* Frosted Glass Navbar */
+.tesla-glass-bar {
+  background-color: var(--tesla-glass-bg);
+  backdrop-filter: blur(var(--blur-amount));
+  -webkit-backdrop-filter: blur(var(--blur-amount));
+  border-bottom: 1px solid var(--tesla-border);
+}
+
+/* Minimal Surfaces */
+.tesla-surface {
+  background-color: var(--tesla-surface);
+  color: var(--tesla-text);
+  border: 1px solid var(--tesla-border);
+  box-shadow: var(--tesla-shadow);
+}
+
+.tesla-subpanel {
+  background-color: var(--tesla-surface-alt);
+  color: var(--tesla-text);
+  border: 1px solid var(--tesla-border);
+}
+
+.tesla-card-item {
+  background-color: var(--tesla-surface-alt);
+  color: var(--tesla-text);
+  border: 1px solid var(--tesla-border);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.tesla-card-item:hover {
+  background-color: var(--tesla-surface-hover);
+  border-color: var(--tesla-border-strong);
+}
+
+.tesla-card-selected {
+  background-color: rgba(62, 106, 225, 0.10);
+  color: var(--tesla-text);
+  border: 1px solid var(--tesla-accent);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.tesla-row-hover:hover {
+  background-color: var(--tesla-surface-alt);
+}
+
+/* Pills & Tabs */
+.tesla-pill-idle {
+  background-color: var(--tesla-surface-alt);
+  color: var(--tesla-text-secondary);
+  border: 1px solid var(--tesla-border);
+  border-radius: 4px;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.tesla-pill-idle:hover {
+  background-color: var(--tesla-surface-hover);
+  color: var(--tesla-text);
+}
+
+.tesla-pill-active {
+  background-color: var(--tesla-accent);
+  color: var(--tesla-on-accent);
+  border: 1px solid var(--tesla-accent);
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.tesla-tab-active {
+  background-color: var(--tesla-text);
+  color: var(--tesla-bg);
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.tesla-tab-idle {
+  background-color: transparent;
+  color: var(--tesla-text-muted);
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.tesla-tab-idle:hover {
+  color: var(--tesla-text);
+  background-color: var(--tesla-surface-hover);
+}
+
+/* Badges */
+.tesla-badge-neutral {
+  background-color: var(--tesla-surface-alt);
+  color: var(--tesla-text-secondary);
+  border: 1px solid var(--tesla-border);
+}
+
+.tesla-badge-accent {
+  background-color: rgba(62, 106, 225, 0.12);
+  color: var(--tesla-accent);
+  border: 1px solid rgba(62, 106, 225, 0.30);
+}
+
+html.dark .tesla-badge-accent {
+  color: #93B4FF;
+}
+
+.tesla-badge-success {
+  background-color: var(--tesla-success-bg);
+  color: var(--tesla-success);
+  border: 1px solid var(--tesla-success-border);
+}
+
+.tesla-badge-warning {
+  background-color: var(--tesla-warning-bg);
+  color: var(--tesla-warning);
+  border: 1px solid var(--tesla-warning-border);
+}
+
+.tesla-badge-danger {
+  background-color: var(--tesla-destructive-bg);
+  color: var(--tesla-destructive);
+  border: 1px solid var(--tesla-destructive-border);
+}
+
+/* Tesla.com Buttons (4px crisp radius, zero loud glow) */
+.tesla-btn-primary {
+  background-color: var(--tesla-accent);
+  color: var(--tesla-on-accent);
+  min-height: 40px;
+  border-radius: 4px;
+  font-weight: 500;
+  transition: background-color 180ms ease, opacity 180ms ease;
+}
+
+.tesla-btn-primary:hover:not(:disabled) {
+  background-color: var(--tesla-accent-hover);
+}
+
+.tesla-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tesla-btn-secondary {
+  background-color: var(--tesla-btn-sec-bg);
+  color: var(--tesla-btn-sec-text);
+  border: 1px solid var(--tesla-border);
+  border-radius: 4px;
+  font-weight: 500;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.tesla-btn-secondary:hover:not(:disabled) {
+  background-color: var(--tesla-btn-sec-hover);
+  border-color: var(--tesla-border-strong);
+}
+
+.tesla-btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tesla-btn-danger {
+  background-color: var(--tesla-destructive-bg);
+  color: var(--tesla-destructive);
+  border: 1px solid var(--tesla-destructive-border);
+  border-radius: 4px;
+  font-weight: 500;
+  transition: opacity 180ms ease;
+}
+
+.tesla-btn-danger:hover:not(:disabled) {
+  opacity: 0.85;
+}
+
+.tesla-btn-danger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Tesla Inputs */
+.tesla-input {
+  background-color: var(--tesla-input-bg);
+  color: var(--tesla-text);
+  border: 1px solid var(--tesla-border);
+  border-radius: 4px;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.tesla-input::placeholder {
+  color: var(--tesla-text-muted);
+}
+
+.tesla-input:focus-visible {
+  background-color: var(--tesla-input-focus-bg);
+  border-color: var(--tesla-text);
+  outline: 2px solid var(--tesla-ring);
+  outline-offset: 1px;
+}
+
+/* Modals */
+.tesla-modal-overlay {
+  background-color: var(--tesla-modal-overlay);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.tesla-modal-panel {
+  background-color: var(--tesla-modal-bg);
+  backdrop-filter: blur(var(--blur-amount));
+  -webkit-backdrop-filter: blur(var(--blur-amount));
+  color: var(--tesla-text);
+  border: 1px solid var(--tesla-border);
+  box-shadow: var(--tesla-shadow-lg);
+}
+
+/* Radio mode card styling */
+.mode-card {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mode-card.selected {
+  border-color: var(--tesla-accent) !important;
+  background-color: rgba(62, 106, 225, 0.10) !important;
+}
+
+.mode-card.selected .check-mark {
+  opacity: 1 !important;
+  border-color: var(--tesla-accent) !important;
+  background-color: var(--tesla-accent) !important;
+}
+
+/* Progress bar strip animation */
+@keyframes progress-stripe {
+  from {
+    background-position: 1rem 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.progress-active {
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.22) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.22) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 1rem 1rem;
+  animation: progress-stripe 1s linear infinite;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--tesla-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--tesla-border-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--tesla-text-muted);
+}
+
+/* Interactive Crop Box Handles */
+.crop-handle {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background-color: var(--tesla-accent);
+  border: 2px solid #FFFFFF;
+  border-radius: 9999px;
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.65);
+  z-index: 20;
+  transition: transform 0.1s ease;
+}
+
+.crop-handle:hover {
+  transform: scale(1.25);
+}
+
+/* Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

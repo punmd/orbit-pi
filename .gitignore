@@ -14,6 +14,9 @@
 secrets/
 credentials.json
 token.json
+cookies*.txt
+downloads/
+temp_uploads/
 
 # Databases & Local Storage
 *.db

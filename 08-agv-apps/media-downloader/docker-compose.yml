@@ -1,0 +1,28 @@
+services:
+  media-downloader:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orbit-media-downloader
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.5
+    ports:
+      - "8088:8088"
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+      - DOWNLOADS_DIR=/app/downloads
+      - TEMP_UPLOAD_DIR=/app/temp_uploads
+      - COOKIES_DIR=/app/cookies
+    volumes:
+      - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/cloud/files/downloads:/app/downloads
+      - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/media-downloader/cookies:/app/cookies
+    tmpfs:
+      - /tmp
+      - /app/temp_uploads
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
