@@ -149,7 +149,7 @@ async def system_overview():
             _probe_json(client, f"{cfg.adblock_url}/stats"),
             _probe_http(client, cfg.pos_url),
             _probe_json(client, f"{cfg.trading_url}/status"),
-            _probe_http(client, "http://127.0.0.1:5678/n8n/healthz"),
+            _probe_http(client, "http://127.0.0.1:5678/healthz"),
             _probe_http(client, "http://127.0.0.1:9000"),
             _probe_http(client, "http://127.0.0.1:8085"),
             _probe_http(client, "http://127.0.0.1:8080"),
@@ -260,8 +260,8 @@ async def n8n_root_redirect():
 
 @app.api_route("/n8n/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
 async def proxy_n8n(path: str, request: Request):
-    """Same-origin reverse proxy for n8n (/n8n/) so iframe embedding passes X-Frame-Options: SAMEORIGIN."""
-    target_url = f"http://127.0.0.1:5678/n8n/{path}"
+    """Same-origin reverse proxy for n8n (/n8n/ -> upstream /) so iframe embedding passes X-Frame-Options: SAMEORIGIN."""
+    target_url = f"http://127.0.0.1:5678/{path}"
     if request.url.query:
         target_url = f"{target_url}?{request.url.query}"
 
@@ -307,6 +307,10 @@ async def proxy_n8n(path: str, request: Request):
 
     resp = Response(content=upstream.content, status_code=upstream.status_code)
     for k, v in upstream.headers.multi_items():
-        if k.lower() not in _HOP_BY_HOP:
-            resp.headers.append(k, v)
+        lk = k.lower()
+        if lk in _HOP_BY_HOP:
+            continue
+        if lk == "location" and v.startswith("/") and not v.startswith("/n8n/"):
+            v = f"/n8n{v}"
+        resp.headers.append(k, v)
     return resp
