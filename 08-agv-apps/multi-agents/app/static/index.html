@@ -289,7 +289,7 @@
       </button>
 
       <div style="display:flex; align-items:center; gap:8px;">
-        <span id="clockPill" class="pill-btn mono" style="cursor:default;">--:-- ICT</span>
+        <span id="clockPill" class="pill-btn mono" style="cursor:default;">--:-- น.</span>
         <button type="button" class="pill-btn" onclick="toggleTheme()"><span id="themeText">Light Glass</span></button>
       </div>
     </header>
@@ -493,7 +493,7 @@
 
     function updateClock() {
       document.getElementById('clockPill').textContent =
-        new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' ICT';
+        new Date().toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }) + ' น.';
     }
     updateClock();
     setInterval(updateClock, 15000);

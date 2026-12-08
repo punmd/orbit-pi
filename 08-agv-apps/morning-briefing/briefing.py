@@ -311,7 +311,7 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     cfg = load_config(cfg_path)
-    now_ict = datetime.now(BKK_TZ).strftime("%d/%m/%Y %H:%M น. (ICT)")
+    now_bkk = datetime.now(BKK_TZ).strftime("%d/%m/%Y %H:%M น.")
 
     markets = {
         "indices": fetch_ticker_list(cfg.get("markets", {}).get("indices", [])),
@@ -323,7 +323,7 @@ def main() -> None:
     orbitpi_status = load_orbitpi_status()
 
     payload: Dict[str, Any] = {
-        "generated_at": now_ict,
+        "generated_at": now_bkk,
         "markets": markets,
         "categories": categories,
         "trends": trends,
