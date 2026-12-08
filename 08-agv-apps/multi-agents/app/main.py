@@ -118,6 +118,11 @@ def web_ui():
     return (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
 
 
+@app.get("/adblock", response_class=HTMLResponse)
+def adblock_ui():
+    return (Path(__file__).parent / "static" / "adblock.html").read_text(encoding="utf-8")
+
+
 @app.get("/health")
 def health():
     cfg = HubConfig()
@@ -193,6 +198,18 @@ async def system_overview():
     }
 
 
+@app.get("/api/adblock/stats")
+async def get_adblock_stats():
+    cfg = HubConfig()
+    try:
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            r = await client.get(f"{cfg.adblock_url}/stats")
+            r.raise_for_status()
+            return r.json()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Ad Blocker stats failed: {exc}") from exc
+
+
 @app.post("/api/adblock/toggle")
 async def toggle_adblock():
     cfg = HubConfig()
@@ -204,6 +221,36 @@ async def toggle_adblock():
             return r.json()
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Ad Blocker toggle failed: {exc}") from exc
+
+
+@app.post("/api/adblock/reload")
+async def reload_adblock():
+    cfg = HubConfig()
+    headers = {"X-API-Key": cfg.adblock_admin_key} if cfg.adblock_admin_key else {}
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            r = await client.post(f"{cfg.adblock_url}/reload", headers=headers)
+            r.raise_for_status()
+            return r.json()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Ad Blocker reload failed: {exc}") from exc
+
+
+class WhitelistRequest(BaseModel):
+    domain: str = Field(min_length=3, max_length=255)
+
+
+@app.post("/api/adblock/whitelist")
+async def whitelist_adblock(req: WhitelistRequest):
+    cfg = HubConfig()
+    headers = {"X-API-Key": cfg.adblock_admin_key} if cfg.adblock_admin_key else {}
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            r = await client.post(f"{cfg.adblock_url}/whitelist", json={"domain": req.domain}, headers=headers)
+            r.raise_for_status()
+            return r.json()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Ad Blocker whitelist failed: {exc}") from exc
 
 
 @app.post("/api/pos/backup")

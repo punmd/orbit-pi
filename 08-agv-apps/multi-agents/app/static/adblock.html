@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrbitPi — DNS Ad Blocker Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Serif+Thai:wght@500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #F4F1EA;
+      --fg: #141413;
+      --fg2: #57534E;
+      --muted: #78716C;
+      --accent: #D97757;
+      --accent-hover: #C25E3E;
+      --green: #16A34A;
+      --green-soft: rgba(22, 163, 74, 0.14);
+      --red: #DC2626;
+      --red-soft: rgba(220, 38, 38, 0.14);
+      --indigo: #4F46E5;
+      --glass: linear-gradient(145deg, rgba(255,255,255,0.78), rgba(255,255,255,0.52));
+      --glass-chip: rgba(255,255,255,0.68);
+      --glass-hover: rgba(255,255,255,0.88);
+      --glass-border: rgba(20,20,19,0.10);
+      --glass-spec: inset 0 1.5px 0 rgba(255,255,255,0.92);
+      --shadow: 0 14px 36px rgba(20,20,19,0.08);
+    }
+    [data-theme="dark"] {
+      --bg: #1A1918;
+      --fg: #F5F3EE;
+      --fg2: #C2BFB6;
+      --muted: #9E9B92;
+      --accent: #E08263;
+      --accent-hover: #EB9578;
+      --green: #69D195;
+      --green-soft: rgba(105,209,149,0.16);
+      --red: #F08078;
+      --red-soft: rgba(240,128,120,0.16);
+      --indigo: #818CF8;
+      --glass: linear-gradient(145deg, rgba(255,255,255,0.09), rgba(255,255,255,0.03));
+      --glass-chip: rgba(255,255,255,0.07);
+      --glass-hover: rgba(255,255,255,0.13);
+      --glass-border: rgba(255,255,255,0.13);
+      --glass-spec: inset 0 1px 0 rgba(255,255,255,0.18);
+      --shadow: 0 18px 42px rgba(0,0,0,0.34);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'IBM Plex Sans Thai', system-ui, sans-serif;
+      background: var(--bg);
+      background-image:
+        radial-gradient(circle at 12% 10%, rgba(224,130,99,0.16), transparent 44%),
+        radial-gradient(circle at 86% 85%, rgba(105,209,149,0.12), transparent 46%);
+      color: var(--fg);
+      min-height: 100vh;
+      padding: 22px;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+    .serif { font-family: 'Noto Serif Thai', serif; }
+    .wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .glass {
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-spec), var(--shadow);
+      backdrop-filter: blur(26px) saturate(180%);
+      -webkit-backdrop-filter: blur(26px) saturate(180%);
+      border-radius: 22px;
+    }
+    .hero {
+      padding: 20px 22px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .hero-left { display: flex; align-items: center; gap: 14px; }
+    .shield-box {
+      width: 48px; height: 48px; border-radius: 16px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--green-soft); color: var(--green);
+      border: 1px solid rgba(105,209,149,0.34);
+    }
+    .shield-box.off { background: var(--red-soft); color: var(--red); border-color: rgba(240,128,120,0.34); }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; background: var(--green-soft); color: var(--green);
+    }
+    .status-pill.off { background: var(--red-soft); color: var(--red); }
+    .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 42px; padding: 0 16px; border-radius: 14px;
+      border: 1px solid var(--glass-border); background: var(--glass-chip);
+      color: var(--fg); font-family: inherit; font-size: 13.5px; font-weight: 600;
+      cursor: pointer; transition: all 150ms ease;
+    }
+    .btn:hover { background: var(--glass-hover); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+      border-color: transparent; color: #fff;
+    }
+    .btn-primary:hover { filter: brightness(1.06); background: linear-gradient(135deg, var(--accent), var(--accent-hover)); }
+    .btn-green { background: var(--green-soft); border-color: rgba(105,209,149,0.4); color: var(--green); }
+    .btn-red { background: var(--red-soft); border-color: rgba(240,128,120,0.4); color: var(--red); }
+
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .kpi { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .kpi-val { font-size: 28px; font-weight: 600; line-height: 1.2; }
+    .kpi-sub { font-size: 12px; color: var(--fg2); }
+
+    .grid-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; }
+    .card { padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+    .card-title { font-size: 15px; font-weight: 600; }
+    .card-sub { font-size: 12.5px; color: var(--fg2); line-height: 1.5; }
+
+    .bar-track {
+      width: 100%; height: 12px; border-radius: 999px;
+      background: var(--glass-chip); border: 1px solid var(--glass-border); overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%; width: 0%; border-radius: 999px;
+      background: linear-gradient(90deg, var(--green), var(--accent));
+      transition: width 300ms ease;
+    }
+
+    .wl-form { display: flex; gap: 10px; flex-wrap: wrap; }
+    .wl-input {
+      flex: 1; min-width: 210px; min-height: 42px; padding: 0 14px; border-radius: 14px;
+      border: 1px solid var(--glass-border); background: var(--glass-chip);
+      color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 13px; outline: none;
+    }
+    .wl-input:focus { border-color: var(--accent); }
+
+    .info-list { display: flex; flex-direction: column; gap: 8px; }
+    .info-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 13px; border-radius: 13px;
+      background: var(--glass-chip); border: 1px solid var(--glass-border); font-size: 12.5px;
+    }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; padding: 11px 16px; border-radius: 14px;
+      font-size: 13px; display: none; z-index: 50;
+    }
+    .toast.show { display: block; }
+    @media (max-width: 900px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 520px) { body { padding: 12px; } .grid-4 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="glass hero">
+      <div class="hero-left">
+        <div id="shieldBox" class="shield-box">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <h1 class="serif" style="font-size:22px; font-weight:600;">OrbitPi DNS Ad Blocker</h1>
+            <span id="statusPill" class="status-pill">กำลังโหลด...</span>
+          </div>
+          <p class="card-sub" style="margin-top:3px;">บล็อกโฆษณาและตัวติดตามระดับเครือข่ายด้วย Go DNS Sinkhole (`:53`) + EasyList &amp; Thai Filter</p>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="toggleBtn" type="button" class="btn btn-red" onclick="toggleAdblock()">พักการบล็อกชั่วคราว</button>
+        <button id="reloadBtn" type="button" class="btn" onclick="reloadRules()">อัปเดตกฎล่าสุด</button>
+      </div>
+    </section>
+
+    <section class="grid-4">
+      <div class="glass kpi">
+        <span class="kpi-label">คำขอ DNS ที่บล็อกแล้ว</span>
+        <span id="valBlocked" class="mono kpi-val" style="color:var(--green);">--</span>
+        <span id="valRate" class="kpi-sub">อัตราการบล็อก --%</span>
+      </div>
+      <div class="glass kpi">
+        <span class="kpi-label">คำขอ DNS ทั้งหมด</span>
+        <span id="valTotal" class="mono kpi-val">--</span>
+        <span class="kpi-sub">นับตั้งแต่เริ่มรัน Container</span>
+      </div>
+      <div class="glass kpi">
+        <span class="kpi-label">โดเมนในบัญชีดำ (Blocklist)</span>
+        <span id="valDomains" class="mono kpi-val" style="color:var(--accent);">--</span>
+        <span class="kpi-sub">EasyList + Thai Adblock (RAM)</span>
+      </div>
+      <div class="glass kpi">
+        <span class="kpi-label">โดเมนที่ยกเว้น (Whitelist)</span>
+        <span id="valAllowed" class="mono kpi-val" style="color:var(--indigo);">--</span>
+        <span class="kpi-sub">อนุญาตผ่านเสมอไม่ถูกบล็อก</span>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="glass card">
+        <div>
+          <div class="card-title">ยกเว้นโดเมนด่วน (Quick Whitelist)</div>
+          <p class="card-sub" style="margin-top:4px;">หากเว็บหรือแอปไหนโหลดไม่ขึ้น ให้ใส่ชื่อโดเมนแล้วกดยกเว้น ระบบจะอนุญาตและบันทึกไว้ทันที</p>
+        </div>
+        <form class="wl-form" onsubmit="addWhitelist(event)">
+          <input id="wlDomain" class="wl-input" type="text" placeholder="เช่น ads.example.com หรือ graph.facebook.com" required />
+          <button id="wlBtn" type="submit" class="btn btn-primary">+ ยกเว้นโดเมน</button>
+        </form>
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--fg2); margin-bottom:6px;">
+            <span>สัดส่วนการบล็อกโฆษณา</span>
+            <span id="barPct" class="mono">0.0%</span>
+          </div>
+          <div class="bar-track"><div id="barFill" class="bar-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="glass card">
+        <div class="card-title">ข้อมูลการเชื่อมต่อ DNS สำหรับอุปกรณ์</div>
+        <div class="info-list">
+          <div class="info-row">
+            <span style="color:var(--fg2);">DNS ในบ้าน (LAN)</span>
+            <span class="mono">192.168.1.11 : 53</span>
+          </div>
+          <div class="info-row">
+            <span style="color:var(--fg2);">DNS นอกบ้าน (Tailscale)</span>
+            <span class="mono">100.114.148.34 : 53</span>
+          </div>
+          <div class="info-row">
+            <span style="color:var(--fg2);">Upstream DNS (เมื่อผ่านกฎ)</span>
+            <span class="mono">1.1.1.1 (Cloudflare)</span>
+          </div>
+          <div class="info-row">
+            <span style="color:var(--fg2);">อัปเดตล่าสุด</span>
+            <span id="lastSync" class="mono">--</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="glass toast"></div>
+
+  <script>
+    const savedTheme = localStorage.getItem('orbitpi-theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    window.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'orbitpi-theme') {
+        document.documentElement.setAttribute('data-theme', e.data.theme);
+      }
+    });
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 3200);
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch('/api/adblock/stats');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const d = await res.json();
+        const on = d.enabled !== false;
+        const total = Number(d.total_queries || 0);
+        const blocked = Number(d.blocked_queries || 0);
+        const rate = total > 0 ? (blocked / total) * 100 : 0;
+
+        document.getElementById('shieldBox').className = 'shield-box' + (on ? '' : ' off');
+        const pill = document.getElementById('statusPill');
+        pill.className = 'status-pill' + (on ? '' : ' off');
+        pill.textContent = on ? 'กำลังบล็อกโฆษณา (ACTIVE)' : 'พักการทำงานชั่วคราว (PAUSED)';
+
+        const tBtn = document.getElementById('toggleBtn');
+        tBtn.className = 'btn ' + (on ? 'btn-red' : 'btn-green');
+        tBtn.textContent = on ? 'พักการบล็อกชั่วคราว' : 'เปิดการบล็อกโฆษณา';
+
+        document.getElementById('valBlocked').textContent = blocked.toLocaleString('en-US');
+        document.getElementById('valTotal').textContent = total.toLocaleString('en-US');
+        document.getElementById('valDomains').textContent = Number(d.blocked_domains || 0).toLocaleString('en-US');
+        document.getElementById('valAllowed').textContent = Number(d.allowed_domains || 0).toLocaleString('en-US');
+        document.getElementById('valRate').textContent = `อัตราการบล็อก ${rate.toFixed(1)}%`;
+        document.getElementById('barPct').textContent = `${rate.toFixed(1)}%`;
+        document.getElementById('barFill').style.width = `${Math.min(100, Math.max(rate, total > 0 ? 2 : 0)).toFixed(1)}%`;
+        document.getElementById('lastSync').textContent = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' น.';
+      } catch (e) {
+        document.getElementById('statusPill').textContent = 'ไม่สามารถเชื่อมต่อ :8053';
+        document.getElementById('statusPill').className = 'status-pill off';
+      }
+    }
+
+    async function toggleAdblock() {
+      const btn = document.getElementById('toggleBtn');
+      btn.disabled = true;
+      try {
+        const r = await fetch('/api/adblock/toggle', { method: 'POST' });
+        const d = await r.json();
+        showToast(d.enabled ? 'เปิด DNS Ad Blocker เรียบร้อยแล้ว' : 'พัก DNS Ad Blocker ชั่วคราวแล้ว');
+        await loadStats();
+      } catch (e) {
+        showToast('สลับสถานะไม่สำเร็จ: ' + e.message);
+      } finally { btn.disabled = false; }
+    }
+
+    async function reloadRules() {
+      const btn = document.getElementById('reloadBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังรีโหลดกฎ...';
+      try {
+        const r = await fetch('/api/adblock/reload', { method: 'POST' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        showToast('อัปเดตรายการกฎ EasyList + Thai เรียบร้อยแล้ว');
+        await loadStats();
+      } catch (e) {
+        showToast('รีโหลดกฎไม่สำเร็จ: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'อัปเดตกฎล่าสุด';
+      }
+    }
+
+    async function addWhitelist(e) {
+      e.preventDefault();
+      const inp = document.getElementById('wlDomain');
+      const btn = document.getElementById('wlBtn');
+      const domain = inp.value.trim().replace(/^https?:\/\//i, '').split('/')[0];
+      if (!domain) return;
+      btn.disabled = true;
+      try {
+        const r = await fetch('/api/adblock/whitelist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ domain })
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || 'invalid domain');
+        showToast(`ยกเว้นโดเมน ${d.whitelisted || domain} สำเร็จแล้ว`);
+        inp.value = '';
+        await loadStats();
+      } catch (err) {
+        showToast('ยกเว้นโดเมนไม่สำเร็จ: ' + err.message);
+      } finally { btn.disabled = false; }
+    }
+
+    loadStats();
+    setInterval(() => { if (!document.hidden) loadStats(); }, 10000);
+  </script>
+</body>
+</html>
