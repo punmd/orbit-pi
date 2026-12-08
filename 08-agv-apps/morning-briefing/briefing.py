@@ -243,10 +243,11 @@ def fetch_trends(trends_cfg: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _normalize_for_speech(text: str) -> str:
-    """Make Thai/English headlines & symbols sound natural when read aloud by TTS."""
+    """Clean symbols/abbreviations while preserving Arabic numerals and natural line breaks for TTS."""
     t = text
     replacements = [
-        ("S&P 500", "เอสแอนด์พี ห้าร้อย"),
+        ("OrbitPi", "ออร์บิทพาย"),
+        ("S&P 500", "เอสแอนด์พี 500"),
         ("SET Index", "ดัชนีเซ็ต"),
         ("Gold Futures", "ราคาทองคำโลก"),
         ("USD / THB", "ค่าเงินบาทต่อดอลลาร์"),
@@ -256,6 +257,7 @@ def _normalize_for_speech(text: str) -> str:
         ("THB", "บาท"),
         ("&", " และ "),
         ("%", " เปอร์เซ็นต์"),
+        ("ดูข่าวเต็ม", ""),
         ("↓", ""),
         ("•", " "),
         ("#", ""),
@@ -266,39 +268,72 @@ def _normalize_for_speech(text: str) -> str:
     t = re.sub(r"\$\s*([0-9][0-9,\.]*)", r"\1 ดอลลาร์", t)
     t = re.sub(r"\+([0-9])", r"บวก \1", t)
     t = re.sub(r"(?<!\S)-([0-9])", r"ลบ \1", t)
-    t = re.sub(r"\s+", " ", t).strip()
-    return t
+    # Preserve linebreaks as natural pause cues while collapsing horizontal spaces
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in t.splitlines()]
+    return "\n".join(ln for ln in lines if ln)
 
 
-def build_voice_script(
+def build_voice_chapters(
     markets: Dict[str, List[Dict[str, Any]]],
     sections: List[Dict[str, Any]],
     headline: str = "",
-) -> str:
-    parts: List[str] = ["สวัสดีครับ ขอต้อนรับเข้าสู่สรุปข่าวเช้า ออร์บิทพาย ประจำวันนี้ครับ."]
+) -> List[Dict[str, Any]]:
+    """Build structured conversational Thai broadcast chapters for every news section."""
+    chapters: List[Dict[str, Any]] = []
+
+    intro_lines = ["สวัสดีครับ ขอต้อนรับเข้าสู่สรุปข่าวเช้า ออร์บิทพาย ประจำวันนี้ครับ"]
     if headline and "โหมดสำรอง" not in headline:
-        parts.append(f"ภาพรวมเช้านี้ {_normalize_for_speech(headline)}.")
+        intro_lines.append(f"ภาพรวมเช้านี้ {_normalize_for_speech(headline)}")
 
     mkt_bits = []
-    for m in markets.get("indices", []):
+    for m in markets.get("indices", [])[:5]:
         if m.get("ok"):
             pct = float(m.get("change_pct") or 0.0)
             direction = "ปรับตัวขึ้น" if pct > 0 else ("ปรับตัวลดลง" if pct < 0 else "ทรงตัว")
-            mkt_bits.append(f"{m['label']} อยู่ที่ {m['price']:,.0f} {m['unit']} {direction} {abs(pct):.2f} เปอร์เซ็นต์")
+            price_val = float(m.get("price") or 0.0)
+            price_str = f"{price_val:,.2f}".rstrip("0").rstrip(".") if price_val < 100 else f"{price_val:,.0f}"
+            mkt_bits.append(f"{m['label']} อยู่ที่ {price_str} {m['unit']} {direction} {abs(pct):.2f} เปอร์เซ็นต์")
     if mkt_bits:
-        parts.append("เริ่มต้นที่ความเคลื่อนไหวตลาดการเงิน " + " , ".join(mkt_bits[:4]) + ".")
+        intro_lines.append("เริ่มต้นที่ตลาดการเงิน\n" + "\n".join(mkt_bits[:4]))
 
-    for sec in sections:
+    chapters.append({
+        "id": "intro",
+        "title": "ภาพรวมตลาด",
+        "text": _normalize_for_speech("\n".join(intro_lines)),
+    })
+
+    transitions = {
+        "thai_news": "ต่อกันที่ข่าวในประเทศครับ",
+        "world_news": "ข้ามไปดูสถานการณ์ต่างประเทศ",
+        "economy": "ด้านเศรษฐกิจและการลงทุน",
+        "gold_crypto": "ความเคลื่อนไหวราคาทองคำและคริปโต",
+        "tech_ai": "ฝั่งเทคโนโลยีและปัญญาประดิษฐ์",
+        "sports_ent": "ปิดท้ายด้วยข่าวกีฬาและบันเทิงครับ",
+    }
+
+    news_sections = [
+        sec for sec in sections
+        if "ตลาดการเงิน" not in sec.get("category", "") and "เทรนด์โซเชียล" not in sec.get("category", "")
+        and (sec.get("bullets") or [])
+    ]
+    for idx, sec in enumerate(news_sections):
+        cid = sec.get("id") or f"sec_{idx}"
         cat = sec.get("category", "")
-        if "ตลาดการเงิน" in cat or "เทรนด์โซเชียล" in cat:
-            continue
-        bullets = sec.get("bullets") or []
-        if bullets:
-            joined = " และ ".join(_normalize_for_speech(b) for b in bullets[:2])
-            parts.append(f"ด้าน{_normalize_for_speech(cat)} {joined}.")
+        lead = transitions.get(cid, f"ด้าน{_normalize_for_speech(cat)}")
+        body_lines = [_normalize_for_speech(b) for b in sec["bullets"][:3] if b.strip()]
+        if idx == len(news_sections) - 1:
+            body_lines.append("จบการรายงานข่าวเช้านี้แล้วครับ ขอให้เป็นวันที่ดีนะครับ")
+        chapters.append({
+            "id": cid,
+            "title": cat,
+            "text": _normalize_for_speech(lead + "\n" + "\n".join(body_lines)),
+        })
 
-    parts.append("สามารถกดเลือกอ่านข่าวฉบับเต็มแยกตามหมวดหมู่ด้านล่างได้เลยครับ.")
-    return _normalize_for_speech(" ".join(parts))
+    return chapters
+
+
+def chapters_to_script(chapters: List[Dict[str, Any]]) -> str:
+    return "\n\n".join(ch.get("text", "") for ch in chapters if ch.get("text"))
 
 
 def _parse_summary_json(raw_text: str) -> Optional[Dict[str, Any]]:
@@ -373,12 +408,14 @@ def build_fallback_summary(
         sections.append({"category": "เทรนด์โซเชียลไทย", "bullets": [", ".join(top_social)]})
 
     headline = "สรุปพาดหัวข่าวและตลาดเช้านี้ (โหมดสำรองอัตโนมัติ)"
+    chapters = build_voice_chapters(markets, sections, headline)
     return {
         "is_ai": False,
         "model": "fallback",
         "headline": headline,
         "sections": sections,
-        "voice_script": build_voice_script(markets, sections, headline),
+        "voice_chapters": chapters,
+        "voice_script": chapters_to_script(chapters),
     }
 
 
@@ -409,20 +446,46 @@ def generate_executive_summary(
     ]
 
     prompt = (
-        "คุณคือบรรณาธิการข่าวและผู้ประกาศข่าวส่วนตัวของระบบ OrbitPi "
-        "จงอ่านทั้งพาดหัว (title) และเนื้อหาย่อ (summary) ของทุกสำนักข่าว แล้วสรุปเป็นภาษาไทยที่ถูกต้อง แม่นยำ และกระชับ "
-        "โดยต้องแยกสรุปให้ครบทุกหมวดตามรายการหมวดที่กำหนด (หมวดละ 2-3 ข้อสั้นๆ ตรงประเด็น และใช้ตัวเลขอารบิกอ่านง่ายในหัวข้อสรุป) "
-        "พร้อมสร้าง voice_script เป็นบทพูดอ่านข่าวเช้าความยาวประมาณ 45 วินาที ภาษาพูดลื่นไหลเป็นธรรมชาติเหมือนผู้ประกาศข่าว "
-        "(ขึ้นต้นด้วย 'สวัสดีครับ สรุปข่าวเช้าออร์บิทพายวันนี้...' และสะกดหน่วย/สัญลักษณ์เป็นคำอ่านภาษาไทยทั้งหมด ห้ามใส่ %, $, +, -, (), [], #) "
+        "คุณคือบรรณาธิการข่าวและผู้ประกาศข่าววิทยุมืออาชีพของระบบ OrbitPi "
+        "จงอ่านทั้งพาดหัว (title) และเนื้อหาย่อ (summary) ของทุกสำนักข่าว แล้วสรุปเป็นภาษาไทยที่ถูกต้อง แม่นยำ และอ่านง่าย "
+        "โดยต้องแยกสรุปให้ครบทุกหมวดตามรายการหมวดที่กำหนด (หมวดละ 2-3 ข้อสั้นๆ ตรงประเด็น และใช้ตัวเลขอารบิก เช่น 60,550 บาท, 1.24% ห้ามเขียนตัวเลขเป็นตัวหนังสือเด็ดขาด) "
+        "พร้อมสร้าง voice_chapters สำหรับให้ผู้ประกาศข่าวอ่านออกเสียงเป็นธรรมชาติครบทุกหมวด (ขึ้นต้นจาก 'intro' ตามด้วยทุกหมวดในรายการข่าว ใช้ตัวเลขอารบิกปกติ เว้นบรรทัด \\n ระหว่างประโยคเพื่อจังหวะหยุดหายใจ ไม่ต้องใส่ %, $, +, -, [], # แต่ใช้คำว่า เปอร์เซ็นต์ ดอลลาร์ บาท บวก ลบ แทน) "
         "ตอบกลับเป็น JSON เท่านั้นตามโครงสร้างนี้:\n"
         '{"headline": "ประโยคสรุปภาพรวมเช้านี้ 1 ประโยค", '
         '"sections": [{"id": "id_ของหมวด", "category": "ชื่อหมวดตามที่กำหนด", "bullets": ["สรุปสั้นๆ ข้อ 1", "ข้อ 2"]}], '
-        '"voice_script": "บทพูดอ่านข่าวภาษาไทยที่เป็นธรรมชาติ..."}\n\n'
+        '"voice_chapters": [{"id": "intro", "title": "ภาพรวมตลาด", "text": "สวัสดีครับ ขอต้อนรับเข้าสู่สรุปข่าวเช้า ออร์บิทพาย..."}, {"id": "thai_news", "title": "ข่าวไทย", "text": "ต่อกันที่ข่าวในประเทศครับ..."}]}\n\n'
         f"Required Categories: {json.dumps(cat_spec, ensure_ascii=False)}\n"
         f"Markets: {json.dumps(markets, ensure_ascii=False)}\n"
         f"News: {json.dumps(compact_news, ensure_ascii=False)}\n"
         f"Trends: {json.dumps(trends, ensure_ascii=False)}"
     )
+
+    def _finalize_ai_result(model_used: str, parsed: Dict[str, Any]) -> Dict[str, Any]:
+        fallback_chs = build_voice_chapters(markets, parsed["sections"], parsed["headline"])
+        raw_chs = parsed.get("voice_chapters")
+        if isinstance(raw_chs, list) and len(raw_chs) >= 3:
+            chapters: List[Dict[str, Any]] = []
+            for ch in raw_chs:
+                txt = _normalize_for_speech(str(ch.get("text") or ""))
+                if txt:
+                    chapters.append({
+                        "id": str(ch.get("id") or f"ch_{len(chapters)}"),
+                        "title": str(ch.get("title") or "ข่าวเด่น"),
+                        "text": txt,
+                    })
+            # Guarantee sign-off & coverage if short
+            if len(chapters) < 3:
+                chapters = fallback_chs
+        else:
+            chapters = fallback_chs
+        return {
+            "is_ai": True,
+            "model": model_used,
+            "headline": parsed["headline"],
+            "sections": parsed["sections"],
+            "voice_chapters": chapters,
+            "voice_script": chapters_to_script(chapters),
+        }
 
     if api_key:
         from google import genai  # type: ignore
@@ -433,56 +496,83 @@ def generate_executive_summary(
                 resp = client.models.generate_content(model=model_name, contents=prompt)
                 parsed = _parse_summary_json(resp.text or "")
                 if parsed:
-                    vscript = _normalize_for_speech(parsed.get("voice_script") or "") or build_voice_script(
-                        markets, parsed["sections"], parsed["headline"]
-                    )
-                    return {
-                        "is_ai": True,
-                        "model": model_name,
-                        "headline": parsed["headline"],
-                        "sections": parsed["sections"],
-                        "voice_script": vscript,
-                    }
+                    return _finalize_ai_result(model_name, parsed)
             except Exception as exc:
                 print(f"[WARN] Gemini API error ({model_name}), trying next fallback: {exc}")
 
     or_res = _call_openrouter_summary(prompt)
     if or_res:
-        parsed = or_res["parsed"]
-        vscript = _normalize_for_speech(parsed.get("voice_script") or "") or build_voice_script(
-            markets, parsed["sections"], parsed["headline"]
-        )
-        return {
-            "is_ai": True,
-            "model": or_res["model"],
-            "headline": parsed["headline"],
-            "sections": parsed["sections"],
-            "voice_script": vscript,
-        }
+        return _finalize_ai_result(or_res["model"], or_res["parsed"])
 
     return build_fallback_summary(markets, categories, trends)
 
 
-def synthesize_audio(voice_script: str, out_path: Path) -> bool:
-    """Render natural neural Thai speech MP3 using Microsoft Edge TTS (free, zero API key)."""
-    if not voice_script.strip():
-        return False
+# MPEG-2 Layer III 24kHz 48kbps Mono silent frame = 144 bytes = 24 ms exact
+_SILENT_MP3_FRAME = bytes.fromhex("fff364c4") + b"\x00" * 140
+_MP3_BYTES_PER_SEC = 6000.0
+
+
+def synthesize_audio_chapters(
+    chapters: List[Dict[str, Any]],
+    out_path: Path,
+) -> tuple[bool, float, List[Dict[str, Any]]]:
+    """Synthesize natural paced Thai broadcast MP3 with 650ms breath pauses & chapter timings."""
+    if not chapters:
+        return False, 0.0, chapters
     voice = os.getenv("TTS_VOICE", "th-TH-NiwatNeural").strip() or "th-TH-NiwatNeural"
+    pause_frames = _SILENT_MP3_FRAME * 27  # 27 * 24ms = 648ms natural breath pause
+
     try:
         import edge_tts  # type: ignore
 
-        async def _save() -> None:
-            comm = edge_tts.Communicate(voice_script, voice=voice, rate="+4%")
-            await asyncio.wait_for(comm.save(str(out_path)), timeout=25.0)
+        async def _synth_all() -> tuple[bytearray, List[Dict[str, Any]]]:
+            stitched = bytearray()
+            timed: List[Dict[str, Any]] = []
+            for idx, ch in enumerate(chapters):
+                text = (ch.get("text") or "").strip()
+                if not text:
+                    continue
+                seg_bytes = bytearray()
+                for attempt in range(2):
+                    try:
+                        seg_bytes.clear()
+                        comm = edge_tts.Communicate(text, voice=voice, rate="-2%")
+                        async for chunk in comm.stream():
+                            if chunk["type"] == "audio":
+                                seg_bytes.extend(chunk["data"])
+                        if len(seg_bytes) > 0:
+                            break
+                    except Exception as exc:
+                        if attempt == 1:
+                            raise exc
+                        await asyncio.sleep(0.5)
 
-        asyncio.run(_save())
-        ok = out_path.is_file() and out_path.stat().st_size > 1024
-        if ok:
-            print(f"[OK] Synthesized Neural TTS audio: {out_path} ({voice})")
-        return ok
+                start_sec = round(len(stitched) / _MP3_BYTES_PER_SEC, 2)
+                stitched.extend(seg_bytes)
+                end_sec = round(len(stitched) / _MP3_BYTES_PER_SEC, 2)
+                timed.append({**ch, "start_sec": start_sec, "end_sec": end_sec})
+
+                if idx < len(chapters) - 1:
+                    stitched.extend(pause_frames)
+            return stitched, timed
+
+        async def _synth_main() -> tuple[bytearray, List[Dict[str, Any]]]:
+            async with asyncio.timeout(60.0):
+                return await _synth_all()
+
+        audio_bytes, timed_chapters = asyncio.run(_synth_main())
+        if len(audio_bytes) < 2048 or not timed_chapters:
+            return False, 0.0, chapters
+
+        tmp = out_path.with_suffix(".mp3.tmp")
+        tmp.write_bytes(audio_bytes)
+        tmp.replace(out_path)
+        total_sec = round(len(audio_bytes) / _MP3_BYTES_PER_SEC, 1)
+        print(f"[OK] Synthesized paced Neural Broadcast: {out_path} ({voice}, {total_sec}s, {len(timed_chapters)} chapters)")
+        return True, total_sec, timed_chapters
     except Exception as exc:
-        print(f"[WARN] edge-tts failed (browser TTS fallback will be used): {exc}")
-        return False
+        print(f"[WARN] edge-tts chapter synthesis failed (browser TTS fallback ready): {exc}")
+        return False, 0.0, chapters
 
 
 def load_orbitpi_status() -> Optional[Dict[str, Any]]:
@@ -519,8 +609,12 @@ def main() -> None:
     categories = fetch_rss_categories(cfg.get("rss_categories", []))
     trends = fetch_trends(cfg.get("trends", {}))
     summary = generate_executive_summary(markets, categories, trends)
-    has_audio = synthesize_audio(summary.get("voice_script", ""), out_dir / "briefing.mp3")
+    has_audio, audio_dur, timed_chapters = synthesize_audio_chapters(
+        summary.get("voice_chapters", []), out_dir / "briefing.mp3"
+    )
     summary["has_audio"] = has_audio
+    summary["audio_duration_sec"] = audio_dur
+    summary["voice_chapters"] = timed_chapters
     orbitpi_status = load_orbitpi_status()
 
     payload: Dict[str, Any] = {

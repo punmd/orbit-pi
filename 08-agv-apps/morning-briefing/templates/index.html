@@ -156,16 +156,86 @@
     .btn:hover { background: var(--glass-hover); transform: translateY(-1px); }
     .btn.speaking { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 
-    /* Compact Voice Player & Volume Pill */
-    .voice-controls {
-      display: inline-flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 4px 10px 4px 4px;
-      border-radius: 999px;
+    /* Broadcast Podcast Player Bar */
+    .broadcast-bar {
+      padding: 14px 16px;
+      border-radius: 18px;
       background: var(--glass-chip);
       border: 1px solid var(--glass-border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .bc-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .bc-play-group { display: inline-flex; align-items: center; gap: 5px; }
+    .bc-seek-wrap {
+      flex: 1;
+      min-width: 170px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .bc-seek {
+      flex: 1;
+      height: 5px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .bc-time { font-size: 11.5px; color: var(--text-muted); min-width: 78px; text-align: right; }
+    .bc-chapters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .ch-pill {
+      cursor: pointer;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-solid);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      transition: all 140ms ease;
+    }
+    .ch-pill:hover { border-color: var(--accent); color: var(--text-primary); }
+    .ch-pill.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+    .bc-caption {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.14);
+      display: none;
+    }
+    [data-theme="light"] .bc-caption { background: rgba(20, 20, 19, 0.05); }
+    .bc-caption.show { display: block; }
+    .digest-group.speaking-now {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: 0 0 0 1px rgba(232, 138, 107, 0.25);
+    }
+    .mini-listen {
+      cursor: pointer;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-solid);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 10.5px;
+    }
+    .mini-listen:hover { border-color: var(--accent); color: var(--accent); }
+    .vol-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding-left: 6px;
+      border-left: 1px solid var(--divider);
     }
     .vol-btn {
       cursor: pointer;
@@ -199,7 +269,7 @@
     }
     .speed-btn {
       cursor: pointer;
-      padding: 3px 8px;
+      padding: 4px 9px;
       border-radius: 999px;
       border: 1px solid var(--glass-border);
       background: transparent;
@@ -626,22 +696,13 @@
         <span class="pill font-mono">Fallback</span>
         {% endif %}
         <span class="pill font-mono">{{ generated_at }}</span>
-        <div class="voice-controls" role="group" aria-label="เครื่องเล่นเสียงสรุปข่าว">
-          <button id="ttsBtn" type="button" class="btn" style="min-height:30px; padding:4px 11px; border:none;" onclick="toggleSpeak()" aria-label="ฟังสรุปข่าว">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-            </svg>
-            <span id="ttsText">ฟังสรุปข่าว</span>
-          </button>
-          <button id="ttsStopBtn" type="button" class="vol-btn" style="display:none; font-size:10px;" onclick="stopSpeak()" title="หยุดเสียง" aria-label="หยุดเสียง">■</button>
-          <button id="volDownBtn" type="button" class="vol-btn" onclick="stepVolume(-10)" title="ลดเสียง" aria-label="ลดระดับเสียง">-</button>
-          <input id="volSlider" class="vol-slider" type="range" min="0" max="100" step="5" value="85" aria-label="ระดับเสียง" oninput="setVolume(this.value)" />
-          <button id="volUpBtn" type="button" class="vol-btn" onclick="stepVolume(10)" title="เพิ่มเสียง" aria-label="เพิ่มระดับเสียง">+</button>
-          <span id="volLabel" class="vol-val font-mono">85%</span>
-          <button id="speedBtn" type="button" class="speed-btn font-mono" onclick="cycleSpeed()" title="ความเร็วเสียง">1.0x</button>
-        </div>
+        <button id="topPlayBtn" type="button" class="btn" onclick="toggleSpeak()" aria-label="ฟังข่าวเช้า">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          </svg>
+          <span id="topPlayText">ฟังข่าวเช้า</span>
+        </button>
         <button id="themeBtn" type="button" class="btn" onclick="toggleTheme()">
           <span id="themeText">Light Glass</span>
         </button>
@@ -700,19 +761,59 @@
       </div>
     </section>
 
-    <!-- Hero 30-Second Executive Digest -->
+    <!-- Hero Executive Digest + Natural Podcast Broadcast Player -->
     <article id="digestArticle" class="glass digest-card">
       <div class="digest-head">
-        <span class="read-badge">สรุปสำคัญใน 30 วินาที</span>
-        <span class="font-mono" style="font-size:12px; color:var(--text-muted);">คัดกรองและย่อโดย AI</span>
+        <span class="read-badge">สรุปข่าวเช้า &amp; เสียงอ่าน</span>
+        <span class="font-mono" style="font-size:12px; color:var(--text-muted);">
+          {% if summary.has_audio %}Neural Voice • {{ "%.0f"|format(summary.audio_duration_sec or 0) }} วินาที{% else %}Browser Voice{% endif %}
+        </span>
       </div>
       <h2 class="font-serif digest-headline">{{ summary.headline }}</h2>
+
+      <!-- Audio Broadcast Player Strip -->
+      <div class="broadcast-bar" role="region" aria-label="เครื่องเล่นข่าวเสียงธรรมชาติ">
+        <div class="bc-top">
+          <div class="bc-play-group">
+            <button type="button" class="vol-btn" onclick="jumpRelativeChapter(-1)" title="หัวข้อก่อนหน้า" aria-label="หัวข้อก่อนหน้า">«</button>
+            <button id="ttsBtn" type="button" class="btn" style="min-height:32px; padding:5px 14px;" onclick="toggleSpeak()">
+              <span id="ttsText">▶ ฟังข่าวเช้า</span>
+            </button>
+            <button id="ttsStopBtn" type="button" class="vol-btn" style="display:none; font-size:10px;" onclick="stopSpeak()" title="หยุดเสียง" aria-label="หยุดเสียง">■</button>
+            <button type="button" class="vol-btn" onclick="jumpRelativeChapter(1)" title="หัวข้อถัดไป" aria-label="หัวข้อถัดไป">»</button>
+          </div>
+
+          <div class="bc-seek-wrap">
+            <input id="audioSeek" class="bc-seek" type="range" min="0" max="100" step="0.5" value="0" aria-label="ตำแหน่งเวลาเสียงข่าว" oninput="seekAudio(this.value)" />
+            <span id="audioTime" class="bc-time font-mono">0:00 / {{ "%d:%02d"|format(((summary.audio_duration_sec or 0)|int) // 60, ((summary.audio_duration_sec or 0)|int) % 60) }}</span>
+          </div>
+
+          <div class="vol-group" role="group" aria-label="ควบคุมระดับเสียง">
+            <button id="volDownBtn" type="button" class="vol-btn" onclick="stepVolume(-10)" title="ลดเสียง" aria-label="ลดระดับเสียง">-</button>
+            <input id="volSlider" class="vol-slider" type="range" min="0" max="100" step="5" value="85" aria-label="ระดับเสียง" oninput="setVolume(this.value)" />
+            <button id="volUpBtn" type="button" class="vol-btn" onclick="stepVolume(10)" title="เพิ่มเสียง" aria-label="เพิ่มระดับเสียง">+</button>
+            <span id="volLabel" class="vol-val font-mono">85%</span>
+            <button id="speedBtn" type="button" class="speed-btn font-mono" onclick="cycleSpeed()" title="ความเร็วเสียง">1.0x</button>
+          </div>
+        </div>
+
+        <div id="bcChapters" class="bc-chapters">
+          {% for ch in summary.voice_chapters | default([]) %}
+          <button type="button" class="ch-pill" data-ch-idx="{{ loop.index0 }}" data-ch-id="{{ ch.id }}" onclick="playChapter({{ loop.index0 }})">{{ ch.title }}</button>
+          {% endfor %}
+        </div>
+        <div id="bcCaption" class="bc-caption"></div>
+      </div>
+
       <div class="digest-sections">
         {% for section in summary.sections %}
-        <div class="digest-group" onclick="jumpToCategory('{{ section.id or '' }}')">
+        <div class="digest-group" data-sec-id="{{ section.id or '' }}" onclick="jumpToCategory('{{ section.id or '' }}')">
           <div class="digest-cat-row">
             <span class="digest-cat"><span class="cat-dot"></span>{{ section.category }}</span>
-            {% if section.id %}<span class="digest-jump">ดูข่าวเต็ม ↓</span>{% endif %}
+            <div style="display:inline-flex; align-items:center; gap:6px;">
+              {% if section.id %}<button type="button" class="mini-listen" onclick="event.stopPropagation(); playChapterById('{{ section.id }}')">▶ ฟัง</button>{% endif %}
+              {% if section.id %}<span class="digest-jump">ดูข่าวเต็ม ↓</span>{% endif %}
+            </div>
           </div>
           <ul class="digest-bullets">
             {% for b in section.bullets %}
@@ -855,7 +956,7 @@
   <div id="toast" class="glass toast"></div>
 
   <script id="wlStateData" type="application/json">{{ {"indices": markets.indices, "watchlist": markets.watchlist, "catalog": watchlist_catalog | default([])} | tojson }}</script>
-  <script id="voiceData" type="application/json">{{ {"has_audio": summary.has_audio | default(false), "script": summary.voice_script | default(""), "ver": generated_at} | tojson }}</script>
+  <script id="voiceData" type="application/json">{{ {"has_audio": summary.has_audio | default(false), "duration": summary.audio_duration_sec | default(0), "chapters": summary.voice_chapters | default([]), "script": summary.voice_script | default(""), "ver": generated_at} | tojson }}</script>
   <script>
     function applyTheme(t) {
       const next = t === 'light' ? 'light' : 'dark';
@@ -904,17 +1005,22 @@
 
     const voiceCfg = (() => {
       try { return JSON.parse(document.getElementById('voiceData').textContent); }
-      catch (e) { return { has_audio: false, script: '', ver: '' }; }
+      catch (e) { return { has_audio: false, duration: 0, chapters: [], script: '', ver: '' }; }
     })();
 
+    const chapters = Array.isArray(voiceCfg.chapters) ? voiceCfg.chapters : [];
     let audioEl = null;
     let isUsingSpeech = false;
-    let speechChunks = [];
-    let speechIdx = 0;
+    let activeChapterIdx = -1;
     let speechPaused = false;
     let currentVol = Math.max(0, Math.min(100, Number(localStorage.getItem('orbitpi-tts-vol') ?? 85)));
     const speeds = [1.0, 1.15, 1.25, 0.9];
     let speedIdx = 0;
+
+    function fmtSec(sec) {
+      const s = Math.max(0, Math.floor(Number(sec) || 0));
+      return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    }
 
     function syncVolumeUI() {
       const sl = document.getElementById('volSlider');
@@ -930,9 +1036,8 @@
       syncVolumeUI();
       if (audioEl) audioEl.volume = currentVol / 100;
       if (isUsingSpeech && window.speechSynthesis && window.speechSynthesis.speaking && !speechPaused) {
-        // Restart current sentence cleanly so volume takes effect immediately
         window.speechSynthesis.cancel();
-        speakNextChunk();
+        speakChapterAt(activeChapterIdx >= 0 ? activeChapterIdx : 0);
       }
     }
 
@@ -950,11 +1055,85 @@
     function setPlayUI(active, paused = false) {
       const btn = document.getElementById('ttsBtn');
       const txt = document.getElementById('ttsText');
+      const topBtn = document.getElementById('topPlayBtn');
+      const topTxt = document.getElementById('topPlayText');
       const stopBtn = document.getElementById('ttsStopBtn');
       btn.classList.toggle('speaking', active);
+      topBtn.classList.toggle('speaking', active);
       stopBtn.style.display = active ? 'inline-flex' : 'none';
-      if (!active) txt.textContent = 'ฟังสรุปข่าว';
-      else txt.textContent = paused ? 'ฟังต่อ' : 'พักเสียง';
+      const label = !active ? '▶ ฟังข่าวเช้า' : (paused ? '▶ ฟังต่อ' : '⏸ พักเสียง');
+      txt.textContent = label;
+      topTxt.textContent = !active ? 'ฟังข่าวเช้า' : (paused ? 'ฟังต่อ' : 'กำลังอ่าน...');
+      if (!active) highlightChapter(-1);
+    }
+
+    function highlightChapter(idx) {
+      activeChapterIdx = idx;
+      document.querySelectorAll('.ch-pill').forEach((el, i) => {
+        el.classList.toggle('active', i === idx);
+      });
+      const ch = idx >= 0 ? chapters[idx] : null;
+      document.querySelectorAll('.digest-group').forEach(card => {
+        card.classList.toggle('speaking-now', Boolean(ch && card.dataset.secId && card.dataset.secId === ch.id));
+      });
+      const cap = document.getElementById('bcCaption');
+      if (ch && ch.text) {
+        cap.textContent = `${ch.title}: ${ch.text.replace(/\n+/g, ' — ')}`;
+        cap.classList.add('show');
+      } else {
+        cap.classList.remove('show');
+      }
+    }
+
+    function updateProgressUI() {
+      if (!audioEl) return;
+      const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : (voiceCfg.duration || 0);
+      const cur = audioEl.currentTime || 0;
+      const seek = document.getElementById('audioSeek');
+      if (dur > 0) seek.value = ((cur / dur) * 100).toFixed(1);
+      document.getElementById('audioTime').textContent = `${fmtSec(cur)} / ${fmtSec(dur)}`;
+      if (chapters.length && cur > 0) {
+        let found = -1;
+        for (let i = 0; i < chapters.length; i++) {
+          if (cur >= (chapters[i].start_sec || 0)) found = i;
+        }
+        if (found !== activeChapterIdx) highlightChapter(found);
+      }
+    }
+
+    function seekAudio(pct) {
+      if (!audioEl) {
+        ensureAudio(() => seekAudio(pct));
+        return;
+      }
+      const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : (voiceCfg.duration || 0);
+      if (dur > 0) {
+        audioEl.currentTime = Math.max(0, Math.min(dur - 0.1, (Number(pct) / 100) * dur));
+        updateProgressUI();
+      }
+    }
+
+    function ensureAudio(onReady) {
+      if (!voiceCfg.has_audio) {
+        if (onReady) onReady(false);
+        return;
+      }
+      if (!audioEl) {
+        audioEl = new Audio('./briefing.mp3?v=' + encodeURIComponent(voiceCfg.ver || Date.now()));
+        audioEl.ontimeupdate = updateProgressUI;
+        audioEl.onloadedmetadata = updateProgressUI;
+        audioEl.onended = () => stopSpeak();
+        audioEl.onerror = () => {
+          audioEl = null;
+          startBrowserSpeech(0);
+        };
+      }
+      audioEl.volume = currentVol / 100;
+      audioEl.playbackRate = speeds[speedIdx];
+      if (onReady) {
+        if (audioEl.readyState >= 1) onReady(true);
+        else audioEl.addEventListener('loadedmetadata', () => onReady(true), { once: true });
+      }
     }
 
     function pickBestThaiVoice() {
@@ -969,13 +1148,15 @@
       );
     }
 
-    function speakNextChunk() {
-      if (!isUsingSpeech || speechIdx >= speechChunks.length) {
+    function speakChapterAt(idx) {
+      if (!isUsingSpeech || idx >= chapters.length) {
         stopSpeak();
         return;
       }
-      const chunk = speechChunks[speechIdx];
-      const u = new SpeechSynthesisUtterance(chunk);
+      highlightChapter(idx);
+      const text = (chapters[idx]?.text || voiceCfg.script || '').replace(/\n+/g, '. ');
+      if (!text.trim()) { speakChapterAt(idx + 1); return; }
+      const u = new SpeechSynthesisUtterance(text);
       u.lang = 'th-TH';
       const v = pickBestThaiVoice();
       if (v) u.voice = v;
@@ -983,38 +1164,32 @@
       u.rate = speeds[speedIdx];
       u.onend = () => {
         if (!isUsingSpeech || speechPaused) return;
-        speechIdx += 1;
-        speakNextChunk();
+        speakChapterAt(idx + 1);
       };
       u.onerror = () => stopSpeak();
       window.speechSynthesis.speak(u);
     }
 
-    function startBrowserSpeech() {
-      if (!('speechSynthesis' in window)) {
-        stopSpeak();
-        return;
+    function startBrowserSpeech(startIdx = 0) {
+      if (!('speechSynthesis' in window)) { stopSpeak(); return; }
+      if (!chapters.length && voiceCfg.script) {
+        chapters.push({ id: 'intro', title: 'สรุปข่าวเช้า', text: voiceCfg.script });
       }
+      if (!chapters.length) { stopSpeak(); return; }
       isUsingSpeech = true;
       speechPaused = false;
-      let raw = (voiceCfg.script || '').trim();
-      if (!raw) {
-        const hl = document.querySelector('.digest-headline')?.innerText || '';
-        const items = Array.from(document.querySelectorAll('.digest-bullets li')).map(li => li.innerText);
-        raw = [hl, ...items].filter(Boolean).join('. ');
-      }
-      speechChunks = raw.split(/(?<=[.!?\n])\s+|\n+/).map(s => s.trim()).filter(Boolean);
-      if (!speechChunks.length) { stopSpeak(); return; }
-      speechIdx = 0;
       window.speechSynthesis.cancel();
       setPlayUI(true, false);
-      speakNextChunk();
+      speakChapterAt(Math.max(0, startIdx));
     }
 
     function stopSpeak() {
       if (audioEl) {
         audioEl.pause();
         audioEl.currentTime = 0;
+        document.getElementById('audioSeek').value = '0';
+        const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : (voiceCfg.duration || 0);
+        document.getElementById('audioTime').textContent = `0:00 / ${fmtSec(dur)}`;
       }
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       isUsingSpeech = false;
@@ -1022,25 +1197,55 @@
       setPlayUI(false);
     }
 
+    function playChapter(idx) {
+      if (!chapters.length || idx < 0 || idx >= chapters.length) return;
+      if (voiceCfg.has_audio) {
+        const startAt = Number(chapters[idx].start_sec || 0);
+        ensureAudio((ok) => {
+          if (!ok || !audioEl) { startBrowserSpeech(idx); return; }
+          try { audioEl.currentTime = startAt; } catch (e) {}
+          highlightChapter(idx);
+          setPlayUI(true, false);
+          audioEl.play().catch(() => {
+            audioEl = null;
+            startBrowserSpeech(idx);
+          });
+        });
+      } else {
+        startBrowserSpeech(idx);
+      }
+    }
+
+    function playChapterById(secId) {
+      const idx = chapters.findIndex(c => c.id === secId);
+      if (idx >= 0) playChapter(idx);
+      else toggleSpeak();
+    }
+
+    function jumpRelativeChapter(delta) {
+      if (!chapters.length) return;
+      const base = activeChapterIdx >= 0 ? activeChapterIdx : 0;
+      const next = Math.max(0, Math.min(chapters.length - 1, base + delta));
+      playChapter(next);
+    }
+
     function toggleSpeak() {
-      // Handle active MP3 audio pause/resume
       if (audioEl && !audioEl.ended && audioEl.currentTime > 0) {
         if (audioEl.paused) {
           audioEl.volume = currentVol / 100;
           audioEl.playbackRate = speeds[speedIdx];
-          audioEl.play().then(() => setPlayUI(true, false)).catch(() => startBrowserSpeech());
+          audioEl.play().then(() => setPlayUI(true, false)).catch(() => startBrowserSpeech(0));
         } else {
           audioEl.pause();
           setPlayUI(true, true);
         }
         return;
       }
-      // Handle active browser speech pause/resume
       if (isUsingSpeech && 'speechSynthesis' in window) {
         if (speechPaused) {
           speechPaused = false;
           setPlayUI(true, false);
-          speakNextChunk();
+          speakChapterAt(activeChapterIdx >= 0 ? activeChapterIdx : 0);
         } else {
           speechPaused = true;
           window.speechSynthesis.cancel();
@@ -1048,27 +1253,7 @@
         }
         return;
       }
-
-      // Start fresh: prefer server-synthesized Neural MP3, fallback to natural browser voice
-      if (voiceCfg.has_audio) {
-        if (!audioEl) {
-          audioEl = new Audio('./briefing.mp3?v=' + encodeURIComponent(voiceCfg.ver || Date.now()));
-          audioEl.onended = () => stopSpeak();
-          audioEl.onerror = () => {
-            audioEl = null;
-            startBrowserSpeech();
-          };
-        }
-        audioEl.volume = currentVol / 100;
-        audioEl.playbackRate = speeds[speedIdx];
-        setPlayUI(true, false);
-        audioEl.play().catch(() => {
-          audioEl = null;
-          startBrowserSpeech();
-        });
-      } else {
-        startBrowserSpeech();
-      }
+      playChapter(0);
     }
 
     if ('speechSynthesis' in window && window.speechSynthesis.onvoiceschanged !== undefined) {
