@@ -1,0 +1,69 @@
+{
+  "macro": {
+    "m_GUID": -7284910293847162500,
+    "m_name": "Zero-Token POS ดักจับเงินเข้าธนาคารกรุงเทพ",
+    "m_description": "ดักจับแจ้งเตือนเงินเข้าจากแอปธนาคารกรุงเทพ (com.bangkokbank.mobilebanking และ com.bbl.mobilebanking) ส่งไปที่ Webhook https://zero-token-pos.vercel.app/api/webhook/bank-notification",
+    "m_category": "POS ร้านค้า",
+    "m_enabled": true,
+    "m_excludeLog": false,
+    "m_triggerList": [
+      {
+        "m_classType": "NotificationTrigger",
+        "m_applicationNameList": [
+          "Merchant Pro",
+          "Bangkok Bank",
+          "BualuangM",
+          "K PLUS",
+          "SCB EASY",
+          "Krungthai NEXT",
+          "KMA",
+          "ttb touch",
+          "MyMo",
+          "LINE BK"
+        ],
+        "m_packageNameList": [
+          "com.bangkokbank.mcpro",
+          "com.bangkokbank.merchantpro",
+          "com.bangkokbank.mobilebanking",
+          "com.bbl.mobilebanking",
+          "com.kasikorn.retail.mbanking.wap",
+          "com.scb.phone",
+          "ktbcs.netbank",
+          "com.krungsri.kma",
+          "com.ttbbank.ttb.touch",
+          "com.gsb.mymo",
+          "com.linebk.app"
+        ],
+        "m_textContent": "",
+        "m_exactMatch": false,
+        "m_excludes": false,
+        "m_ignoreOngoing": true,
+        "m_option": 0
+      }
+    ],
+    "m_actionList": [
+      {
+        "m_classType": "HttpRequestAction",
+        "requestConfig": {
+          "urlToOpen": "https://zero-token-pos.vercel.app/api/webhook/bank-notification",
+          "requestType": 1,
+          "contentType": "application/json",
+          "contentBodyText": "{\"secret\":\"shop1234\",\"title\":\"{not_title}\",\"text\":\"{notification}\",\"package\":\"{not_app_package}\"}",
+          "contentBodySource": 0,
+          "basicAuthEnabled": false,
+          "allowAnyCertificate": false,
+          "followRedirects": true,
+          "timeoutSeconds": 15,
+          "headerParams": [
+            {
+              "paramName": "Content-Type",
+              "paramValue": "application/json"
+            }
+          ]
+        }
+      }
+    ],
+    "m_constraintList": []
+  },
+  "macroExportVersion": 1
+}

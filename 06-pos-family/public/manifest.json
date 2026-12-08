@@ -1,0 +1,18 @@
+{
+  "name": "Zero-Token POS & บัญชีครอบครัว",
+  "short_name": "POS ครอบครัว",
+  "description": "ระบบรับเงินหน้าร้านและบัญชีครอบครัวอัตโนมัติ (Zero-Token POS & Family Accounting)",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#059669",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+services:
+  family-pos:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orbit-family-pos
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    ports:
+      - "8060:8060"
+    env_file:
+      - .env
+    environment:
+      - TZ=Asia/Bangkok
+    tmpfs:
+      - /tmp
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
