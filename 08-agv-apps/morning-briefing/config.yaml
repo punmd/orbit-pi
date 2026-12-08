@@ -70,8 +70,6 @@ rss_categories:
         url: "https://www.prachachat.net/finance/feed"
       - name: "CNBC World"
         url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100727362"
-      - name: "Yahoo Finance"
-        url: "https://finance.yahoo.com/news/rssindex"
 
   - id: "gold_crypto"
     title: "ทองคำ & คริปโต"
@@ -79,10 +77,10 @@ rss_categories:
     feeds:
       - name: "Gold & XAUUSD (TH)"
         url: "https://news.google.com/rss/search?q=ราคาทองคำ+OR+ทองคำโลก+when:2d&hl=th&gl=TH&ceid=TH:th"
-      - name: "CoinDesk"
-        url: "https://www.coindesk.com/arc/outboundfeeds/rss/"
       - name: "Cointelegraph"
         url: "https://cointelegraph.com/rss"
+      - name: "Gold Markets (Global)"
+        url: "https://news.google.com/rss/search?q=when:2d+(gold+price+OR+XAUUSD)&hl=en-US&gl=US&ceid=US:en"
 
   - id: "tech_ai"
     title: "เทคโนโลยี & AI"

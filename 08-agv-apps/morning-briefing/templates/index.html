@@ -156,6 +156,59 @@
     .btn:hover { background: var(--glass-hover); transform: translateY(-1px); }
     .btn.speaking { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 
+    /* Compact Voice Player & Volume Pill */
+    .voice-controls {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 4px 10px 4px 4px;
+      border-radius: 999px;
+      background: var(--glass-chip);
+      border: 1px solid var(--glass-border);
+    }
+    .vol-btn {
+      cursor: pointer;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-solid);
+      color: var(--text-primary);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 140ms ease;
+    }
+    .vol-btn:hover { background: var(--glass-hover); border-color: var(--accent); color: var(--accent); }
+    .vol-slider {
+      width: 72px;
+      height: 4px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .vol-val {
+      font-size: 11px;
+      color: var(--text-secondary);
+      min-width: 32px;
+      text-align: right;
+    }
+    .speed-btn {
+      cursor: pointer;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .speed-btn:hover { color: var(--text-primary); border-color: var(--accent); }
+
     /* Compact Single-Strip Market Ribbon */
     .market-ribbon {
       padding: 12px 16px;
@@ -467,14 +520,22 @@
         <span class="pill font-mono">Fallback</span>
         {% endif %}
         <span class="pill font-mono">{{ generated_at }}</span>
-        <button id="ttsBtn" type="button" class="btn" onclick="toggleSpeak()" aria-label="ฟังสรุปข่าว">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-          </svg>
-          <span id="ttsText">ฟังสรุปข่าว</span>
-        </button>
+        <div class="voice-controls" role="group" aria-label="เครื่องเล่นเสียงสรุปข่าว">
+          <button id="ttsBtn" type="button" class="btn" style="min-height:30px; padding:4px 11px; border:none;" onclick="toggleSpeak()" aria-label="ฟังสรุปข่าว">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <span id="ttsText">ฟังสรุปข่าว</span>
+          </button>
+          <button id="ttsStopBtn" type="button" class="vol-btn" style="display:none; font-size:10px;" onclick="stopSpeak()" title="หยุดเสียง" aria-label="หยุดเสียง">■</button>
+          <button id="volDownBtn" type="button" class="vol-btn" onclick="stepVolume(-10)" title="ลดเสียง" aria-label="ลดระดับเสียง">-</button>
+          <input id="volSlider" class="vol-slider" type="range" min="0" max="100" step="5" value="85" aria-label="ระดับเสียง" oninput="setVolume(this.value)" />
+          <button id="volUpBtn" type="button" class="vol-btn" onclick="stepVolume(10)" title="เพิ่มเสียง" aria-label="เพิ่มระดับเสียง">+</button>
+          <span id="volLabel" class="vol-val font-mono">85%</span>
+          <button id="speedBtn" type="button" class="speed-btn font-mono" onclick="cycleSpeed()" title="ความเร็วเสียง">1.0x</button>
+        </div>
         <button id="themeBtn" type="button" class="btn" onclick="toggleTheme()">
           <span id="themeText">Light Glass</span>
         </button>
@@ -627,6 +688,7 @@
     <footer class="font-mono">OrbitPi • Editorial Morning Digest • 100% Self-Hosted</footer>
   </main>
 
+  <script id="voiceData" type="application/json">{{ {"has_audio": summary.has_audio | default(false), "script": summary.voice_script | default(""), "ver": generated_at} | tojson }}</script>
   <script>
     function applyTheme(t) {
       const next = t === 'light' ? 'light' : 'dark';
@@ -673,27 +735,177 @@
       }
     }
 
-    function toggleSpeak() {
-      if (!('speechSynthesis' in window)) return;
+    const voiceCfg = (() => {
+      try { return JSON.parse(document.getElementById('voiceData').textContent); }
+      catch (e) { return { has_audio: false, script: '', ver: '' }; }
+    })();
+
+    let audioEl = null;
+    let isUsingSpeech = false;
+    let speechChunks = [];
+    let speechIdx = 0;
+    let speechPaused = false;
+    let currentVol = Math.max(0, Math.min(100, Number(localStorage.getItem('orbitpi-tts-vol') ?? 85)));
+    const speeds = [1.0, 1.15, 1.25, 0.9];
+    let speedIdx = 0;
+
+    function syncVolumeUI() {
+      const sl = document.getElementById('volSlider');
+      const lb = document.getElementById('volLabel');
+      if (sl) sl.value = currentVol;
+      if (lb) lb.textContent = currentVol + '%';
+    }
+    syncVolumeUI();
+
+    function setVolume(val) {
+      currentVol = Math.max(0, Math.min(100, Number(val) || 0));
+      localStorage.setItem('orbitpi-tts-vol', String(currentVol));
+      syncVolumeUI();
+      if (audioEl) audioEl.volume = currentVol / 100;
+      if (isUsingSpeech && window.speechSynthesis && window.speechSynthesis.speaking && !speechPaused) {
+        // Restart current sentence cleanly so volume takes effect immediately
+        window.speechSynthesis.cancel();
+        speakNextChunk();
+      }
+    }
+
+    function stepVolume(delta) {
+      setVolume(currentVol + delta);
+    }
+
+    function cycleSpeed() {
+      speedIdx = (speedIdx + 1) % speeds.length;
+      const spd = speeds[speedIdx];
+      document.getElementById('speedBtn').textContent = spd + 'x';
+      if (audioEl) audioEl.playbackRate = spd;
+    }
+
+    function setPlayUI(active, paused = false) {
       const btn = document.getElementById('ttsBtn');
       const txt = document.getElementById('ttsText');
-      if (window.speechSynthesis.speaking) {
-        window.speechSynthesis.cancel();
-        btn.classList.remove('speaking');
-        txt.textContent = 'ฟังสรุปข่าว';
+      const stopBtn = document.getElementById('ttsStopBtn');
+      btn.classList.toggle('speaking', active);
+      stopBtn.style.display = active ? 'inline-flex' : 'none';
+      if (!active) txt.textContent = 'ฟังสรุปข่าว';
+      else txt.textContent = paused ? 'ฟังต่อ' : 'พักเสียง';
+    }
+
+    function pickBestThaiVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      const th = voices.filter(v => (v.lang || '').toLowerCase().startsWith('th'));
+      return (
+        th.find(v => /premwadee|niwat|natural|neural|online/i.test(v.name)) ||
+        th.find(v => /google/i.test(v.name)) ||
+        th[0] ||
+        null
+      );
+    }
+
+    function speakNextChunk() {
+      if (!isUsingSpeech || speechIdx >= speechChunks.length) {
+        stopSpeak();
         return;
       }
-      const article = document.getElementById('digestArticle');
-      const textToRead = article ? article.innerText.replace('สรุปสำคัญใน 30 วินาที', '').replace('คัดกรองและย่อโดย AI', '').trim() : '';
-      if (!textToRead) return;
-      const u = new SpeechSynthesisUtterance(textToRead);
+      const chunk = speechChunks[speechIdx];
+      const u = new SpeechSynthesisUtterance(chunk);
       u.lang = 'th-TH';
-      u.rate = 1.05;
-      u.onend = () => { btn.classList.remove('speaking'); txt.textContent = 'ฟังสรุปข่าว'; };
-      u.onerror = () => { btn.classList.remove('speaking'); txt.textContent = 'ฟังสรุปข่าว'; };
-      btn.classList.add('speaking');
-      txt.textContent = 'หยุดฟัง';
+      const v = pickBestThaiVoice();
+      if (v) u.voice = v;
+      u.volume = currentVol / 100;
+      u.rate = speeds[speedIdx];
+      u.onend = () => {
+        if (!isUsingSpeech || speechPaused) return;
+        speechIdx += 1;
+        speakNextChunk();
+      };
+      u.onerror = () => stopSpeak();
       window.speechSynthesis.speak(u);
+    }
+
+    function startBrowserSpeech() {
+      if (!('speechSynthesis' in window)) {
+        stopSpeak();
+        return;
+      }
+      isUsingSpeech = true;
+      speechPaused = false;
+      let raw = (voiceCfg.script || '').trim();
+      if (!raw) {
+        const hl = document.querySelector('.digest-headline')?.innerText || '';
+        const items = Array.from(document.querySelectorAll('.digest-bullets li')).map(li => li.innerText);
+        raw = [hl, ...items].filter(Boolean).join('. ');
+      }
+      speechChunks = raw.split(/(?<=[.!?\n])\s+|\n+/).map(s => s.trim()).filter(Boolean);
+      if (!speechChunks.length) { stopSpeak(); return; }
+      speechIdx = 0;
+      window.speechSynthesis.cancel();
+      setPlayUI(true, false);
+      speakNextChunk();
+    }
+
+    function stopSpeak() {
+      if (audioEl) {
+        audioEl.pause();
+        audioEl.currentTime = 0;
+      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      isUsingSpeech = false;
+      speechPaused = false;
+      setPlayUI(false);
+    }
+
+    function toggleSpeak() {
+      // Handle active MP3 audio pause/resume
+      if (audioEl && !audioEl.ended && audioEl.currentTime > 0) {
+        if (audioEl.paused) {
+          audioEl.volume = currentVol / 100;
+          audioEl.playbackRate = speeds[speedIdx];
+          audioEl.play().then(() => setPlayUI(true, false)).catch(() => startBrowserSpeech());
+        } else {
+          audioEl.pause();
+          setPlayUI(true, true);
+        }
+        return;
+      }
+      // Handle active browser speech pause/resume
+      if (isUsingSpeech && 'speechSynthesis' in window) {
+        if (speechPaused) {
+          speechPaused = false;
+          setPlayUI(true, false);
+          speakNextChunk();
+        } else {
+          speechPaused = true;
+          window.speechSynthesis.cancel();
+          setPlayUI(true, true);
+        }
+        return;
+      }
+
+      // Start fresh: prefer server-synthesized Neural MP3, fallback to natural browser voice
+      if (voiceCfg.has_audio) {
+        if (!audioEl) {
+          audioEl = new Audio('./briefing.mp3?v=' + encodeURIComponent(voiceCfg.ver || Date.now()));
+          audioEl.onended = () => stopSpeak();
+          audioEl.onerror = () => {
+            audioEl = null;
+            startBrowserSpeech();
+          };
+        }
+        audioEl.volume = currentVol / 100;
+        audioEl.playbackRate = speeds[speedIdx];
+        setPlayUI(true, false);
+        audioEl.play().catch(() => {
+          audioEl = null;
+          startBrowserSpeech();
+        });
+      } else {
+        startBrowserSpeech();
+      }
+    }
+
+    if ('speechSynthesis' in window && window.speechSynthesis.onvoiceschanged !== undefined) {
+      window.speechSynthesis.onvoiceschanged = () => pickBestThaiVoice();
     }
   </script>
 </body>

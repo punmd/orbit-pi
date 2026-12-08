@@ -36,7 +36,11 @@ services:
     environment:
       - TZ=${TZ:-Asia/Bangkok}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
-      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash}
+      - GEMINI_FALLBACK_MODEL=${GEMINI_FALLBACK_MODEL:-gemini-3.5-flash-lite}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-nvidia/nemotron-3.5-lightning:free}
+      - TTS_VOICE=${TTS_VOICE:-th-TH-NiwatNeural}
       - ORBITPI_STATUS_JSON=${ORBITPI_STATUS_JSON:-}
       - OUTPUT_DIR=/app/dist
     volumes:
