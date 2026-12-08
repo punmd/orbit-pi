@@ -1,5 +1,7 @@
 {
-  "name": "OrbitPi — Daily POS Backup & Alert",
+  "id": "orbitpi-wf-03-pos-backup",
+  "name": "OrbitPi — Daily POS Backup & Sales Report (02:20)",
+  "active": false,
   "nodes": [
     {
       "parameters": {
@@ -7,77 +9,89 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "0 2 * * *"
+              "expression": "20 2 * * *"
             }
           ]
         }
       },
       "id": "cron-pos-backup",
-      "name": "Daily 02:00 Trigger",
+      "name": "Daily 02:20 Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [240, 300]
+      "position": [220, 300]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "http://host.docker.internal:8060/api/backup",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "X-API-Key",
-              "value": "={{ $env.POS_BACKUP_KEY }}"
-            }
-          ]
-        },
+        "url": "http://host.docker.internal:8090/api/pos/backup",
         "options": {
           "timeout": 30000
         }
       },
-      "id": "http-pos-snapshot",
-      "name": "Trigger POS SQLite Snapshot",
+      "id": "call-pos-backup",
+      "name": "Trigger Supabase POS Backup",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [480, 300]
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://host.docker.internal:8090/api/overview",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "fetch-pos-summary",
+      "name": "Fetch POS Today Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const bk = $('Trigger Supabase POS Backup').first().json || {};\nconst ov = $input.first().json || {};\nconst pos = (ov.modules && ov.modules.pos && ov.modules.pos.data) || {};\nconst rev = Number(pos.revenue || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst text = [\n  '🧾 <b>OrbitPi POS Daily Backup & Summary</b>',\n  '',\n  `✅ <b>Backup File:</b> ${bk.backup_file || 'ok'} (${bk.size_kb ?? '--'} KB)`,\n  `💰 <b>ยอดขายล่าสุด (${pos.date || '-'}):</b> ฿${rev} (${pos.orders_count ?? 0} บิล)`,\n  `📦 <b>แหล่งข้อมูล:</b> ${pos.source || 'Supabase POS'}`,\n  '🔗 http://100.114.148.34:8060/'\n].join('\\n');\nreturn [{ json: { text } }];"
+      },
+      "id": "format-pos",
+      "name": "Format POS Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [940, 300]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
         "sendBody": true,
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "chat_id",
-              "value": "={{ $env.TELEGRAM_CHAT_ID }}"
-            },
-            {
-              "name": "text",
-              "value": "=[OrbitPi] POS Backup Completed: {{ $json.backup_file }} ({{ $json.size_kb }} KB)"
-            }
-          ]
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.TELEGRAM_CHAT_ID, text: $json.text, parse_mode: 'HTML', disable_web_page_preview: true }) }}",
+        "options": {
+          "timeout": 15000
         }
       },
-      "id": "notify-telegram",
-      "name": "Notify Telegram",
+      "id": "notify-telegram-pos",
+      "name": "Send Telegram Notification",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [720, 300]
+      "position": [1180, 300]
     }
   ],
   "connections": {
-    "Daily 02:00 Trigger": {
-      "main": [[{ "node": "Trigger POS SQLite Snapshot", "type": "main", "index": 0 }]]
+    "Daily 02:20 Trigger": {
+      "main": [[{ "node": "Trigger Supabase POS Backup", "type": "main", "index": 0 }]]
     },
-    "Trigger POS SQLite Snapshot": {
-      "main": [[{ "node": "Notify Telegram", "type": "main", "index": 0 }]]
+    "Trigger Supabase POS Backup": {
+      "main": [[{ "node": "Fetch POS Today Summary", "type": "main", "index": 0 }]]
+    },
+    "Fetch POS Today Summary": {
+      "main": [[{ "node": "Format POS Message", "type": "main", "index": 0 }]]
+    },
+    "Format POS Message": {
+      "main": [[{ "node": "Send Telegram Notification", "type": "main", "index": 0 }]]
     }
   },
-  "active": false,
   "settings": {
-    "executionOrder": "v1",
-    "saveDataErrorExecution": "all",
-    "saveDataSuccessExecution": "none"
+    "timezone": "Asia/Bangkok",
+    "executionOrder": "v1"
   }
 }

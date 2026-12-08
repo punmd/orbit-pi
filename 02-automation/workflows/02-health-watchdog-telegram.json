@@ -1,0 +1,112 @@
+{
+  "id": "orbitpi-wf-02-watchdog",
+  "name": "OrbitPi — Service Health & CPU Watchdog (15m)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "cron-watchdog",
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://host.docker.internal:8090/api/overview",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "fetch-overview",
+      "name": "Fetch OrbitPi Overview",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst hw = d.hardware || {};\nconst mods = d.modules || {};\nconst issues = [];\n\nconst offline = Object.entries(mods)\n  .filter(([, v]) => !v || v.online !== true)\n  .map(([k]) => k);\nif (offline.length) {\n  issues.push(`🔴 เซอร์วิสออฟไลน์: ${offline.join(', ')}`);\n}\nif (hw.cpu_temp_c != null && Number(hw.cpu_temp_c) >= 75) {\n  issues.push(`🌡️ CPU ร้อนสูง: ${hw.cpu_temp_c}°C (เกณฑ์ >= 75°C)`);\n}\nif (hw.mem_percent != null && Number(hw.mem_percent) >= 90) {\n  issues.push(`🧠 RAM สูงมาก: ${hw.mem_percent}% (${hw.mem_used_gb}/${hw.mem_total_gb} GB)`);\n}\nif (hw.disk_percent != null && Number(hw.disk_percent) >= 88) {\n  issues.push(`💾 พื้นที่ microSD ใกล้เต็ม: ${hw.disk_percent}% (${hw.disk_used_gb}/${hw.disk_total_gb} GB)`);\n}\n\nconst alert = issues.length > 0;\nconst text = alert\n  ? `⚠️ <b>OrbitPi Health Alert</b>\\n\\n${issues.join('\\n')}\\n\\n📊 CPU: ${hw.cpu_temp_c ?? '--'}°C | RAM: ${hw.mem_percent ?? '--'}% | Disk: ${hw.disk_percent ?? '--'}%\\n🔗 http://100.114.148.34:8090/`\n  : 'OK';\n\nreturn [{ json: { alert, text, offline, cpu_temp_c: hw.cpu_temp_c } }];"
+      },
+      "id": "eval-health",
+      "name": "Evaluate Health Thresholds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-alert",
+              "leftValue": "={{ $json.alert }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-alert",
+      "name": "Has Alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [940, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.TELEGRAM_CHAT_ID, text: $json.text, parse_mode: 'HTML', disable_web_page_preview: true }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "send-telegram-alert",
+      "name": "Send Telegram Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1180, 240]
+    }
+  ],
+  "connections": {
+    "Every 15 Minutes": {
+      "main": [[{ "node": "Fetch OrbitPi Overview", "type": "main", "index": 0 }]]
+    },
+    "Fetch OrbitPi Overview": {
+      "main": [[{ "node": "Evaluate Health Thresholds", "type": "main", "index": 0 }]]
+    },
+    "Evaluate Health Thresholds": {
+      "main": [[{ "node": "Has Alert?", "type": "main", "index": 0 }]]
+    },
+    "Has Alert?": {
+      "main": [[{ "node": "Send Telegram Alert", "type": "main", "index": 0 }], []]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Bangkok",
+    "executionOrder": "v1"
+  }
+}

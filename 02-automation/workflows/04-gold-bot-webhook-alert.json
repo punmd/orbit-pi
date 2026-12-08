@@ -1,0 +1,72 @@
+{
+  "id": "orbitpi-wf-04-gold-alert",
+  "name": "OrbitPi — Gold Trading Bot & Webhook Alert",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "orbitpi-gold-alert",
+        "responseMode": "responseNode"
+      },
+      "id": "webhook-gold",
+      "name": "Gold Bot / TradingView Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst b = raw.body || raw || {};\nconst esc = (s) => String(s ?? '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst side = String(b.side || b.action || b.signal || 'INFO').toUpperCase();\nconst icon = side.includes('BUY') ? '🟢' : (side.includes('SELL') ? '🔴' : '🥇');\nconst lines = [\n  `${icon} <b>OrbitPi Gold Bot Alert</b>`,\n  '',\n  `📌 <b>Symbol:</b> ${esc(b.symbol || 'XAUUSD')} (${esc(side)})`,\n  `💵 <b>Price:</b> ${esc(b.price ?? b.entry_price ?? '-')}`\n];\nif (b.sl != null || b.tp != null) lines.push(`🎯 <b>SL / TP:</b> ${esc(b.sl ?? '-')} / ${esc(b.tp ?? '-')}`);\nif (b.pnl_usd != null) lines.push(`📈 <b>PnL:</b> $${esc(b.pnl_usd)}`);\nif (b.reason || b.message) lines.push(`📝 <b>Note:</b> ${esc(b.reason || b.message)}`);\nlines.push('🔗 http://100.114.148.34:8070/');\nreturn [{ json: { text: lines.join('\\n') } }];"
+      },
+      "id": "format-gold",
+      "name": "Format Gold Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.TELEGRAM_CHAT_ID, text: $json.text, parse_mode: 'HTML', disable_web_page_preview: true }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "send-telegram-gold",
+      "name": "Send Telegram Gold Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, forwarded: true }) }}"
+      },
+      "id": "respond-gold",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [940, 300]
+    }
+  ],
+  "connections": {
+    "Gold Bot / TradingView Webhook": {
+      "main": [[{ "node": "Format Gold Alert", "type": "main", "index": 0 }]]
+    },
+    "Format Gold Alert": {
+      "main": [[{ "node": "Send Telegram Gold Alert", "type": "main", "index": 0 }]]
+    },
+    "Send Telegram Gold Alert": {
+      "main": [[{ "node": "Respond OK", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Bangkok",
+    "executionOrder": "v1"
+  }
+}

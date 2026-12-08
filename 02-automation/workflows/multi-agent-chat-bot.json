@@ -1,17 +1,84 @@
 {
-  "name": "OrbitPi — Telegram to Multi-Agent Command Hub",
+  "id": "orbitpi-wf-05-chat-bot",
+  "name": "OrbitPi — Telegram Bot & Adblock Whitelist Controller",
+  "active": false,
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
         "path": "orbitpi-agent-chat",
-        "responseMode": "lastNode"
+        "responseMode": "responseNode"
       },
       "id": "webhook-in",
-      "name": "Chat Bot Webhook (Telegram / LINE)",
+      "name": "Telegram / Chat Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [240, 300]
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst body = raw.body || raw || {};\nconst tgMsg = body.message || {};\nconst text = String(tgMsg.text || body.text || (typeof body.message === 'string' ? body.message : '') || 'เช็กสถานะระบบทั้งหมด').trim();\nconst chatId = String((tgMsg.chat && tgMsg.chat.id) || body.chat_id || $env.TELEGRAM_CHAT_ID || '');\nconst wlMatch = text.match(/^\\/?whitelist\\s+([a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})$/i);\nreturn [{ json: { text, chatId, isWhitelist: Boolean(wlMatch), domain: wlMatch ? wlMatch[1].toLowerCase() : '' } }];"
+      },
+      "id": "parse-cmd",
+      "name": "Parse Chat / Whitelist Command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-wl",
+              "leftValue": "={{ $json.isWhitelist }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-whitelist",
+      "name": "Is /whitelist?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8053/whitelist",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.ADBLOCK_ADMIN_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ domain: $json.domain }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "call-adblock-wl",
+      "name": "Add Adblock Whitelist",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 180]
     },
     {
       "parameters": {
@@ -27,34 +94,85 @@
           ]
         },
         "sendBody": true,
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "message",
-              "value": "={{ $json.body.message || $json.body.text || 'เช็กสถานะระบบทั้งหมด' }}"
-            }
-          ]
-        },
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: $json.text }) }}",
         "options": {
-          "timeout": 20000
+          "timeout": 30000
         }
       },
-      "id": "call-multi-agents",
+      "id": "call-multi-agent",
       "name": "Call OrbitPi Multi-Agent Hub",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [520, 300]
+      "position": [900, 420]
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $('Parse Chat / Whitelist Command').first().json;\nconst res = $input.first().json || {};\nconst reply = parsed.isWhitelist\n  ? `✅ ยกเว้นโดเมน ${parsed.domain} บน OrbitPi DNS Ad Blocker เรียบร้อยแล้ว`\n  : String(res.reply || JSON.stringify(res));\nreturn [{ json: { chatId: parsed.chatId, reply: reply.slice(0, 3950) } }];"
+      },
+      "id": "build-reply",
+      "name": "Build Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chatId, text: $json.reply }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "send-telegram-reply",
+      "name": "Reply on Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1360, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, reply: $('Build Reply').first().json.reply }) }}"
+      },
+      "id": "respond-chat",
+      "name": "Respond Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1580, 300]
     }
   ],
   "connections": {
-    "Chat Bot Webhook (Telegram / LINE)": {
-      "main": [[{ "node": "Call OrbitPi Multi-Agent Hub", "type": "main", "index": 0 }]]
+    "Telegram / Chat Webhook": {
+      "main": [[{ "node": "Parse Chat / Whitelist Command", "type": "main", "index": 0 }]]
+    },
+    "Parse Chat / Whitelist Command": {
+      "main": [[{ "node": "Is /whitelist?", "type": "main", "index": 0 }]]
+    },
+    "Is /whitelist?": {
+      "main": [
+        [{ "node": "Add Adblock Whitelist", "type": "main", "index": 0 }],
+        [{ "node": "Call OrbitPi Multi-Agent Hub", "type": "main", "index": 0 }]
+      ]
+    },
+    "Add Adblock Whitelist": {
+      "main": [[{ "node": "Build Reply", "type": "main", "index": 0 }]]
+    },
+    "Call OrbitPi Multi-Agent Hub": {
+      "main": [[{ "node": "Build Reply", "type": "main", "index": 0 }]]
+    },
+    "Build Reply": {
+      "main": [[{ "node": "Reply on Telegram", "type": "main", "index": 0 }]]
+    },
+    "Reply on Telegram": {
+      "main": [[{ "node": "Respond Webhook", "type": "main", "index": 0 }]]
     }
   },
-  "active": false,
   "settings": {
-    "executionOrder": "v1",
-    "saveDataErrorExecution": "all",
-    "saveDataSuccessExecution": "none"
+    "timezone": "Asia/Bangkok",
+    "executionOrder": "v1"
   }
 }

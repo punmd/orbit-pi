@@ -8,6 +8,8 @@ services:
     cpus: 1.0
     ports:
       - "5678:5678"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       - TZ=${TZ:-Asia/Bangkok}
       - GENERIC_TIMEZONE=${TZ:-Asia/Bangkok}
@@ -18,8 +20,14 @@ services:
       - N8N_SECURE_COOKIE=${N8N_SECURE_COOKIE:-false}
       - N8N_PUSH_BACKEND=${N8N_PUSH_BACKEND:-sse}
       - N8N_PROXY_HOPS=${N8N_PROXY_HOPS:-1}
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
       - WEBHOOK_URL=${WEBHOOK_URL:-http://localhost:5678/n8n/}
       - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      # OrbitPi Notification & Integration Keys
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - ADBLOCK_ADMIN_KEY=${ADBLOCK_ADMIN_KEY:-}
+      - AGENT_HUB_API_KEY=${AGENT_HUB_API_KEY:-}
       # SD-Card Protection: Aggressive execution pruning & minimal logging
       - EXECUTIONS_DATA_PRUNE=${EXECUTIONS_DATA_PRUNE:-true}
       - EXECUTIONS_DATA_MAX_AGE=${EXECUTIONS_DATA_MAX_AGE:-72}
@@ -30,6 +38,7 @@ services:
       - N8N_VERSION_NOTIFICATIONS_ENABLED=false
     volumes:
       - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/automation/n8n:/home/node/.n8n
+      - ./workflows:/workflows:ro
     tmpfs:
       - /tmp
     logging:

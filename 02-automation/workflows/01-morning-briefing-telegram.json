@@ -1,0 +1,80 @@
+{
+  "id": "orbitpi-wf-01-briefing",
+  "name": "OrbitPi — Morning Briefing Telegram (06:35)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "35 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "cron-briefing",
+      "name": "Daily 06:35 Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://host.docker.internal:8080/data.json",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "fetch-briefing",
+      "name": "Fetch Morning Briefing JSON",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst summary = d.summary || {};\nconst indices = (d.markets && d.markets.indices) || [];\nconst mktLines = indices.filter(m => m.ok).slice(0, 5).map(m => {\n  const sign = m.change_pct >= 0 ? '+' : '';\n  const arrow = m.change_pct >= 0 ? '🟢' : '🔴';\n  return `${arrow} <b>${esc(m.label)}</b>: ${Number(m.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${esc(m.unit)} (${sign}${Number(m.change_pct).toFixed(2)}%)`;\n});\nconst secLines = (summary.sections || []).slice(0, 6).map(sec => {\n  const first = (sec.bullets || [])[0] || '';\n  return `• <b>${esc(sec.category)}</b>: ${esc(first)}`;\n});\nlet text = `☀️ <b>OrbitPi Morning Briefing</b> (${esc(d.generated_at || '')})\\n\\n`;\nif (summary.headline) text += `📰 <b>${esc(summary.headline)}</b>\\n\\n`;\nif (mktLines.length) text += `📊 <b>ตลาดการเงิน</b>\\n${mktLines.join('\\n')}\\n\\n`;\nif (secLines.length) text += `📌 <b>ไฮไลต์ข่าวเช้า</b>\\n${secLines.join('\\n')}\\n\\n`;\ntext += `🎧 ฟังเสียงสรุปข่าว: http://100.114.148.34:8080/`;\nif (text.length > 3950) text = text.slice(0, 3940) + '...';\nreturn [{ json: { text } }];"
+      },
+      "id": "format-briefing",
+      "name": "Format Telegram Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.TELEGRAM_CHAT_ID, text: $json.text, parse_mode: 'HTML', disable_web_page_preview: true }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "send-telegram-briefing",
+      "name": "Send Telegram Briefing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 300]
+    }
+  ],
+  "connections": {
+    "Daily 06:35 Trigger": {
+      "main": [[{ "node": "Fetch Morning Briefing JSON", "type": "main", "index": 0 }]]
+    },
+    "Fetch Morning Briefing JSON": {
+      "main": [[{ "node": "Format Telegram Digest", "type": "main", "index": 0 }]]
+    },
+    "Format Telegram Digest": {
+      "main": [[{ "node": "Send Telegram Briefing", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Bangkok",
+    "executionOrder": "v1"
+  }
+}
