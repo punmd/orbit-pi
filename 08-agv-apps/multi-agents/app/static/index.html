@@ -191,8 +191,8 @@
     .kpi-foot { font-size: 12px; color: var(--fg2); line-height: 1.45; }
 
     /* Embedded App Viewer (single clean scrollbar, zero double-scroll) */
-    body.embed-mode { height: 100vh; overflow: hidden; }
-    body.embed-mode .main { height: calc(100vh - 32px); min-height: 0; overflow: hidden; }
+    body.embed-mode { height: 100vh; height: 100dvh; overflow: hidden; }
+    body.embed-mode .main { height: calc(100vh - 32px); height: calc(100dvh - 32px); min-height: 0; overflow: hidden; }
     .embed-wrap { display: none; flex: 1; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
     .embed-wrap.active { display: flex; }
     .embed-bar { padding: 10px 16px; border-radius: 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
@@ -236,14 +236,55 @@
     }
     .toast.show { display: block; }
 
+    /* Mobile Drawer Controls */
+    .mobile-menu-btn, .close-menu-btn { display: none; }
+    .sidebar-backdrop {
+      display: none; position: fixed; inset: 0; z-index: 140;
+      background: rgba(0, 0, 0, 0.52); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    }
+    .sidebar-backdrop.open { display: block; }
+
     @media (max-width: 1100px) { .span-7, .span-5 { grid-column: span 12; } .span-4 { grid-column: span 6; } .tiles { grid-template-columns: 1fr 1fr; } }
-    @media (max-width: 860px) { body { padding: 10px; } .sidebar { display: none; } .span-4 { grid-column: span 12; } }
-    @media (max-width: 640px) { .tiles { grid-template-columns: 1fr; } }
+    @media (max-width: 860px) {
+      body { padding: 10px; }
+      body.embed-mode .main { height: calc(100dvh - 20px); }
+      .mobile-menu-btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 42px; height: 42px; padding: 0; flex-shrink: 0;
+      }
+      .close-menu-btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--glass-border);
+        background: var(--glass-chip); color: var(--fg); cursor: pointer;
+      }
+      .sidebar {
+        position: fixed; top: 10px; left: 10px; bottom: 10px;
+        width: min(292px, 84vw); height: auto; max-height: calc(100dvh - 20px);
+        z-index: 150; overflow-y: auto;
+        transform: translateX(calc(-100% - 24px));
+        transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .sidebar.open { transform: translateX(0); }
+      .span-4 { grid-column: span 12; }
+    }
+    @media (max-width: 640px) {
+      .topbar { padding: 12px 14px; gap: 10px; }
+      .topbar h1 { font-size: 18px !important; }
+      .cmd-trigger { min-width: 0; width: 100%; flex-basis: 100%; order: 3; }
+      .kbd { display: none; }
+      .gauges svg { width: 92px; height: 92px; }
+      .spark-box { flex-direction: column; align-items: flex-start; }
+      .spark-box svg { width: 100%; }
+      .tiles { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="closeMobileMenu()" aria-hidden="true"></div>
+
   <!-- Sidebar -->
-  <aside class="sidebar">
+  <aside id="sidebarDrawer" class="sidebar">
     <div>
       <div class="brand">
         <div class="brand-left serif">
@@ -252,7 +293,12 @@
           </svg>
           OrbitPi
         </div>
-        <span class="mono" style="font-size:10.5px; color:var(--accent);">OS</span>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="mono" style="font-size:10.5px; color:var(--accent);">OS</span>
+          <button id="closeMenuBtn" type="button" class="close-menu-btn" onclick="closeMobileMenu()" aria-label="ปิดเมนู">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
       </div>
 
       <div class="nav-list">
@@ -279,9 +325,14 @@
   <!-- Main -->
   <div class="main">
     <header class="glass topbar">
-      <div>
-        <div style="font-size:10.5px; color:var(--accent); font-weight:600; letter-spacing:0.06em;">ORBITPI CONTROL CENTER • 24/7</div>
-        <h1 class="serif" style="font-size:22px; font-weight:500;">สวัสดีครับ, ศูนย์ควบคุม OrbitPi</h1>
+      <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+        <button id="mobileMenuBtn" type="button" class="pill-btn mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="เปิดเมนูโมดูล">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div>
+          <div style="font-size:10.5px; color:var(--accent); font-weight:600; letter-spacing:0.06em;">ORBITPI CONTROL CENTER • 24/7</div>
+          <h1 class="serif" style="font-size:22px; font-weight:500;">สวัสดีครับ, ศูนย์ควบคุม OrbitPi</h1>
+        </div>
       </div>
 
       <button type="button" class="cmd-trigger" onclick="openCmdPalette()">
@@ -486,7 +537,21 @@
     updateClock();
     setInterval(updateClock, 15000);
 
+    function openMobileMenu() {
+      document.getElementById('sidebarDrawer')?.classList.add('open');
+      document.getElementById('sidebarBackdrop')?.classList.add('open');
+    }
+    function closeMobileMenu() {
+      document.getElementById('sidebarDrawer')?.classList.remove('open');
+      document.getElementById('sidebarBackdrop')?.classList.remove('open');
+    }
+    function toggleMobileMenu() {
+      const el = document.getElementById('sidebarDrawer');
+      if (el?.classList.contains('open')) closeMobileMenu(); else openMobileMenu();
+    }
+
     function switchTab(tab) {
+      closeMobileMenu();
       activeEmbedPort = null;
       document.body.classList.remove('embed-mode');
       const isHome = tab === 'home';
@@ -500,6 +565,7 @@
 
     let activeEmbedBaseUrl = '';
     function openEmbed(name, port, path, sameOrigin = false) {
+      closeMobileMenu();
       activeEmbedPort = port;
       const baseUrl = sameOrigin ? path : `http://${host}:${port}${path}`;
       const sep = baseUrl.includes('?') ? '&' : '?';
