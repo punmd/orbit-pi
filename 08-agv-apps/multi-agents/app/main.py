@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import Any, Deque, Dict, Optional
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.config import HubConfig
@@ -149,7 +149,7 @@ async def system_overview():
             _probe_json(client, f"{cfg.adblock_url}/stats"),
             _probe_http(client, cfg.pos_url),
             _probe_json(client, f"{cfg.trading_url}/status"),
-            _probe_http(client, "http://127.0.0.1:5678"),
+            _probe_http(client, "http://127.0.0.1:5678/n8n/healthz"),
             _probe_http(client, "http://127.0.0.1:9000"),
             _probe_http(client, "http://127.0.0.1:8085"),
             _probe_http(client, "http://127.0.0.1:8080"),
@@ -236,3 +236,77 @@ async def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)
 def reset_chat_memory():
     clear_memory()
     return {"cleared": True}
+
+
+_HOP_BY_HOP = {
+    "connection",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailers",
+    "transfer-encoding",
+    "upgrade",
+    "content-encoding",
+    "content-length",
+    "host",
+}
+
+
+@app.get("/n8n")
+async def n8n_root_redirect():
+    return RedirectResponse(url="/n8n/", status_code=307)
+
+
+@app.api_route("/n8n/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
+async def proxy_n8n(path: str, request: Request):
+    """Same-origin reverse proxy for n8n (/n8n/) so iframe embedding passes X-Frame-Options: SAMEORIGIN."""
+    target_url = f"http://127.0.0.1:5678/n8n/{path}"
+    if request.url.query:
+        target_url = f"{target_url}?{request.url.query}"
+
+    fwd_headers = {
+        k: v for k, v in request.headers.items()
+        if k.lower() not in _HOP_BY_HOP
+    }
+    fwd_headers["X-Forwarded-Host"] = request.headers.get("host", "")
+    fwd_headers["X-Forwarded-Proto"] = request.url.scheme
+    if request.client:
+        fwd_headers["X-Forwarded-For"] = request.client.host
+
+    accept_hdr = request.headers.get("accept", "").lower()
+    is_sse = "text/event-stream" in accept_hdr or path.rstrip("/") == "rest/push"
+
+    if is_sse:
+        client = httpx.AsyncClient(timeout=None, follow_redirects=False)
+        req = client.build_request(request.method, target_url, headers=fwd_headers)
+        upstream = await client.send(req, stream=True)
+
+        async def _sse_stream():
+            try:
+                async for chunk in upstream.aiter_bytes():
+                    yield chunk
+            finally:
+                await upstream.aclose()
+                await client.aclose()
+
+        resp = StreamingResponse(_sse_stream(), status_code=upstream.status_code)
+        for k, v in upstream.headers.multi_items():
+            if k.lower() not in _HOP_BY_HOP:
+                resp.headers.append(k, v)
+        return resp
+
+    body = await request.body()
+    async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+        upstream = await client.request(
+            request.method,
+            target_url,
+            headers=fwd_headers,
+            content=body,
+        )
+
+    resp = Response(content=upstream.content, status_code=upstream.status_code)
+    for k, v in upstream.headers.multi_items():
+        if k.lower() not in _HOP_BY_HOP:
+            resp.headers.append(k, v)
+    return resp

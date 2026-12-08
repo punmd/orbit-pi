@@ -499,9 +499,9 @@
     }
 
     let activeEmbedBaseUrl = '';
-    function openEmbed(name, port, path) {
+    function openEmbed(name, port, path, sameOrigin = false) {
       activeEmbedPort = port;
-      const baseUrl = `http://${host}:${port}${path}`;
+      const baseUrl = sameOrigin ? path : `http://${host}:${port}${path}`;
       const sep = baseUrl.includes('?') ? '&' : '?';
       document.body.classList.add('embed-mode');
       document.getElementById('viewHome').style.display = 'none';
@@ -510,13 +510,13 @@
       document.getElementById('navHome').classList.remove('active');
       document.getElementById('navChat').classList.remove('active');
       document.getElementById('embedTitle').textContent = name;
-      document.getElementById('embedUrlTag').textContent = `:${port}${path}`;
+      document.getElementById('embedUrlTag').textContent = sameOrigin ? path : `:${port}${path}`;
       document.getElementById('embedExtLink').href = baseUrl;
       const frame = document.getElementById('embedFrame');
       frame.onload = () => syncEmbedTheme(document.documentElement.getAttribute('data-theme') || 'dark');
       if (activeEmbedBaseUrl !== baseUrl) {
         activeEmbedBaseUrl = baseUrl;
-        frame.src = `${baseUrl}${sep}v=${Date.now()}`;
+        frame.src = sameOrigin ? baseUrl : `${baseUrl}${sep}v=${Date.now()}`;
       }
       document.querySelectorAll('#serviceNav .nav-item').forEach(el => {
         el.classList.toggle('active', Number(el.dataset.port) === port);
@@ -526,8 +526,12 @@
     function reloadEmbed() {
       const frame = document.getElementById('embedFrame');
       if (activeEmbedBaseUrl) {
-        const sep = activeEmbedBaseUrl.includes('?') ? '&' : '?';
-        frame.src = `${activeEmbedBaseUrl}${sep}v=${Date.now()}`;
+        if (activeEmbedBaseUrl.startsWith('/')) {
+          frame.src = activeEmbedBaseUrl;
+        } else {
+          const sep = activeEmbedBaseUrl.includes('?') ? '&' : '?';
+          frame.src = `${activeEmbedBaseUrl}${sep}v=${Date.now()}`;
+        }
       }
     }
 
@@ -559,7 +563,7 @@
       { name: 'Morning Briefing', port: 8080, path: '/', key: 'briefing_web' },
       { name: 'Self-Hosted POS', port: 8060, path: '/', key: 'pos' },
       { name: 'Gold Trading Bot', port: 8070, path: '/', key: 'trading' },
-      { name: 'n8n Automation', port: 5678, path: '/', key: 'n8n' },
+      { name: 'n8n Automation', port: 5678, path: '/n8n/', sameOrigin: true, key: 'n8n' },
       { name: 'Portainer Docker', port: 9000, path: '/', key: 'portainer' },
       { name: 'FileBrowser Cloud', port: 8085, path: '/', key: 'filebrowser' },
       { name: 'Ad Blocker Stats', port: 8053, path: '/stats', key: 'adblock' }
@@ -568,7 +572,7 @@
     function renderSidebar(mods) {
       document.getElementById('serviceNav').innerHTML = serviceDefs.map(s => {
         const ok = mods?.[s.key]?.online;
-        return `<button type="button" class="nav-item ${activeEmbedPort === s.port ? 'active' : ''}" data-port="${s.port}" onclick="openEmbed('${s.name}', ${s.port}, '${s.path}')">
+        return `<button type="button" class="nav-item ${activeEmbedPort === s.port ? 'active' : ''}" data-port="${s.port}" onclick="openEmbed('${s.name}', ${s.port}, '${s.path}', ${Boolean(s.sameOrigin)})">
           <span class="nav-item-left"><span class="dot ${ok === false ? 'off' : ''}"></span> ${s.name}</span>
           <span class="mono port-tag">:${s.port}</span>
         </button>`;
@@ -673,7 +677,7 @@
     function renderCmdList(q) {
       const low = q.toLowerCase();
       const rows = serviceDefs.filter(s => s.name.toLowerCase().includes(low))
-        .map(s => `<div class="modal-item" onclick="closeCmdPalette(); openEmbed('${s.name}', ${s.port}, '${s.path}')"><span>เปิด ${s.name}</span><span class="mono">:${s.port}</span></div>`);
+        .map(s => `<div class="modal-item" onclick="closeCmdPalette(); openEmbed('${s.name}', ${s.port}, '${s.path}', ${Boolean(s.sameOrigin)})"><span>เปิด ${s.name}</span><span class="mono">:${s.port}</span></div>`);
       if (q.trim()) {
         rows.unshift(`<div class="modal-item" style="color:var(--accent);" onclick="askFromCmd()"><span>ถาม AI Multi-Agents: "${q}"</span><span>Enter ↵</span></div>`);
       }
