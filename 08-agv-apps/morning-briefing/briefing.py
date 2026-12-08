@@ -453,7 +453,8 @@ def generate_executive_summary(
         "ตอบกลับเป็น JSON เท่านั้นตามโครงสร้างนี้:\n"
         '{"headline": "ประโยคสรุปภาพรวมเช้านี้ 1 ประโยค", '
         '"sections": [{"id": "id_ของหมวด", "category": "ชื่อหมวดตามที่กำหนด", "bullets": ["สรุปสั้นๆ ข้อ 1", "ข้อ 2"]}], '
-        '"voice_chapters": [{"id": "intro", "title": "ภาพรวมตลาด", "text": "สวัสดีครับ ขอต้อนรับเข้าสู่สรุปข่าวเช้า ออร์บิทพาย..."}, {"id": "thai_news", "title": "ข่าวไทย", "text": "ต่อกันที่ข่าวในประเทศครับ..."}]}\n\n'
+        '"voice_chapters": [{"id": "intro", "title": "ภาพรวมตลาด", "text": "สวัสดีครับ ขอต้อนรับเข้าสู่สรุปข่าวเช้า ออร์บิทพาย..."}, {"id": "thai_news", "title": "ข่าวไทย", "text": "ต่อกันที่ข่าวในประเทศครับ..."}]}\n'
+        'หมายเหตุ: ใน voice_chapters ต้องระบุทั้ง id และ title ภาษาไทยตรงตามหมวดหมู่ให้ครบทุกหมวด\n\n'
         f"Required Categories: {json.dumps(cat_spec, ensure_ascii=False)}\n"
         f"Markets: {json.dumps(markets, ensure_ascii=False)}\n"
         f"News: {json.dumps(compact_news, ensure_ascii=False)}\n"
@@ -462,20 +463,34 @@ def generate_executive_summary(
 
     def _finalize_ai_result(model_used: str, parsed: Dict[str, Any]) -> Dict[str, Any]:
         fallback_chs = build_voice_chapters(markets, parsed["sections"], parsed["headline"])
+        cat_title_map: Dict[str, str] = {"intro": "ภาพรวมตลาด"}
+        for c in categories:
+            cat_title_map[c["id"]] = c["title"]
+        for sec in parsed.get("sections", []):
+            if sec.get("id") and sec.get("category"):
+                cat_title_map.setdefault(str(sec["id"]), str(sec["category"]))
+
         raw_chs = parsed.get("voice_chapters")
         if isinstance(raw_chs, list) and len(raw_chs) >= 3:
             chapters: List[Dict[str, Any]] = []
             for ch in raw_chs:
                 txt = _normalize_for_speech(str(ch.get("text") or ""))
-                if txt:
-                    chapters.append({
-                        "id": str(ch.get("id") or f"ch_{len(chapters)}"),
-                        "title": str(ch.get("title") or "ข่าวเด่น"),
-                        "text": txt,
-                    })
+                if not txt:
+                    continue
+                cid = str(ch.get("id") or f"ch_{len(chapters)}")
+                raw_title = str(ch.get("title") or "").strip()
+                mapped_title = cat_title_map.get(cid, "")
+                title = raw_title if (raw_title and raw_title != "ข่าวเด่น") else (mapped_title or "ข่าวเด่น")
+                chapters.append({
+                    "id": cid,
+                    "title": title,
+                    "text": txt,
+                })
             # Guarantee sign-off & coverage if short
             if len(chapters) < 3:
                 chapters = fallback_chs
+            elif not any(k in chapters[-1]["text"] for k in ("จบการรายงาน", "ขอให้เป็นวันที่ดี", "ขอบคุณที่ติดตาม")):
+                chapters[-1]["text"] = chapters[-1]["text"] + "\nจบการรายงานข่าวเช้านี้แล้วครับ ขอให้เป็นวันที่ดีนะครับ"
         else:
             chapters = fallback_chs
         return {
