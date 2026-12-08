@@ -300,6 +300,48 @@ _HOP_BY_HOP = {
 }
 
 
+@app.get("/portainer")
+async def portainer_root_redirect():
+    return RedirectResponse(url="/portainer/", status_code=307)
+
+
+@app.api_route("/portainer/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
+async def proxy_portainer(path: str, request: Request):
+    """Same-origin reverse proxy for Portainer (/portainer/ -> :9000/) allowing Control Center iframe."""
+    target_url = f"http://127.0.0.1:9000/{path}"
+    if request.url.query:
+        target_url = f"{target_url}?{request.url.query}"
+
+    fwd_headers = {
+        k: v for k, v in request.headers.items()
+        if k.lower() not in _HOP_BY_HOP
+    }
+    fwd_headers["X-Forwarded-Host"] = request.headers.get("host", "")
+    fwd_headers["X-Forwarded-Proto"] = request.url.scheme
+    if request.client:
+        fwd_headers["X-Forwarded-For"] = request.client.host
+
+    body = await request.body()
+    async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+        upstream = await client.request(
+            request.method,
+            target_url,
+            headers=fwd_headers,
+            content=body,
+        )
+
+    strip_headers = _HOP_BY_HOP | {"content-security-policy", "x-frame-options"}
+    resp = Response(content=upstream.content, status_code=upstream.status_code)
+    for k, v in upstream.headers.multi_items():
+        lk = k.lower()
+        if lk in strip_headers:
+            continue
+        if lk == "location" and v.startswith("/") and not v.startswith("/portainer/"):
+            v = f"/portainer{v}"
+        resp.headers.append(k, v)
+    return resp
+
+
 @app.get("/n8n")
 async def n8n_root_redirect():
     return RedirectResponse(url="/n8n/", status_code=307)
