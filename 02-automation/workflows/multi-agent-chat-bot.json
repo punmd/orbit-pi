@@ -10,6 +10,7 @@
         "responseMode": "responseNode"
       },
       "id": "webhook-in",
+      "webhookId": "orbitpi-agent-chat",
       "name": "Telegram / Chat Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,

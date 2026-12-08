@@ -21,6 +21,7 @@ services:
       - N8N_PUSH_BACKEND=${N8N_PUSH_BACKEND:-sse}
       - N8N_PROXY_HOPS=${N8N_PROXY_HOPS:-1}
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - N8N_RUNNERS_GRANT_TOKEN_TTL=120
       - WEBHOOK_URL=${WEBHOOK_URL:-http://localhost:5678/n8n/}
       - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
       # OrbitPi Notification & Integration Keys (Telegram Forum Supergroup + Topics)

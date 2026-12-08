@@ -10,6 +10,7 @@
         "responseMode": "responseNode"
       },
       "id": "webhook-gold",
+      "webhookId": "orbitpi-gold-alert",
       "name": "Gold Bot / TradingView Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
