@@ -169,9 +169,9 @@
     }
 
     /* Quick Control Tiles (macOS Control Center style) */
-    .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; }
+    .tiles { display: grid; grid-template-columns: 1fr; gap: 12px; flex: 1; }
     .tile {
-      padding: 13px 14px; border-radius: 18px; min-height: 102px;
+      padding: 15px 16px; border-radius: 18px; min-height: 102px;
       background: var(--glass-chip); border: 1px solid var(--glass-border); box-shadow: var(--glass-spec);
       display: flex; flex-direction: column; justify-content: space-between; gap: 5px;
       text-align: left; color: var(--fg); cursor: pointer; font-family: inherit;
@@ -236,8 +236,9 @@
     }
     .toast.show { display: block; }
 
-    @media (max-width: 1100px) { .span-7, .span-5 { grid-column: span 12; } .span-4 { grid-column: span 6; } }
+    @media (max-width: 1100px) { .span-7, .span-5 { grid-column: span 12; } .span-4 { grid-column: span 6; } .tiles { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 860px) { body { padding: 10px; } .sidebar { display: none; } .span-4 { grid-column: span 12; } }
+    @media (max-width: 640px) { .tiles { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -347,7 +348,7 @@
         </div>
       </section>
 
-      <!-- macOS Quick Controls 2x2 -->
+      <!-- macOS Quick Controls -->
       <section class="glass card-pad span-5">
         <div class="card-head">
           <span class="card-title">Quick Controls (1-Click)</span>
@@ -358,18 +359,6 @@
             <span id="tileAdKicker" class="mono tile-kicker" style="color:var(--green);">ON • --</span>
             <span class="tile-name">DNS Ad Blocker</span>
             <span id="tileAdSub" class="tile-sub">ช่วยบล็อกโฆษณาทั้งวงแลน &amp; มือถือ — กดเพื่อเปิด/ปิดทันที</span>
-          </button>
-
-          <button type="button" class="tile" onclick="openEmbed('Remote Control', 8040, '/')">
-            <span class="mono tile-kicker" style="color:var(--accent);">REMOTE &amp; VPN (<span id="tileHostSub">192.168.1.11</span>)</span>
-            <span class="tile-name">Remote &amp; Exit Node</span>
-            <span class="tile-sub">เปิดหน้าคุม PC ระยะไกล และใช้ Tailscale VPN ผ่านเน็ตบ้าน</span>
-          </button>
-
-          <button type="button" class="tile" onclick="triggerWoL()">
-            <span class="mono tile-kicker" style="color:var(--fg2);">WAKE-ON-LAN</span>
-            <span class="tile-name">ปลุกเปิด PC บ้าน</span>
-            <span class="tile-sub">ส่งคลื่นสั่งเปิดคอม (legion5pro) จากระยะไกล 1 คลิก</span>
           </button>
 
           <button type="button" class="tile" onclick="triggerPosBackup()">
@@ -462,7 +451,6 @@
 
   <script>
     const host = window.location.hostname || '127.0.0.1';
-    document.getElementById('tileHostSub').textContent = host;
     let activeEmbedPort = null;
 
     const savedTheme = localStorage.getItem('orbitpi-theme') || 'dark';
@@ -571,7 +559,6 @@
       { name: 'Morning Briefing', port: 8080, path: '/', key: 'briefing_web' },
       { name: 'Self-Hosted POS', port: 8060, path: '/', key: 'pos' },
       { name: 'Gold Trading Bot', port: 8070, path: '/', key: 'trading' },
-      { name: 'Remote Control', port: 8040, path: '/', key: 'remote' },
       { name: 'n8n Automation', port: 5678, path: '/', key: 'n8n' },
       { name: 'Portainer Docker', port: 9000, path: '/', key: 'portainer' },
       { name: 'FileBrowser Cloud', port: 8085, path: '/', key: 'filebrowser' },
@@ -665,13 +652,6 @@
         showToast(res.enabled ? 'เปิด DNS Ad Blocker แล้ว' : 'ปิด DNS Ad Blocker ชั่วคราวแล้ว');
         loadOverview();
       } catch (e) { showToast('สลับ Ad Blocker ไม่สำเร็จ'); }
-    }
-
-    async function triggerWoL() {
-      try {
-        const res = await (await fetch('/api/remote/wol', { method: 'POST' })).json();
-        showToast(`ส่งสัญญาณปลุก PC (${res.mac}) เรียบร้อยแล้ว`);
-      } catch (e) { showToast('ส่ง Wake-on-LAN ไม่สำเร็จ'); }
     }
 
     async function triggerPosBackup() {

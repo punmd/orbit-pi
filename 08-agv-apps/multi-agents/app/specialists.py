@@ -1,4 +1,4 @@
-"""Specialist Agents for OrbitPi: Ops/Remote, POS, Market/Trading, and Briefing/Trends."""
+"""Specialist Agents for OrbitPi: Ops/Adblock, POS, Market/Trading, and Briefing/Trends."""
 from __future__ import annotations
 
 import json
@@ -132,7 +132,7 @@ def _load_briefing_json(cfg: HubConfig) -> Dict[str, Any] | None:
 
 
 async def run_ops_agent(message: str, cfg: HubConfig) -> AgentResult:
-    """Handles 03-adblock (stats/reload) and 04-remote (health, WoL, PC metrics)."""
+    """Handles 03-adblock (stats/reload)."""
     msg = message.lower()
     tools: List[str] = []
     data: Dict[str, Any] = {}
@@ -157,22 +157,10 @@ async def run_ops_agent(message: str, cfg: HubConfig) -> AgentResult:
             else:
                 notes.append("Ad Blocker ยังไม่ได้เปิดรันบนเครื่องนี้ (ออฟไลน์)")
 
-    if any(k in msg for k in ("wol", "ปลุก", "เปิดคอม", "เปิด pc")):
-        tools.append("remote:POST /api/wol")
-        headers = {"Authorization": f"Bearer {cfg.remote_token}"} if cfg.remote_token else {}
-        res = await _safe_post(f"{cfg.remote_url}/api/wol", payload={}, headers=headers)
-        data["wol"] = res
-        notes.append("ส่งสัญญาณ Wake-on-LAN ปลุก PC แล้ว" if res["ok"] else f"ส่ง WoL ไม่สำเร็จ ({res['error']})")
-    elif any(k in msg for k in ("remote", "รีโมท", "pc", "คอม", "mqtt", "รถ", "ทั้งหมด", "สถานะ")):
-        tools.append("remote:GET /health")
-        res = await _safe_get(f"{cfg.remote_url}/health")
-        data["remote_health"] = res
-        notes.append("Remote Controller ออนไลน์พร้อมใช้งาน" if res["ok"] else "Remote Controller ยังไม่ได้เปิดรัน (ออฟไลน์)")
-
     return AgentResult(
-        agent="Ops & Remote Agent",
+        agent="Ops & Adblock Agent",
         ok=any(v.get("ok") for v in data.values()) if data else True,
-        summary=" | ".join(notes) if notes else "ตรวจสอบสถานะ Ops & Remote เรียบร้อย",
+        summary=" | ".join(notes) if notes else "ตรวจสอบสถานะ Ops & Adblock เรียบร้อย",
         data=data,
         tools_used=tools,
     )

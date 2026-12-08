@@ -39,7 +39,7 @@ def route_deterministic(message: str) -> List[str]:
     if any(k in msg for k in ("ทั้งหมด", "ภาพรวม", "overview", "status all", "สถานะระบบ")):
         return ["briefing", "market", "pos", "ops"]
 
-    if any(k in msg for k in ("adblock", "dns", "โฆษณา", "บล็อก", "wol", "ปลุก", "เปิดคอม", "remote", "รีโมท", "mqtt", "รถ")):
+    if any(k in msg for k in ("adblock", "dns", "โฆษณา", "บล็อก")):
         selected.append("ops")
     if any(k in msg for k in ("pos", "ยอดขาย", "หน้าร้าน", "สต็อก", "สินค้า", "backup", "สำรอง")):
         selected.append("pos")

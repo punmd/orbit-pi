@@ -22,8 +22,6 @@ class HubConfig:
     )
     adblock_url: str = field(default_factory=lambda: os.getenv("ADBLOCK_API_URL", "http://127.0.0.1:8053").rstrip("/"))
     adblock_admin_key: str = field(default_factory=lambda: os.getenv("ADBLOCK_ADMIN_KEY", "").strip())
-    remote_url: str = field(default_factory=lambda: os.getenv("REMOTE_API_URL", "http://127.0.0.1:8040").rstrip("/"))
-    remote_token: str = field(default_factory=lambda: os.getenv("REMOTE_API_TOKEN", "").strip())
     pos_url: str = field(default_factory=lambda: os.getenv("POS_API_URL", "http://127.0.0.1:8060").rstrip("/"))
     pos_backup_key: str = field(default_factory=lambda: os.getenv("POS_BACKUP_KEY", "").strip())
     supabase_url: str = field(default_factory=lambda: os.getenv("SUPABASE_URL", "").rstrip("/"))

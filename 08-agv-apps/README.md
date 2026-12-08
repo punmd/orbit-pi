@@ -8,7 +8,7 @@
 ## 2. `multi-agents/` — OrbitPi Multi-Agent Command Hub (Module 1B)
 - **Coordinator Agent (`app/orchestrator.py`):** รับคำสั่งภาษาไทย/อังกฤษจาก Web UI (`:8090`) หรือ n8n Telegram/LINE Bot แล้วกระจายงานแบบขนานไปยัง 4 Specialist Agents (รองรับ Gemini AI + Fallback Router Mode)
 - **Specialist Agents (`app/specialists.py`):**
-  1. `Ops & Remote Agent` -> `03-adblock` & `04-remote`
+  1. `Ops & Adblock Agent` -> `03-adblock`
   2. `POS & Business Agent` -> `06-pos`
   3. `Market & Trading Agent` -> `07-trading-bot` & ตลาดจาก Morning Briefing
   4. `Briefing & Trends Agent` -> `morning-briefing/dist/data.json`

@@ -72,7 +72,6 @@ orbit-pi/
 ├── 01-infra/              # Tailscale, Cloudflare Tunnel, CasaOS/Portainer, สคริปต์ตั้งค่า Pi 4 & SD Card Tuning
 ├── 02-automation/         # n8n (24/7), Gotenberg (จำกัด RAM / on-demand), Workflow JSON Templates
 ├── 03-adblock/            # Shared ABP Filter Parser + Go Local DNS Sinkhole + Optional MV3 Browser Extension
-├── 04-remote/             # RustDesk Server (hbbs/hbbr), Mosquitto MQTT, WoL Gateway, Host Agents & Web Controller
 ├── 05-cloud/              # CasaOS config, Samba, FileBrowser, Rclone VFS Cache & Daily Backup Scripts
 ├── 06-pos/                # Self-Hosted POS App, Local Database & Backup Hooks
 ├── 07-trading-bot/        # 24/7 Gold Trading Bot (Python API / TradingView Webhook)
@@ -104,7 +103,7 @@ orbit-pi/
 * **เป้าหมาย:** ระบบ AI Multi-Agents แบบเบาเครื่องสำหรับ Raspberry Pi 4 (ARM64) ทำหน้าที่รับคำสั่งภาษาไทย/อังกฤษจากหน้า Web UI หรือ Telegram/LINE (ผ่าน n8n) แล้วกระจายงานให้ Specialist Agent แต่ละด้านไปเรียก API ของโมดูลต่างๆ ใน OrbitPi พร้อมสรุปผลกลับ
 * **สถาปัตยกรรม (Coordinator + 4 Specialist Agents):**
   1. **Coordinator Agent:** วิเคราะห์เจตนาและแตกงานไปยัง Specialist Agent ที่เกี่ยวข้อง (รองรับ `google-genai` `gemini-2.5-flash` และมี **Fallback Mode** แบบ Deterministic Router ทำงานได้แม้ไม่มี API Key)
-  2. **Ops & Remote Agent:** คุยกับ `03-adblock` (ดูสถิติ/Reload กฎ) และ `04-remote` (WoL ปลุก PC, ดู Telemetry, ส่งคำสั่ง MQTT รถยนต์/IoT)
+  2. **Ops & Adblock Agent:** คุยกับ `03-adblock` (ดูสถิติ/Reload กฎ)
   3. **POS & Business Agent:** คุยกับ `06-pos` (สรุปยอดขายวันนี้, เช็กสินค้าใกล้หมด, สั่ง SQLite Online Backup)
   4. **Market & Trading Agent:** คุยกับ `07-trading-bot` (ดูสถานะบอต/PnL/ประวัติเทรด) และดึงข้อมูลตลาด/ทองคำจาก Morning Briefing
   5. **Briefing & Trends Agent:** อ่าน `morning-briefing/dist/data.json` เพื่อตอบคำถามสรุปข่าวเศรษฐกิจ ไทย โลก เทค และเทรนด์โซเชียลประจำวัน
@@ -115,7 +114,7 @@ orbit-pi/
   * **n8n** (Self-Hosted Docker รัน 24/7, ARM64) ทำหน้าที่เป็นศูนย์กลางประสานงาน (Orchestrator)
   * **Gotenberg** (Docker Container เสริมสำหรับแปลง HTML/Markdown/Word เป็น PDF) — **ต้องจำกัด `mem_limit` หรือรันแบบ On-Demand (Profile)** เพื่อไม่ให้กิน CPU/RAM สูงเกินไปบน Pi 4
 * **บทบาทและ Workflow หลัก:**
-  * **Unified Chat Controller (Telegram / LINE Bot):** ส่งสรุปข่าวเช้าจาก `data.json`, แจ้งเตือนสถานะ/ออเดอร์จากบอทเทรดทอง, แจ้งเตือนเมื่อ Container/Service ล่ม, รับคำสั่ง Whitelist โดเมนของ Ad Blocker และรับคำสั่งรีโมท/Wake-on-LAN
+  * **Unified Chat Controller (Telegram / LINE Bot):** ส่งสรุปข่าวเช้าจาก `data.json`, แจ้งเตือนสถานะ/ออเดอร์จากบอทเทรดทอง, แจ้งเตือนเมื่อ Container/Service ล่ม, และรับคำสั่ง Whitelist โดเมนของ Ad Blocker
   * **Webhook & Scheduler Hub:** รับ Webhook จาก TradingView / Host Agents / POS และตั้งเวลารันสคริปต์ Auto-Backup รายวัน
   * **Automated PDF Generator:** นำ HTML Template มาหยอดข้อมูล (เช่น สรุปยอดขาย POS รายวัน/รายเดือน หรือรายงานสรุปข้อมูล) แล้วส่งให้ Gotenberg แปลงเป็น PDF ส่งเข้าแชตหรือเก็บลง Cloud
 
@@ -131,23 +130,8 @@ orbit-pi/
   * ใช้งานบน Chrome / Edge / Brave (โหลดผ่าน Developer Mode / Load unpacked) สำหรับบล็อกระดับ URL Path และซ่อนกล่องโฆษณาที่ DNS ทำไม่ได้
   * โครงสร้าง: `manifest.json`, `background.js`, `rules.json` (ใช้ `declarativeNetRequest`) + สคริปต์แปลงกฎ ABP เป็น JSON Rules + หน้า Popup UI เปิด-ปิดและยกเว้นโดเมน
 
-### Module 4: Self-Hosted Remote Access Module (`04-remote/`)
-* **เป้าหมาย:** ระบบรีโมทควบคุมและมอนิเตอร์อุปกรณ์ส่วนตัวข้ามเครือข่าย ทะลุ NAT/Firewall/CGNAT ได้เอง 100% แบบแยกโมดูลเพื่อให้รวมเข้ากับ Dashboard หลักได้ทันที
-* **สถาปัตยกรรม 3 ชั้น (3-Layer Architecture):**
-  1. *Network Layer:* **Tailscale / WireGuard** (Private Mesh) + **Cloudflare Tunnel / Reverse SSH / FRP** สำหรับอุปกรณ์ติด CGNAT
-  2. *Host Agent (ฝั่งอุปกรณ์ปลายทาง):* Background Service น้ำหนักเบาเขียนด้วย **Python (FastAPI)**, **Go** หรือ **Rust** รับคำสั่งผ่าน REST API / WebSockets / MQTT ดึง Telemetry และสตรีมภาพหน้าจอ
-  3. *Client / Controller:* Web Dashboard (HTML/JS/React) และ Chat Bot (Telegram/LINE)
-* **Central Services ที่รันบน Raspberry Pi 4:**
-  * **RustDesk Self-Hosted Server (`hbbs` / `hbbr`)** (ARM64) เป็น Relay ส่วนตัว
-  * **Mosquitto MQTT Broker** เป็นท่อกลางส่ง Telemetry และคำสั่ง IoT/รถยนต์
-  * **Wake-on-LAN (WoL) API Gateway** สำหรับปลุกคอมพิวเตอร์ในวง LAN จากนอกบ้าน
-* **Target Device Modules (รองรับ 2 โหมด: Interactive Screen Control และ Headless Telemetry & Command):**
-
-| ประเภทอุปกรณ์ | เทคโนโลยีหลัก (Core Stack) | ความสามารถหลัก (Key Features) |
-| :--- | :--- | :--- |
-| **มือถือ Android** | ADB over Wi-Fi, Scrcpy, Python Wrapper (FastAPI + WebSockets) | จำลองหน้าจอความหน่วงต่ำ, เปิด-ปิดแอป, ดึง Log, รันสคริปต์อัตโนมัติ, จัดการไฟล์ |
-| **คอมพิวเตอร์ (Windows / Linux)** | RustDesk (Self-Hosted) หรือ WebRTC / `mss` + `pyautogui` / `psutil` | ควบคุมหน้าจอระยะไกล, ดู CPU/RAM/GPU เรียลไทม์, สั่งรันงานหลังบ้าน, Shutdown, Wake-on-LAN |
-| **อุปกรณ์เฉพาะทาง (จอ Android รถยนต์ / IoT)** | Tailscale / Cloudflare Tunnel + MQTT หรือ WebSockets | ทะลุซิม 4G/5G (CGNAT), ดึงค่า Telemetry/GPS, สั่งปรับตั้งค่าระบบจากระยะไกล |
+### Module 4: Self-Hosted Remote Access Module (`04-remote/` — ถอดออกแล้ว)
+* โมดูลนี้ถูกถอดออกจากระบบและยุติการใช้งานแล้ว (ปิด RustDesk, Mosquitto MQTT, WoL Gateway และ Remote Controller `:8040`) เพื่อลดเซอร์วิสที่ไม่ใช้งานบน Raspberry Pi 4
 
 ### Module 5: Personal Cloud & File Management (`05-cloud/`)
 * **Lightweight Stack สำหรับ Pi 4:** ใช้ **CasaOS + Samba + FileBrowser** (หลีกเลี่ยง Nextcloud เพื่อประหยัด CPU/RAM บน Pi 4)
@@ -168,8 +152,8 @@ orbit-pi/
 
 ## 5. ผังการเชื่อมโยงข้ามโมดูล (Inter-Module Integration Map)
 1. **n8n (`02-automation`) เป็นศูนย์กลางแจ้งเตือนและสั่งการ (Control Plane):** รับเหตุการณ์จากทุกโมดูล -> ส่งแจ้งเตือนและรับคำสั่งผ่าน Telegram/LINE Bot
-2. **Morning Briefing (`08-agv-apps`) เป็นหน้าจอสรุปภาพรวม (Unified Dashboard):** ในระยะที่ 2 จะอ่านข้อมูลจาก `data.json` รวมกับสถานะย่อจาก POS (ยอดขายเมื่อวาน), บอทเทรดทอง (สถานะ/PnL), Ad Blocker (จำนวนโฆษณาที่บล็อกได้) และ Remote Access (สถานะออนไลน์ของ PC/Android/รถยนต์)
-3. **Tailscale (`01-infra`) เป็นท่อเครือข่ายกลาง:** เชื่อมทั้ง Remote Access (Module 4) และชี้ Global DNS เข้าหา Custom Ad Blocker (Module 3)
+2. **Morning Briefing (`08-agv-apps`) เป็นหน้าจอสรุปภาพรวม (Unified Dashboard):** ในระยะที่ 2 จะอ่านข้อมูลจาก `data.json` รวมกับสถานะย่อจาก POS (ยอดขายเมื่อวาน), บอทเทรดทอง (สถานะ/PnL) และ Ad Blocker (จำนวนโฆษณาที่บล็อกได้)
+3. **Tailscale (`01-infra`) เป็นท่อเครือข่ายกลาง:** เชื่อมเข้าใช้ Dashboard/Admin UI จากนอกบ้านและชี้ Global DNS เข้าหา Custom Ad Blocker (Module 3)
 4. **Rclone (`05-cloud`) เป็นระบบสำรองข้อมูลกลาง:** สำรอง Config ของทุกโฟลเดอร์และฐานข้อมูล POS ขึ้น Cloud ตามเวลาที่กำหนด
 
 ---
@@ -181,10 +165,9 @@ orbit-pi/
 * **Phase 1 — พัฒนาและทดสอบโค้ดบน PC ผ่าน Antigravity:**
   1. สร้างและทดสอบ **Module 1 (Morning Briefing Dashboard)** + Deploy ระยะที่ 1 ขึ้น GitHub Actions & GitHub Pages
   2. สร้าง **Module 3 (Shared ABP Parser + ต้นแบบ Custom Ad Blocker)**
-  3. สร้าง **Module 4 (Host Agent Prototype สำหรับ PC/Android)** ทดสอบผ่าน LAN/Tailscale
 * **Phase 2 — ติดตั้งระบบพื้นฐานบน Raspberry Pi 4 (8GB) + Samsung EVO Plus 64GB:**
   1. แฟลช Raspberry Pi OS Lite 64-bit และรันสคริปต์เตรียมเครื่องใน `01-infra/` (ปิด Swap, ติดตั้ง `log2ram`, Docker, Docker Compose, Tailscale, Cloudflare Tunnel, CasaOS)
-  2. Deploy Core Services 24/7 (`02-automation`, `03-adblock`, `04-remote`, `05-cloud`)
+  2. Deploy Core Services 24/7 (`02-automation`, `03-adblock`, `05-cloud`)
 * **Phase 3 — ย้ายระบบงานจริงและเชื่อมต่อครบวงจร:**
   1. นำ **Module 6 (POS)**, **Module 7 (Gold Trading Bot)** และ Pipeline ของ **Module 1** ขึ้นรันบน Pi 4
   2. เชื่อมอุปกรณ์ปลายทางทุกตัว (PC, Android, จอ Android รถยนต์) และผูกหน้า Dashboard + Telegram Bot เข้าด้วยกัน
@@ -194,7 +177,6 @@ orbit-pi/
 
 ## 7. ข้อมูลที่รอการระบุเพิ่มเติมเมื่อถึงคิวพัฒนานั้น ๆ (Pending Decisions)
 * **Module 3 (Ad Blocker):** จะเลือกเริ่มสร้าง *Go Local DNS Sinkhole* ก่อน, *Browser Extension (MV3)* ก่อน หรือทำควบคู่กัน
-* **Module 4 (Remote Access):** อุปกรณ์ตัวแรกที่จะเริ่มพัฒนา Host Agent ก่อน (*PC Windows*, *มือถือ Android*, หรือ *จอ Android รถยนต์*)
 * **Module 6 (POS):** ใช้โค้ดที่เขียนเอง (ระบุ Stack/DB) หรือเลือกติดตั้ง Open-Source POS ที่เบาเครื่องสำหรับ Pi 4
 * **Module 7 (Gold Trading Bot):** ระบุรูปแบบการเชื่อมต่อ (*Python API ของโบรกเกอร์*, *TradingView Webhook*, หรือรูปแบบอื่น)
 
