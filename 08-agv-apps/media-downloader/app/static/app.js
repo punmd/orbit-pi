@@ -1263,60 +1263,60 @@ function renderFiles() {
     }
 
     return `
-      <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 tesla-row-hover transition">
+      <div class="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 tesla-row-hover transition">
         <div class="flex items-center gap-3 min-w-0">
-          <div class="w-10 h-10 rounded-md tesla-subpanel flex items-center justify-center shrink-0 ${iconColor}">
-            <i data-lucide="${typeIcon}" class="w-5 h-5"></i>
+          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-md tesla-subpanel flex items-center justify-center shrink-0 ${iconColor}">
+            <i data-lucide="${typeIcon}" class="w-4 h-4 sm:w-5 sm:h-5"></i>
           </div>
-          <div class="min-w-0">
+          <div class="min-w-0 flex-1">
             <div class="text-sm font-medium tesla-text truncate" title="${escapeHtml(f.name)}">
               ${escapeHtml(f.name)}
             </div>
-            <div class="flex items-center gap-2 text-xs tesla-text-muted mt-0.5">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tesla-text-muted mt-1">
               ${getPlatformBadge(f.platform)}
-              <span>${f.size_formatted}</span>
+              <span class="whitespace-nowrap">${f.size_formatted}</span>
               <span>&bull;</span>
-              <span>${f.created_at}</span>
+              <span class="whitespace-nowrap">${f.created_at}</span>
             </div>
           </div>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
           <a 
             href="${fileUrl}" 
             target="_blank" 
             download 
-            class="tesla-btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5"
+            class="tesla-btn-secondary px-2.5 sm:px-3 py-1.5 min-h-[34px] text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
           >
-            <i data-lucide="play" class="w-3.5 h-3.5 text-[var(--tesla-accent)]"></i> เล่น/เปิดไฟล์
+            <i data-lucide="play" class="w-3.5 h-3.5 text-[var(--tesla-accent)] shrink-0"></i> เล่น/โหลด
           </a>
           ${['video', 'image'].includes(f.type) ? `
           <button 
             onclick="openCropFromLibrary(${idx})" 
-            class="tesla-btn-secondary px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer"
+            class="tesla-btn-secondary px-2.5 py-1.5 min-h-[34px] text-xs inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
             title="ครอบตัดขอบดำ หรือเลือกกรอบครอบไฟล์นี้"
           >
-            <i data-lucide="crop" class="w-3.5 h-3.5 text-amber-500"></i> ครอบ
+            <i data-lucide="crop" class="w-3.5 h-3.5 text-amber-500 shrink-0"></i> ครอบ
           </button>` : ''}
           ${['video', 'audio', 'image'].includes(f.type) ? `
           <button 
             onclick="requestQuickConvert(${idx})" 
-            class="tesla-btn-secondary px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer"
+            class="tesla-btn-secondary px-2.5 py-1.5 min-h-[34px] text-xs inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
             title="แปลงไฟล์นี้เป็นนามสกุลอื่น"
           >
-            <i data-lucide="repeat" class="w-3.5 h-3.5 tesla-text-secondary"></i> แปลง
+            <i data-lucide="repeat" class="w-3.5 h-3.5 tesla-text-secondary shrink-0"></i> แปลง
           </button>` : ''}
           <button 
             onclick="openFolder('${f.platform}')" 
-            class="tesla-btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer"
+            class="hidden sm:inline-flex tesla-btn-secondary px-2.5 py-1.5 min-h-[34px] text-xs items-center gap-1.5 cursor-pointer"
             title="เปิดโฟลเดอร์นี้ใน Explorer"
           >
             <i data-lucide="folder" class="w-3.5 h-3.5"></i>
           </button>
           <button 
             onclick="requestDeleteFile(${idx})" 
-            class="tesla-btn-danger px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer"
-            title="ลบไฟล์ออกจากโฟลเดอร์ (ย้ายลง Recycle Bin)"
+            class="tesla-btn-danger px-2.5 py-1.5 min-h-[34px] text-xs inline-flex items-center gap-1 cursor-pointer"
+            title="ลบไฟล์ออกจากโฟลเดอร์"
           >
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>

@@ -8,13 +8,20 @@
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem('pmd_theme');
+        var saved = localStorage.getItem('pmd_theme') || localStorage.getItem('orbitpi-theme');
         if (saved === 'dark') {
           document.documentElement.classList.add('dark');
         } else {
           document.documentElement.classList.remove('dark');
         }
       } catch (_) {}
+      window.addEventListener('message', function (e) {
+        if (e.data && e.data.type === 'orbitpi-theme') {
+          var isDark = e.data.theme === 'dark';
+          document.documentElement.classList.toggle('dark', isDark);
+          try { localStorage.setItem('pmd_theme', isDark ? 'dark' : 'light'); } catch (_) {}
+        }
+      });
     })();
   </script>
   <!-- Tailwind CSS CDN -->
@@ -25,7 +32,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Kanit:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=20261201b">
+  <link rel="stylesheet" href="/static/style.css?v=20261213a">
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -56,17 +63,17 @@
   </a>
 
   <!-- Navbar (Tesla Minimalist Glass Topbar) -->
-  <header class="tesla-glass-bar sticky top-0 z-40">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded bg-[var(--tesla-text)] text-[var(--tesla-bg)] flex items-center justify-center shrink-0">
+  <header class="tesla-glass-bar sm:sticky sm:top-0 z-40">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+      <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded bg-[var(--tesla-text)] text-[var(--tesla-bg)] flex items-center justify-center shrink-0">
           <i data-lucide="download" class="w-4 h-4" aria-hidden="true"></i>
         </div>
-        <div class="flex items-center gap-2.5 min-w-0">
-          <h1 class="font-heading text-sm sm:text-base font-semibold tracking-[0.12em] uppercase tesla-text truncate">
+        <div class="flex items-center gap-2 min-w-0">
+          <h1 class="font-heading text-xs sm:text-base font-semibold tracking-[0.1em] uppercase tesla-text truncate">
             Media Downloader
           </h1>
-          <span class="tesla-badge-neutral flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] shrink-0" title="สถานะ FFmpeg">
+          <span class="tesla-badge-neutral flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] shrink-0" title="สถานะ FFmpeg">
             <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse" id="ffmpeg-dot"></span>
             <span id="ffmpeg-text" class="hidden sm:inline">FFmpeg</span>
           </span>
@@ -74,26 +81,26 @@
       </div>
 
       <!-- Compact Action Controls + Theme Toggle -->
-      <div class="flex flex-wrap items-center gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
         <button
           id="theme-toggle-btn"
           type="button"
           onclick="toggleTheme()"
           aria-pressed="false"
           aria-label="สลับโหมดปกติและดาร์คโหมด"
-          class="tesla-btn-secondary flex items-center gap-1.5 px-3 min-h-[38px] text-xs cursor-pointer"
+          class="tesla-btn-secondary flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[34px] sm:min-h-[38px] text-[11px] sm:text-xs cursor-pointer"
           title="สลับระหว่างโหมดปกติ (สว่าง) และดาร์คโหมด (มืด)"
         >
           <i id="theme-toggle-icon" data-lucide="moon" class="w-3.5 h-3.5" aria-hidden="true"></i>
           <span id="theme-toggle-label">โหมดมืด</span>
         </button>
 
-        <button id="cookies-btn" onclick="openCookiesModal()" class="tesla-btn-secondary flex items-center gap-1.5 px-3 min-h-[38px] text-xs cursor-pointer" title="ตั้งค่าหรือวาง Cookies">
+        <button id="cookies-btn" onclick="openCookiesModal()" class="tesla-btn-secondary flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[34px] sm:min-h-[38px] text-[11px] sm:text-xs cursor-pointer" title="ตั้งค่าหรือวาง Cookies">
           <i data-lucide="cookie" class="w-3.5 h-3.5 text-amber-500" aria-hidden="true"></i>
           <span id="cookies-text">Cookies</span>
         </button>
 
-        <button onclick="openFolder()" class="tesla-btn-secondary flex items-center gap-1.5 px-3 min-h-[38px] text-xs cursor-pointer" title="เปิดโฟลเดอร์ดาวน์โหลดใน Windows">
+        <button onclick="openFolder()" class="hidden sm:flex tesla-btn-secondary items-center gap-1.5 px-3 min-h-[38px] text-xs cursor-pointer" title="เปิดโฟลเดอร์ดาวน์โหลด">
           <i data-lucide="folder-open" class="w-3.5 h-3.5 text-[var(--tesla-accent)]" aria-hidden="true"></i>
           <span>เปิดโฟลเดอร์</span>
         </button>
@@ -102,55 +109,55 @@
   </header>
 
   <!-- Main Content Container -->
-  <main id="main-content" class="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full space-y-6">
+  <main id="main-content" class="max-w-6xl mx-auto px-2.5 sm:px-6 py-3.5 sm:py-6 flex-1 w-full space-y-4 sm:space-y-6">
 
     <!-- Workspace Mode Switcher -->
     <div class="flex items-center justify-center">
-      <div class="tesla-subpanel inline-flex flex-wrap justify-center gap-1.5 p-1.5 rounded-md">
-        <button id="tab-downloader" onclick="switchWorkspaceTab('downloader')" class="tesla-tab-active px-4 sm:px-5 min-h-[40px] py-2 text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer">
-          <i data-lucide="download-cloud" class="w-4 h-4" aria-hidden="true"></i>
-          <span>ดาวน์โหลดจากลิงก์</span>
+      <div class="tesla-subpanel grid grid-cols-3 w-full sm:inline-flex sm:w-auto justify-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-md">
+        <button id="tab-downloader" onclick="switchWorkspaceTab('downloader')" class="tesla-tab-active px-2 sm:px-5 min-h-[38px] sm:min-h-[40px] py-1.5 sm:py-2 text-[11px] sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition cursor-pointer">
+          <i data-lucide="download-cloud" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true"></i>
+          <span class="truncate">ดาวน์โหลด</span>
         </button>
-        <button id="tab-converter" onclick="switchWorkspaceTab('converter')" class="tesla-tab-idle px-4 sm:px-5 min-h-[40px] py-2 text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer">
-          <i data-lucide="repeat" class="w-4 h-4" aria-hidden="true"></i>
-          <span>แปลงไฟล์ในเครื่อง</span>
+        <button id="tab-converter" onclick="switchWorkspaceTab('converter')" class="tesla-tab-idle px-2 sm:px-5 min-h-[38px] sm:min-h-[40px] py-1.5 sm:py-2 text-[11px] sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition cursor-pointer">
+          <i data-lucide="repeat" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true"></i>
+          <span class="truncate">แปลงไฟล์</span>
         </button>
-        <button id="tab-crop" onclick="switchWorkspaceTab('crop')" class="tesla-tab-idle px-4 sm:px-5 min-h-[40px] py-2 text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer">
-          <i data-lucide="crop" class="w-4 h-4" aria-hidden="true"></i>
-          <span>ครอบวิดีโอ / รูปภาพ</span>
+        <button id="tab-crop" onclick="switchWorkspaceTab('crop')" class="tesla-tab-idle px-2 sm:px-5 min-h-[38px] sm:min-h-[40px] py-1.5 sm:py-2 text-[11px] sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition cursor-pointer">
+          <i data-lucide="crop" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true"></i>
+          <span class="truncate">ครอบภาพ/คลิป</span>
         </button>
       </div>
     </div>
 
     <!-- Download Control Card -->
-    <section id="panel-downloader" class="tesla-surface rounded-lg p-5 sm:p-6 relative overflow-hidden">
-      <div class="space-y-5">
+    <section id="panel-downloader" class="tesla-surface rounded-lg p-3.5 sm:p-6 relative overflow-hidden">
+      <div class="space-y-4 sm:space-y-5">
 
         <!-- STEP 1: Source Platform Selector -->
         <div class="space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="text-sm font-semibold tesla-text flex items-center gap-2">
-              <span class="w-5 h-5 rounded-full bg-[var(--tesla-accent)] text-white text-xs flex items-center justify-center font-semibold">1</span>
+            <div class="text-xs sm:text-sm font-semibold tesla-text flex items-center gap-2">
+              <span class="w-5 h-5 shrink-0 rounded-full bg-[var(--tesla-accent)] text-white text-xs flex items-center justify-center font-semibold">1</span>
               <span>เลือกแหล่งที่มาของลิงก์ก่อนวางลิงก์</span>
             </div>
-            <span id="selected-source-platform-badge" class="tesla-badge-accent text-xs px-2.5 py-1 rounded-full font-semibold">
+            <span id="selected-source-platform-badge" class="tesla-badge-accent text-[11px] sm:text-xs px-2.5 py-0.5 sm:py-1 rounded-full font-semibold">
               กำลังเลือก: Instagram (IG)
             </span>
           </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5" id="source-platform-selector">
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-2.5" id="source-platform-selector">
             <button
               type="button"
               data-source-platform="instagram"
               onclick="selectSourcePlatform('instagram')"
-              class="source-platform-btn tesla-card-selected p-3 rounded-md text-left flex items-center gap-2.5 cursor-pointer"
+              class="source-platform-btn tesla-card-selected p-2 sm:p-3 rounded-md text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
             >
-              <div class="w-9 h-9 rounded bg-pink-500/15 text-pink-500 flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>
+              <div class="w-7 h-7 sm:w-9 sm:h-9 rounded bg-pink-500/15 text-pink-500 flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 24 24" class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>
               </div>
               <div class="min-w-0">
                 <div class="text-xs sm:text-sm font-semibold tesla-text truncate">Instagram</div>
-                <div class="text-[10px] tesla-text-muted truncate">Reels / รูป / อัลบั้ม / IG</div>
+                <div class="text-[10px] tesla-text-muted truncate">Reels / รูป / IG</div>
               </div>
             </button>
 
@@ -158,14 +165,14 @@
               type="button"
               data-source-platform="tiktok"
               onclick="selectSourcePlatform('tiktok')"
-              class="source-platform-btn tesla-card-item p-3 rounded-md text-left flex items-center gap-2.5 cursor-pointer"
+              class="source-platform-btn tesla-card-item p-2 sm:p-3 rounded-md text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
             >
-              <div class="w-9 h-9 rounded bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
-                <i data-lucide="music-2" class="w-5 h-5" aria-hidden="true"></i>
+              <div class="w-7 h-7 sm:w-9 sm:h-9 rounded bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
+                <i data-lucide="music-2" class="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true"></i>
               </div>
               <div class="min-w-0">
                 <div class="text-xs sm:text-sm font-semibold tesla-text truncate">TikTok</div>
-                <div class="text-[10px] tesla-text-muted truncate">คลิป / สตอรี่ / รูปสไลด์ / โปรไฟล์</div>
+                <div class="text-[10px] tesla-text-muted truncate">คลิป / สตอรี่ / รูป</div>
               </div>
             </button>
 
@@ -173,14 +180,14 @@
               type="button"
               data-source-platform="facebook"
               onclick="selectSourcePlatform('facebook')"
-              class="source-platform-btn tesla-card-item p-3 rounded-md text-left flex items-center gap-2.5 cursor-pointer"
+              class="source-platform-btn tesla-card-item p-2 sm:p-3 rounded-md text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
             >
-              <div class="w-9 h-9 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current" aria-hidden="true"><path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.78-3.89 1.1 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12Z"/></svg>
+              <div class="w-7 h-7 sm:w-9 sm:h-9 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 24 24" class="w-4 h-4 sm:w-5 sm:h-5 fill-current" aria-hidden="true"><path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.78-3.89 1.1 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12Z"/></svg>
               </div>
               <div class="min-w-0">
                 <div class="text-xs sm:text-sm font-semibold tesla-text truncate">Facebook</div>
-                <div class="text-[10px] tesla-text-muted truncate">Reels / Watch / โพสต์</div>
+                <div class="text-[10px] tesla-text-muted truncate">Reels / Watch</div>
               </div>
             </button>
 
@@ -188,14 +195,14 @@
               type="button"
               data-source-platform="youtube"
               onclick="selectSourcePlatform('youtube')"
-              class="source-platform-btn tesla-card-item p-3 rounded-md text-left flex items-center gap-2.5 cursor-pointer"
+              class="source-platform-btn tesla-card-item p-2 sm:p-3 rounded-md text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
             >
-              <div class="w-9 h-9 rounded bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.2 31.2 0 0 0 0 12a31.2 31.2 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.2 31.2 0 0 0 24 12a31.2 31.2 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z"/></svg>
+              <div class="w-7 h-7 sm:w-9 sm:h-9 rounded bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 24 24" class="w-4 h-4 sm:w-5 sm:h-5 fill-current" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.2 31.2 0 0 0 0 12a31.2 31.2 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.2 31.2 0 0 0 24 12a31.2 31.2 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z"/></svg>
               </div>
               <div class="min-w-0">
                 <div class="text-xs sm:text-sm font-semibold tesla-text truncate">YouTube</div>
-                <div class="text-[10px] tesla-text-muted truncate">4K / Shorts / ช่อง</div>
+                <div class="text-[10px] tesla-text-muted truncate">4K / Shorts</div>
               </div>
             </button>
 
@@ -203,10 +210,10 @@
               type="button"
               data-source-platform="other"
               onclick="selectSourcePlatform('other')"
-              class="source-platform-btn col-span-2 sm:col-span-1 tesla-card-item p-3 rounded-md text-left flex items-center gap-2.5 cursor-pointer"
+              class="source-platform-btn col-span-2 sm:col-span-1 tesla-card-item p-2 sm:p-3 rounded-md text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
             >
-              <div class="w-9 h-9 rounded bg-slate-500/15 tesla-text-secondary flex items-center justify-center shrink-0">
-                <i data-lucide="globe" class="w-5 h-5" aria-hidden="true"></i>
+              <div class="w-7 h-7 sm:w-9 sm:h-9 rounded bg-slate-500/15 tesla-text-secondary flex items-center justify-center shrink-0">
+                <i data-lucide="globe" class="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true"></i>
               </div>
               <div class="min-w-0">
                 <div class="text-xs sm:text-sm font-semibold tesla-text truncate">อื่นๆ (Other)</div>
@@ -219,8 +226,8 @@
         <!-- STEP 2: URL Input -->
         <div class="space-y-2.5 pt-3 border-t tesla-divider">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <label for="url-input" class="text-sm font-semibold tesla-text flex items-center gap-2">
-              <span class="w-5 h-5 rounded-full bg-[var(--tesla-text)] text-[var(--tesla-bg)] text-xs flex items-center justify-center font-semibold">2</span>
+            <label for="url-input" class="text-xs sm:text-sm font-semibold tesla-text flex items-center gap-2">
+              <span class="w-5 h-5 shrink-0 rounded-full bg-[var(--tesla-text)] text-[var(--tesla-bg)] text-xs flex items-center justify-center font-semibold">2</span>
               <span id="url-input-step-label">วางลิงก์จาก Instagram (หน้าเว็บจะดึงหัวข้อและรายการทั้งหมดให้อัตโนมัติ)</span>
             </label>
             <div class="flex gap-2">
@@ -534,31 +541,37 @@
             <label class="text-xs font-medium tesla-text-secondary block">แปลงเป็นไฟล์นามสกุล (Target Format):</label>
             <div class="tesla-subpanel space-y-2.5 p-3.5 rounded-md" id="convert-format-groups">
               <!-- Video Targets -->
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[11px] font-medium tesla-text-secondary w-14 shrink-0">วิดีโอ:</span>
-                <button type="button" onclick="selectConvertFormat('mp4')" data-fmt="mp4" class="fmt-btn tesla-tab-active px-2.5 py-1 text-xs font-mono transition cursor-pointer">MP4</button>
-                <button type="button" onclick="selectConvertFormat('mkv')" data-fmt="mkv" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">MKV</button>
-                <button type="button" onclick="selectConvertFormat('mov')" data-fmt="mov" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">MOV</button>
-                <button type="button" onclick="selectConvertFormat('webm')" data-fmt="webm" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">WEBM</button>
-                <button type="button" onclick="selectConvertFormat('gif')" data-fmt="gif" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">GIF</button>
+              <div class="flex flex-col sm:flex-row sm:items-center gap-1.5">
+                <span class="text-[11px] font-medium tesla-text-secondary sm:w-14 shrink-0">วิดีโอ:</span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onclick="selectConvertFormat('mp4')" data-fmt="mp4" class="fmt-btn tesla-tab-active px-2.5 py-1 text-xs font-mono transition cursor-pointer">MP4</button>
+                  <button type="button" onclick="selectConvertFormat('mkv')" data-fmt="mkv" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">MKV</button>
+                  <button type="button" onclick="selectConvertFormat('mov')" data-fmt="mov" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">MOV</button>
+                  <button type="button" onclick="selectConvertFormat('webm')" data-fmt="webm" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">WEBM</button>
+                  <button type="button" onclick="selectConvertFormat('gif')" data-fmt="gif" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">GIF</button>
+                </div>
               </div>
               <!-- Audio Targets -->
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[11px] font-medium tesla-text-secondary w-14 shrink-0">เสียง:</span>
-                <button type="button" onclick="selectConvertFormat('mp3')" data-fmt="mp3" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">MP3</button>
-                <button type="button" onclick="selectConvertFormat('m4a')" data-fmt="m4a" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">M4A</button>
-                <button type="button" onclick="selectConvertFormat('wav')" data-fmt="wav" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">WAV</button>
-                <button type="button" onclick="selectConvertFormat('flac')" data-fmt="flac" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">FLAC</button>
-                <button type="button" onclick="selectConvertFormat('ogg')" data-fmt="ogg" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">OGG</button>
+              <div class="flex flex-col sm:flex-row sm:items-center gap-1.5">
+                <span class="text-[11px] font-medium tesla-text-secondary sm:w-14 shrink-0">เสียง:</span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onclick="selectConvertFormat('mp3')" data-fmt="mp3" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">MP3</button>
+                  <button type="button" onclick="selectConvertFormat('m4a')" data-fmt="m4a" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">M4A</button>
+                  <button type="button" onclick="selectConvertFormat('wav')" data-fmt="wav" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">WAV</button>
+                  <button type="button" onclick="selectConvertFormat('flac')" data-fmt="flac" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">FLAC</button>
+                  <button type="button" onclick="selectConvertFormat('ogg')" data-fmt="ogg" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">OGG</button>
+                </div>
               </div>
               <!-- Image Targets -->
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[11px] font-medium tesla-text-secondary w-14 shrink-0">รูปภาพ:</span>
-                <button type="button" onclick="selectConvertFormat('jpg')" data-fmt="jpg" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">JPG</button>
-                <button type="button" onclick="selectConvertFormat('png')" data-fmt="png" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">PNG</button>
-                <button type="button" onclick="selectConvertFormat('webp')" data-fmt="webp" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">WEBP</button>
-                <button type="button" onclick="selectConvertFormat('pdf')" data-fmt="pdf" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">PDF</button>
-                <button type="button" onclick="selectConvertFormat('ico')" data-fmt="ico" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">ICO</button>
+              <div class="flex flex-col sm:flex-row sm:items-center gap-1.5">
+                <span class="text-[11px] font-medium tesla-text-secondary sm:w-14 shrink-0">รูปภาพ:</span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onclick="selectConvertFormat('jpg')" data-fmt="jpg" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">JPG</button>
+                  <button type="button" onclick="selectConvertFormat('png')" data-fmt="png" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">PNG</button>
+                  <button type="button" onclick="selectConvertFormat('webp')" data-fmt="webp" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">WEBP</button>
+                  <button type="button" onclick="selectConvertFormat('pdf')" data-fmt="pdf" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">PDF</button>
+                  <button type="button" onclick="selectConvertFormat('ico')" data-fmt="ico" class="fmt-btn tesla-pill-idle px-2.5 py-1 text-xs font-mono transition cursor-pointer">ICO</button>
+                </div>
               </div>
             </div>
           </div>
@@ -1121,6 +1134,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=20261201b"></script>
+  <script src="/static/app.js?v=20261213a"></script>
 </body>
 </html>
