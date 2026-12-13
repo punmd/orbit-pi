@@ -1,17 +1,30 @@
-"""Lightweight ARM64 Quant Strategy Engine — Port of v4.1 Sniper All-Weather Core.
+"""Full ARM64-Native Multi-Strategy Quant Engine (XAUUSD + USOIL).
 
-Zero heavy dependencies (no pandas/numpy/lightgbm) so orbit-gold-bot stays < 60MB RAM on Pi 4.
-Parameters matched to xauusd-quant-bot ($100 USD / 1:200 leverage):
-- Dual EMA (20 / 50) + ADX (14) >= 22.5 + RSI (14) + ATR (14)
-- Volatility Circuit Breaker (ATR > 1.85x 20-bar avg ATR)
-- Session Filter (07:00 - 20:00 UTC = 14:00 - 03:00 BKK)
-- Dynamic SL (1.4x ATR) / TP (2.8x ATR) + 1% Risk Position Sizer
+Faithful lightweight port of the previous `xauusd-quant-bot` + `usoil-quant-bot` suite
+for Raspberry Pi 4 (zero heavy ML/pandas wheels, < 80 MB RAM):
+
+1. Bot 1 — XAUUSD Trend Sniper (M15):
+   - Dual EMA (20/50) + ADX(14) >= 22.5 + +DI/-DI + RSI(14) + ATR Circuit Breaker (1.85x)
+   - Higher-TF Trend Alignment (H4 + D1 EMA20/50)
+   - Hard Causal Strong S/R Room Guard (>= 1.0 ATR)
+   - Session Filter (07:00-20:00 UTC = 14:00-03:00 BKK)
+   - Dynamic SL (1.4x ATR) / TP (2.8x ATR) + 1% Risk Sizer + Ratchet Trailing Stop
+2. Bot 2 — XAUUSD London Micro-Scalper (M5):
+   - London hours (08-12 UTC = 15:00-19:59 BKK)
+   - H1 trend + M5 Stochastic/RSI micro-pullback + ATR spike <= 1.75x
+   - SL 1.4x ATR / TP 1.8x ATR, cap $7.50, 0.01 lot, max hold 180m
+3. Bot 2b — XAUUSD NY Trend (M5, 13-19 UTC) & Night SD Mean-Reversion (M5, 20/21/23 UTC)
+4. Bot 3 — USOIL (XTIUSD) Follow-Trend (M5):
+   - 07-20 UTC (Fri cutoff 20 UTC), M5 Follow-Trend + M15 3-EMA Stack + ADX >= 25
+   - H1/H4/D1 Alignment + Hard Causal Strong S/R Guard (>= 1.0 ATR)
+   - SL 1.3x ATR / TP 2.0x ATR, cap $5.00, min lot (0.10 cTrader XTIUSD = $10 per $1/bbl)
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
 @dataclass
@@ -21,6 +34,21 @@ class Candle:
     high: float
     low: float
     close: float
+    volume: int = 0
+
+
+def to_candles(raw: List[Dict[str, Any]]) -> List[Candle]:
+    return [
+        Candle(
+            ts=int(c["ts"]),
+            open=float(c["open"]),
+            high=float(c["high"]),
+            low=float(c["low"]),
+            close=float(c["close"]),
+            volume=int(c.get("volume", 0)),
+        )
+        for c in raw
+    ]
 
 
 @dataclass
@@ -39,6 +67,7 @@ class StrategyParams:
     session_start_utc: int = 7
     session_end_utc: int = 20
     session_filter: bool = True
+    sr_min_strong_room_atr: float = 1.0
 
 
 def _ema_series(values: List[float], period: int) -> List[float]:
@@ -70,8 +99,30 @@ def _rsi_wilder(closes: List[float], period: int = 14) -> float:
     return 100.0 - (100.0 / (1.0 + rs))
 
 
-def _atr_adx(candles: List[Candle], period: int = 14) -> tuple[List[float], float, float, float]:
-    """Compute ATR series, latest ADX, latest +DI, latest -DI."""
+def _stoch_k(candles: List[Candle], period: int = 14) -> float:
+    if len(candles) < period:
+        return 50.0
+    window = candles[-period:]
+    hi = max(c.high for c in window)
+    lo = min(c.low for c in window)
+    if hi <= lo:
+        return 50.0
+    return 100.0 * (window[-1].close - lo) / (hi - lo)
+
+
+def _zscore(closes: List[float], period: int = 20) -> Tuple[float, float]:
+    if len(closes) < period:
+        return 0.0, closes[-1] if closes else 0.0
+    win = closes[-period:]
+    mean = sum(win) / period
+    var = sum((x - mean) ** 2 for x in win) / period
+    sd = math.sqrt(var)
+    if sd <= 1e-9:
+        return 0.0, mean
+    return (win[-1] - mean) / sd, mean
+
+
+def _atr_adx(candles: List[Candle], period: int = 14) -> Tuple[List[float], float, float, float]:
     if len(candles) < period * 2 + 2:
         return [], 0.0, 0.0, 0.0
 
@@ -116,6 +167,46 @@ def _atr_adx(candles: List[Candle], period: int = 14) -> tuple[List[float], floa
     return atr_series, adx, last_pdi, last_mdi
 
 
+def _htf_trend_dir(candles: List[Candle], fast: int = 20, slow: int = 50) -> int:
+    """Return +1 (bullish), -1 (bearish), or 0 (insufficient history)."""
+    if len(candles) < slow + 2:
+        return 0
+    closes = [c.close for c in candles]
+    ef = _ema_series(closes, fast)[-1]
+    es = _ema_series(closes, slow)[-1]
+    return 1 if ef > es else (-1 if ef < es else 0)
+
+
+def _causal_sr_room_atr(
+    htf_candles: List[Candle],
+    price: float,
+    direction: int,
+    atr: float,
+    swing_lb: int = 3,
+) -> float:
+    """Causal Strong HTF S/R Room in ATR multiples (distance to nearest confirmed swing level)."""
+    if atr <= 0 or len(htf_candles) < swing_lb * 2 + 5:
+        return 99.0
+    # Exclude the latest forming bar + right confirmation bars to remain strictly causal
+    levels: List[float] = []
+    end_idx = len(htf_candles) - swing_lb - 1
+    for i in range(swing_lb, max(swing_lb, end_idx)):
+        hi = htf_candles[i].high
+        lo = htf_candles[i].low
+        if direction > 0:
+            if all(hi >= htf_candles[j].high for j in range(i - swing_lb, i + swing_lb + 1)):
+                if hi > price:
+                    levels.append(hi)
+        else:
+            if all(lo <= htf_candles[j].low for j in range(i - swing_lb, i + swing_lb + 1)):
+                if lo < price:
+                    levels.append(lo)
+    if not levels:
+        return 99.0
+    nearest = min(levels) if direction > 0 else max(levels)
+    return round(abs(nearest - price) / atr, 2)
+
+
 def calculate_lot_size(
     equity_usd: float,
     sl_distance_price: float,
@@ -124,17 +215,48 @@ def calculate_lot_size(
     max_risk_pct: float = 10.0,
     contract_size: float = 100.0,
 ) -> Optional[float]:
-    """Dynamic lot sizer for XAUUSD (1.00 lot = 100 oz -> $1 move = $100, 0.01 lot = $1)."""
     if equity_usd <= 0 or sl_distance_price <= 0:
         return None
     risk_usd = equity_usd * (risk_percent / 100.0)
     loss_per_lot = sl_distance_price * contract_size
     min_lot_loss = loss_per_lot * 0.01
     if (min_lot_loss / equity_usd) * 100.0 > max_risk_pct:
-        return None  # Skip trade: even 0.01 lot exceeds max_risk_pct safety cap
+        return None
     raw_lot = risk_usd / loss_per_lot
-    clamped = max(0.01, min(max_lot, round(raw_lot, 2)))
-    return clamped
+    return max(0.01, min(max_lot, round(raw_lot, 2)))
+
+
+def compute_ratchet_sl(
+    side: str,
+    entry_price: float,
+    current_price: float,
+    current_sl: Optional[float],
+    atr: float,
+) -> Optional[float]:
+    """v4.1 Ratchet Trailing Stop:
+    - At +1.5 ATR profit -> lock +0.8 ATR
+    - At +3.0 ATR profit -> trail 1.5 ATR behind price
+    Returns new SL price if an improvement should be applied, else None.
+    """
+    if atr <= 0 or entry_price <= 0:
+        return None
+    is_buy = side.upper() == "BUY"
+    profit_atr = ((current_price - entry_price) if is_buy else (entry_price - current_price)) / atr
+    target_sl: Optional[float] = None
+    if profit_atr >= 3.0:
+        target_sl = (current_price - 1.5 * atr) if is_buy else (current_price + 1.5 * atr)
+    elif profit_atr >= 1.5:
+        target_sl = (entry_price + 0.8 * atr) if is_buy else (entry_price - 0.8 * atr)
+    if target_sl is None:
+        return None
+    target_sl = round(target_sl, 2)
+    if current_sl is None:
+        return target_sl
+    if is_buy and target_sl > current_sl + 0.15:
+        return target_sl
+    if (not is_buy) and target_sl < current_sl - 0.15:
+        return target_sl
+    return None
 
 
 def evaluate_candles(
@@ -143,19 +265,15 @@ def evaluate_candles(
     max_lot: float = 0.10,
     params: Optional[StrategyParams] = None,
     now_utc: Optional[datetime] = None,
+    h4_candles: Optional[List[Candle]] = None,
+    d1_candles: Optional[List[Candle]] = None,
 ) -> Dict[str, Any]:
-    """Evaluate closed candles and return BUY / SELL / HOLD decision + indicators."""
+    """Bot 1: XAUUSD Trend Sniper (M15) — v4.1 All-Weather + H4/D1 Confluence + Causal S/R Guard."""
     p = params or StrategyParams()
     if len(candles) < max(p.ema_slow, p.adx_period * 2) + 5:
-        return {"signal": "HOLD", "reason": "Insufficient candle history"}
+        return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": "Insufficient M15 history"}
 
     dt = now_utc or datetime.now(timezone.utc)
-    if p.session_filter and not (p.session_start_utc <= dt.hour < p.session_end_utc):
-        return {
-            "signal": "HOLD",
-            "reason": f"Outside active session ({p.session_start_utc:02d}:00-{p.session_end_utc:02d}:00 UTC)",
-        }
-
     closes = [c.close for c in candles]
     ema_fast = _ema_series(closes, p.ema_fast)[-1]
     ema_slow = _ema_series(closes, p.ema_slow)[-1]
@@ -164,6 +282,8 @@ def evaluate_candles(
     atr = atr_series[-1] if atr_series else 0.0
     atr_ma = sum(atr_series[-20:]) / min(len(atr_series), 20) if atr_series else 0.0
     price = closes[-1]
+    h4_dir = _htf_trend_dir(h4_candles) if h4_candles else 0
+    d1_dir = _htf_trend_dir(d1_candles) if d1_candles else 0
 
     metrics = {
         "price": round(price, 2),
@@ -174,55 +294,276 @@ def evaluate_candles(
         "plus_di": round(pdi, 2),
         "minus_di": round(mdi, 2),
         "atr": round(atr, 2),
+        "h4_dir": h4_dir,
+        "d1_dir": d1_dir,
     }
 
+    if p.session_filter and not (p.session_start_utc <= dt.hour < p.session_end_utc):
+        return {
+            "bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD",
+            "reason": f"นอกเวลาเทรด ({p.session_start_utc:02d}:00-{p.session_end_utc:02d}:00 UTC)",
+            "metrics": metrics,
+        }
     if atr <= 0:
-        return {"signal": "HOLD", "reason": "ATR unavailable", "metrics": metrics}
+        return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": "ATR unavailable", "metrics": metrics}
     if atr_ma > 0 and atr > p.crisis_atr_mult * atr_ma:
-        return {"signal": "HOLD", "reason": "Crisis Volatility Circuit Breaker triggered", "metrics": metrics}
+        return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": "Crisis Volatility Circuit Breaker (>1.85x ATR)", "metrics": metrics}
     if adx < p.adx_min:
-        return {"signal": "HOLD", "reason": f"ADX {adx:.1f} < {p.adx_min} (no strong trend)", "metrics": metrics}
+        return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": f"ADX {adx:.1f} < {p.adx_min} (ตลาดไซด์เวย์)", "metrics": metrics}
 
     sl_dist = p.atr_sl_mult * atr
     tp_dist = p.atr_tp_mult * atr
-
     signal = "HOLD"
-    reason = "No confluence"
+    reason = "รอจังหวะ EMA20/50 + DI + RSI ตรงกัน"
     sl = tp = None
+    direction = 0
 
     if ema_fast > ema_slow and price > ema_fast and pdi > mdi and 45.0 <= rsi <= 70.0:
+        direction = 1
+        if h4_dir == -1 or d1_dir == -1:
+            return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": "กรอง H4/D1: เทรนด์ใหญ่ยังไม่เป็นขาขึ้น", "metrics": metrics}
         signal = "BUY"
         sl = round(price - sl_dist, 2)
         tp = round(price + tp_dist, 2)
-        reason = "Bullish Dual-EMA + ADX + +DI Confluence"
+        reason = "Bullish M15 Dual-EMA + ADX + H4/D1 Confluence"
     elif ema_fast < ema_slow and price < ema_fast and mdi > pdi and 30.0 <= rsi <= 55.0:
+        direction = -1
+        if h4_dir == 1 or d1_dir == 1:
+            return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": "กรอง H4/D1: เทรนด์ใหญ่ยังไม่เป็นขาลง", "metrics": metrics}
         signal = "SELL"
         sl = round(price + sl_dist, 2)
         tp = round(price - tp_dist, 2)
-        reason = "Bearish Dual-EMA + ADX + -DI Confluence"
+        reason = "Bearish M15 Dual-EMA + ADX + H4/D1 Confluence"
 
-    lot = None
     if signal in ("BUY", "SELL"):
-        lot = calculate_lot_size(
-            equity_usd=equity_usd,
-            sl_distance_price=sl_dist,
-            risk_percent=p.risk_percent,
-            max_lot=max_lot,
-            max_risk_pct=p.max_risk_per_trade_pct,
-        )
+        sr_room = _causal_sr_room_atr(h4_candles or candles, price, direction, atr)
+        metrics["sr_room_atr"] = sr_room
+        if sr_room < p.sr_min_strong_room_atr:
+            return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": f"ติดแนวรับ/ต้านแข็ง (Room {sr_room:.2f} < {p.sr_min_strong_room_atr} ATR)", "metrics": metrics}
+        lot = calculate_lot_size(equity_usd, sl_dist, p.risk_percent, max_lot, p.max_risk_per_trade_pct)
         if lot is None:
-            return {
-                "signal": "HOLD",
-                "reason": "Skipped: 0.01 lot SL risk exceeds max_risk_per_trade_pct safety cap",
-                "metrics": metrics,
-            }
+            return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": "ข้าม: 0.01 lot เกินเพดานความเสี่ยง 10%", "metrics": metrics}
+        return {
+            "bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": signal, "reason": reason,
+            "price": round(price, 2), "sl": sl, "tp": tp, "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2),
+            "lot": lot, "max_hold_min": 0, "metrics": metrics,
+        }
 
-    return {
-        "signal": signal,
-        "reason": reason,
+    return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": reason, "price": round(price, 2), "metrics": metrics}
+
+
+def evaluate_xau_london_scalper_m5(
+    m5_candles: List[Candle],
+    h1_candles: Optional[List[Candle]] = None,
+    now_utc: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Bot 2: XAUUSD London Micro-Scalper (M5, 08-12 UTC = 15:00-19:59 BKK)."""
+    if len(m5_candles) < 60:
+        return {"bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "Insufficient M5 history"}
+
+    dt = now_utc or datetime.now(timezone.utc)
+    closes = [c.close for c in m5_candles]
+    ema20 = _ema_series(closes, 20)[-1]
+    ema50 = _ema_series(closes, 50)[-1]
+    rsi = _rsi_wilder(closes, 14)
+    stoch = _stoch_k(m5_candles, 14)
+    atr_series, adx, _, _ = _atr_adx(m5_candles, 14)
+    atr = atr_series[-1] if atr_series else 0.0
+    atr_ma = sum(atr_series[-20:]) / min(len(atr_series), 20) if atr_series else 0.0
+    h1_dir = _htf_trend_dir(h1_candles) if h1_candles else 0
+    price = closes[-1]
+
+    metrics = {"price": round(price, 2), "rsi": round(rsi, 2), "stoch": round(stoch, 1), "adx": round(adx, 1), "atr": round(atr, 2), "h1_dir": h1_dir}
+
+    if dt.hour not in (8, 9, 10, 11, 12):
+        return {"bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "รอช่วง London (15:00-19:59 น.)", "metrics": metrics}
+    if atr <= 0 or (atr_ma > 0 and atr > 1.75 * atr_ma):
+        return {"bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "ATR Spike > 1.75x (พักสเกลป์)", "metrics": metrics}
+
+    sl_dist = 1.4 * atr
+    tp_dist = 1.8 * atr
+    if sl_dist * 1.0 > 7.50:  # 0.01 lot XAUUSD = $1 per $1 move
+        return {"bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": f"SL Risk ${sl_dist:.2f} > $7.50 cap", "metrics": metrics}
+
+    if ema20 > ema50 and h1_dir >= 0 and rsi <= 36.0 and stoch <= 30.0:
+        return {
+            "bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "BUY",
+            "reason": f"London Micro-Pullback BUY (RSI {rsi:.1f}, Stoch {stoch:.0f})",
+            "price": round(price, 2), "sl": round(price - sl_dist, 2), "tp": round(price + tp_dist, 2),
+            "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
+        }
+    if ema20 < ema50 and h1_dir <= 0 and rsi >= 64.0 and stoch >= 70.0:
+        return {
+            "bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "SELL",
+            "reason": f"London Micro-Pullback SELL (RSI {rsi:.1f}, Stoch {stoch:.0f})",
+            "price": round(price, 2), "sl": round(price + sl_dist, 2), "tp": round(price - tp_dist, 2),
+            "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
+        }
+    return {"bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "รอจังหวะย่อตัว (Pullback) ช่วง London", "metrics": metrics}
+
+
+def evaluate_xau_ny_night_m5(
+    m5_candles: List[Candle],
+    h4_candles: Optional[List[Candle]] = None,
+    now_utc: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Bot 2b: XAUUSD NY Trend M5 (13-19 UTC) & Night SD Mean-Reversion M5 (20,21,23 UTC)."""
+    if len(m5_candles) < 60:
+        return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "Insufficient M5 history"}
+
+    dt = now_utc or datetime.now(timezone.utc)
+    closes = [c.close for c in m5_candles]
+    ema9 = _ema_series(closes, 9)[-1]
+    ema21 = _ema_series(closes, 21)[-1]
+    ema50 = _ema_series(closes, 50)[-1]
+    rsi = _rsi_wilder(closes, 14)
+    z, mean20 = _zscore(closes, 20)
+    atr_series, adx, pdi, mdi = _atr_adx(m5_candles, 14)
+    atr = atr_series[-1] if atr_series else 0.0
+    h4_dir = _htf_trend_dir(h4_candles) if h4_candles else 0
+    price = closes[-1]
+
+    metrics = {"price": round(price, 2), "rsi": round(rsi, 2), "adx": round(adx, 1), "zscore": round(z, 2), "atr": round(atr, 2), "h4_dir": h4_dir}
+
+    # NY Overlap Follow-Trend (13-19 UTC = 20:00-02:59 BKK)
+    if dt.hour in (13, 14, 15, 16, 17, 18, 19):
+        sl_dist = 1.3 * atr
+        tp_dist = 2.0 * atr
+        if atr <= 0 or sl_dist > 8.0:
+            return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "NY Trend: ATR/Risk เกิน $8", "metrics": metrics}
+        if adx >= 22.0 and ema9 > ema21 > ema50 and pdi > mdi and h4_dir >= 0 and 45 <= rsi <= 68:
+            sr_room = _causal_sr_room_atr(h4_candles or m5_candles, price, 1, atr)
+            if sr_room >= 1.2:
+                return {
+                    "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "BUY",
+                    "reason": "NY Overlap M5 Follow-Trend BUY (H4 aligned)",
+                    "price": round(price, 2), "sl": round(price - sl_dist, 2), "tp": round(price + tp_dist, 2),
+                    "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
+                }
+        if adx >= 22.0 and ema9 < ema21 < ema50 and mdi > pdi and h4_dir <= 0 and 32 <= rsi <= 55:
+            sr_room = _causal_sr_room_atr(h4_candles or m5_candles, price, -1, atr)
+            if sr_room >= 1.2:
+                return {
+                    "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "SELL",
+                    "reason": "NY Overlap M5 Follow-Trend SELL (H4 aligned)",
+                    "price": round(price, 2), "sl": round(price + sl_dist, 2), "tp": round(price - tp_dist, 2),
+                    "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
+                }
+        return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "ช่วง NY Overlap — รอจังหวะ 3-EMA + ADX", "metrics": metrics}
+
+    # Night SD Mean-Reversion (20, 21, 23 UTC, excl Fri >= 21 UTC)
+    if dt.hour in (20, 21, 23) and not (dt.weekday() == 4 and dt.hour >= 21):
+        sl_dist = 1.6 * atr
+        if atr <= 0 or sl_dist > 8.0:
+            return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "Night SD: Risk เกิน $8", "metrics": metrics}
+        if z <= -2.0 and rsi <= 30.0:
+            tp_dist = max(1.2 * atr, abs(mean20 - price))
+            return {
+                "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "BUY",
+                "reason": f"Night SD Mean-Reversion BUY (Z={z:.2f}, RSI={rsi:.1f})",
+                "price": round(price, 2), "sl": round(price - sl_dist, 2), "tp": round(price + tp_dist, 2),
+                "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
+            }
+        if z >= 2.0 and rsi >= 70.0:
+            tp_dist = max(1.2 * atr, abs(price - mean20))
+            return {
+                "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "SELL",
+                "reason": f"Night SD Mean-Reversion SELL (Z={z:.2f}, RSI={rsi:.1f})",
+                "price": round(price, 2), "sl": round(price + sl_dist, 2), "tp": round(price - tp_dist, 2),
+                "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
+            }
+        return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "ช่วง Night SD — รอราคาเบี่ยงเบน |Z| >= 2.0", "metrics": metrics}
+
+    return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "รอช่วง NY (20:00-02:59 น.) หรือ Night SD", "metrics": metrics}
+
+
+def evaluate_usoil_ft_m5(
+    m5_candles: List[Candle],
+    m15_candles: Optional[List[Candle]] = None,
+    h1_candles: Optional[List[Candle]] = None,
+    h4_candles: Optional[List[Candle]] = None,
+    d1_candles: Optional[List[Candle]] = None,
+    now_utc: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Bot 3: USOIL (XTIUSD) Follow-Trend M5 + M15 3-EMA/ADX>=25 + H1/H4/D1 + Causal S/R."""
+    if len(m5_candles) < 60:
+        return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": "Insufficient USOIL M5 history"}
+
+    dt = now_utc or datetime.now(timezone.utc)
+    closes = [c.close for c in m5_candles]
+    ema9 = _ema_series(closes, 9)[-1]
+    ema21 = _ema_series(closes, 21)[-1]
+    ema50 = _ema_series(closes, 50)[-1]
+    rsi = _rsi_wilder(closes, 14)
+    atr_series, adx, pdi, mdi = _atr_adx(m5_candles, 14)
+    atr = atr_series[-1] if atr_series else 0.0
+    atr_ma = sum(atr_series[-20:]) / min(len(atr_series), 20) if atr_series else 0.0
+    price = closes[-1]
+
+    m15_adx = 0.0
+    m15_dir = 0
+    if m15_candles and len(m15_candles) >= 55:
+        m15_c = [c.close for c in m15_candles]
+        m15_e9 = _ema_series(m15_c, 9)[-1]
+        m15_e21 = _ema_series(m15_c, 21)[-1]
+        m15_e50 = _ema_series(m15_c, 50)[-1]
+        _, m15_adx, _, _ = _atr_adx(m15_candles, 14)
+        if m15_e9 > m15_e21 > m15_e50:
+            m15_dir = 1
+        elif m15_e9 < m15_e21 < m15_e50:
+            m15_dir = -1
+
+    h1_dir = _htf_trend_dir(h1_candles) if h1_candles else 0
+    h4_dir = _htf_trend_dir(h4_candles) if h4_candles else 0
+    d1_dir = _htf_trend_dir(d1_candles) if d1_candles else 0
+
+    metrics = {
         "price": round(price, 2),
-        "sl": sl,
-        "tp": tp,
-        "lot": lot,
-        "metrics": metrics,
+        "rsi": round(rsi, 2),
+        "adx": round(adx, 1),
+        "m15_adx": round(m15_adx, 1),
+        "atr": round(atr, 3),
+        "h1_dir": h1_dir,
+        "h4_dir": h4_dir,
+        "d1_dir": d1_dir,
     }
+
+    if dt.hour not in range(7, 21) or (dt.weekday() == 4 and dt.hour >= 20):
+        return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": "นอกเวลาเทรด USOIL (14:00-03:59 น.)", "metrics": metrics}
+    if atr <= 0 or (atr_ma > 0 and atr > 2.0 * atr_ma):
+        return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": "USOIL ATR Spike > 2.0x", "metrics": metrics}
+    if m15_adx < 25.0:
+        return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": f"M15 ADX {m15_adx:.1f} < 25.0", "metrics": metrics}
+
+    sl_dist = 1.3 * atr
+    tp_dist = 2.0 * atr
+    # On cTrader XTIUSD minVol=1000 (0.10 lot) = $10 per $1.00 oil move
+    risk_usd = sl_dist * 10.0
+    if risk_usd > 5.00:
+        return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": f"SL Risk ${risk_usd:.2f} > $5.00 cap", "metrics": metrics}
+
+    if ema9 > ema21 > ema50 and m15_dir == 1 and h1_dir >= 0 and h4_dir >= 0 and d1_dir >= 0 and pdi > mdi and 45 <= rsi <= 68:
+        sr_room = _causal_sr_room_atr(h4_candles or h1_candles or m5_candles, price, 1, atr)
+        metrics["sr_room_atr"] = sr_room
+        if sr_room < 1.0:
+            return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": f"USOIL ติดแนวต้านแข็ง ({sr_room:.2f} ATR)", "metrics": metrics}
+        return {
+            "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "BUY",
+            "reason": "USOIL M5 Follow-Trend BUY (M15+H1+H4+D1 Aligned)",
+            "price": round(price, 2), "sl": round(price - sl_dist, 2), "tp": round(price + tp_dist, 2),
+            "sl_dist": round(sl_dist, 3), "tp_dist": round(tp_dist, 3), "lot": 0.10, "max_hold_min": 180, "metrics": metrics,
+        }
+
+    if ema9 < ema21 < ema50 and m15_dir == -1 and h1_dir <= 0 and h4_dir <= 0 and d1_dir <= 0 and mdi > pdi and 32 <= rsi <= 55:
+        sr_room = _causal_sr_room_atr(h4_candles or h1_candles or m5_candles, price, -1, atr)
+        metrics["sr_room_atr"] = sr_room
+        if sr_room < 1.0:
+            return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": f"USOIL ติดแนวรับแข็ง ({sr_room:.2f} ATR)", "metrics": metrics}
+        return {
+            "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "SELL",
+            "reason": "USOIL M5 Follow-Trend SELL (M15+H1+H4+D1 Aligned)",
+            "price": round(price, 2), "sl": round(price + sl_dist, 2), "tp": round(price - tp_dist, 2),
+            "sl_dist": round(sl_dist, 3), "tp_dist": round(tp_dist, 3), "lot": 0.10, "max_hold_min": 180, "metrics": metrics,
+        }
+
+    return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": "USOIL รอจังหวะ Follow-Trend ครบทุก TF", "metrics": metrics}

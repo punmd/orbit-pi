@@ -26,7 +26,11 @@ services:
       - CTRADER_CLIENT_ID=${CTRADER_CLIENT_ID:-}
       - CTRADER_CLIENT_SECRET=${CTRADER_CLIENT_SECRET:-}
       - CTRADER_TOKEN_PATH=/data/ctrader_tokens.json
+      - BOT_STATE_PATH=/data/bot_state.json
       - BOT_DB_PATH=/data/trades.sqlite
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - TELEGRAM_TOPIC_ID=${TELEGRAM_TOPIC_ID:-8}
     volumes:
       - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/trading:/data
     tmpfs:

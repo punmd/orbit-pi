@@ -1,15 +1,16 @@
-"""OrbitPi 24/7 Gold Trading Bot — FastAPI Webhook Receiver & Trade Journal."""
+"""OrbitPi 24/7 Gold & Oil Trading Bot — FastAPI Backend, cTrader Multi-Bot Runner & Trade Journal."""
 import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from app.bot_runner import MultiBotRunner
 from app.broker import execute_order
 from app.ctrader_client import CTraderClient
 from app.quant_strategy import Candle, evaluate_candles
@@ -29,7 +30,7 @@ RISK_CFG = RiskConfig(
     max_daily_loss_usd=float(os.getenv("MAX_DAILY_LOSS_USD", "100.0")),
 )
 
-app = FastAPI(title="OrbitPi 24/7 Gold Trading Bot", version="1.0.0")
+app = FastAPI(title="OrbitPi 24/7 Gold & Oil Trading Bot", version="2.0.0")
 
 
 def get_conn() -> sqlite3.Connection:
@@ -62,9 +63,37 @@ def init_db() -> None:
         )
 
 
+def record_trade(item: Dict[str, Any]) -> int:
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    with get_conn() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO trades (created_at, mode, symbol, action, lot, price, sl, tp, status, note)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                now_iso,
+                item.get("mode", TRADING_MODE),
+                str(item.get("symbol", DEFAULT_SYMBOL)).upper(),
+                str(item.get("action", "BUY")).upper(),
+                float(item.get("lot", 0.01)),
+                float(item.get("price", 0.0)),
+                item.get("sl"),
+                item.get("tp"),
+                item.get("status", "FILLED"),
+                item.get("note", ""),
+            ),
+        )
+        return int(cur.lastrowid)
+
+
+runner = MultiBotRunner(record_trade_cb=record_trade)
+
+
 @app.on_event("startup")
 def on_startup():
     init_db()
+    runner.start()
 
 
 class SignalPayload(BaseModel):
@@ -95,7 +124,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "mode": TRADING_MODE, "symbol": DEFAULT_SYMBOL}
+    return {"status": "ok", "mode": TRADING_MODE, "symbol": DEFAULT_SYMBOL, "auto_mode": runner.state["auto_mode"]}
 
 
 @app.get("/status")
@@ -112,6 +141,7 @@ def status():
         "today_trades": row["cnt"],
         "today_pnl_usd": round(row["pnl"], 2),
         "risk_limits": RISK_CFG.__dict__,
+        "runner": runner.snapshot(),
     }
 
 
@@ -172,6 +202,75 @@ async def test_ctrader_connection():
     return await CTraderClient().test_connection()
 
 
+@app.get("/api/ctrader/positions")
+async def ctrader_positions():
+    return await CTraderClient().get_open_positions()
+
+
+class CTraderDemoOrderIn(BaseModel):
+    symbol: str = "XAUUSD"
+    side: str = "BUY"
+    lot: float = Field(default=0.01, gt=0, le=0.10)
+    sl_distance: Optional[float] = None
+    tp_distance: Optional[float] = None
+    label: str = "manual_demo"
+
+
+@app.post("/api/ctrader/demo-order")
+async def ctrader_demo_order(req: CTraderDemoOrderIn):
+    cli = CTraderClient()
+    if cli.host_type != "demo":
+        raise HTTPException(status_code=403, detail="Manual test orders are restricted to DEMO accounts")
+    res = await cli.place_market_order(
+        symbol=req.symbol,
+        side=req.side,
+        lot=req.lot,
+        sl_distance=req.sl_distance,
+        tp_distance=req.tp_distance,
+        label=req.label,
+        comment="OrbitPi Demo Test",
+    )
+    if res.get("ok"):
+        record_trade({
+            "mode": "CTRADER_DEMO",
+            "symbol": req.symbol,
+            "action": req.side,
+            "lot": res["lot"],
+            "price": 0.0,
+            "sl": None,
+            "tp": None,
+            "status": "FILLED_CTRADER_DEMO",
+            "note": f"Manual cTrader Demo order ({req.label})",
+        })
+    return res
+
+
+@app.post("/api/ctrader/close/{position_id}")
+async def ctrader_close_position(position_id: int, volume: int = 100):
+    cli = CTraderClient()
+    return await cli.close_position(position_id, volume)
+
+
+class BotConfigIn(BaseModel):
+    auto_mode: Optional[str] = None
+    enabled_bots: Optional[Dict[str, bool]] = None
+
+
+@app.get("/api/bots/state")
+def get_bots_state():
+    return runner.snapshot()
+
+
+@app.post("/api/bots/config")
+def set_bots_config(req: BotConfigIn):
+    return runner.update_config(auto_mode=req.auto_mode, enabled_bots=req.enabled_bots)
+
+
+@app.post("/api/bots/scan")
+async def scan_bots_now(execute: bool = False):
+    return await runner.run_scan_once(execute=execute)
+
+
 @app.post("/api/strategy/selftest")
 def strategy_selftest():
     """Verify v4.1 Sniper All-Weather quant engine math on a synthetic bullish trend."""
@@ -223,28 +322,17 @@ async def receive_signal(sig: SignalPayload):
         "tp": sig.tp,
     }
     exec_result = await execute_order(TRADING_MODE, BROKER_API_URL, BROKER_API_KEY, order_payload)
-
-    now_iso = datetime.now().isoformat(timespec="seconds")
-    with get_conn() as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO trades (created_at, mode, symbol, action, lot, price, sl, tp, status, note)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                now_iso,
-                TRADING_MODE,
-                order_payload["symbol"],
-                order_payload["action"],
-                sig.lot,
-                sig.price,
-                sig.sl,
-                sig.tp,
-                exec_result["status"],
-                sig.note,
-            ),
-        )
-        trade_id = cur.lastrowid
+    trade_id = record_trade({
+        "mode": TRADING_MODE,
+        "symbol": order_payload["symbol"],
+        "action": order_payload["action"],
+        "lot": sig.lot,
+        "price": sig.price,
+        "sl": sig.sl,
+        "tp": sig.tp,
+        "status": exec_result["status"],
+        "note": sig.note,
+    })
 
     await send_alert(
         f"[OrbitPi GoldBot | {TRADING_MODE}] #{trade_id} {order_payload['action']} {order_payload['symbol']} "
