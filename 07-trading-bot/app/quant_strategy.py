@@ -367,7 +367,7 @@ def evaluate_candles(
                 float(body_r), float(dt.hour), float(dt.weekday()), float(direction),
                 float(h4_dir == direction), float(d1_dir == direction), float(sr_room),
             ]
-            ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("meta_labeling_lgb", sniper_feats, threshold_override=0.35)
+            ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("meta_labeling_lgb", sniper_feats)
             metrics["ai_prob"] = round(ai_prob * 100.0, 1)
             if not ai_ok:
                 ai_reason = f"AI Gatekeeper สกัด ({ai_prob*100:.1f}% < {ai_thr*100:.0f}%)"
