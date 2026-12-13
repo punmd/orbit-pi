@@ -515,18 +515,27 @@ class CTraderClient:
             return {"ok": False, "error": f"Unsupported timeframe: {tf}"}
 
         chunk_days = 7 if mins <= 5 else (25 if mins <= 15 else (90 if mins <= 240 else 365))
+        cache_file = Path(f"/tmp/bt_cache_{symbol.upper()}_{tf.upper()}_{days_back}d.json")
+        if cache_file.is_file() and (time.time() - cache_file.stat().st_mtime) < 6 * 3600:
+            try:
+                cached = json.loads(cache_file.read_text(encoding="utf-8"))
+                if cached.get("ok") and cached.get("count", 0) > 100:
+                    return cached
+            except Exception:
+                pass
+
         now_ms = int(time.time() * 1000)
         start_ms = now_ms - days_back * 86400 * 1000
         all_bars: Dict[int, Dict[str, Any]] = {}
 
         try:
-            async with websockets.connect(self.ws_url, open_timeout=10, close_timeout=5, max_size=8 * 1024 * 1024) as ws:
+            async with websockets.connect(self.ws_url, open_timeout=10, close_timeout=5, max_size=16 * 1024 * 1024) as ws:
                 err = await self._auth_session(ws)
                 if err:
                     return err
                 cursor_to = now_ms
                 req_idx = 0
-                while cursor_to > start_ms and req_idx < 20:
+                while cursor_to > start_ms and req_idx < 100:
                     cursor_from = max(start_ms, cursor_to - chunk_days * 86400 * 1000)
                     r_tb = await self._send_recv(
                         ws,
@@ -554,9 +563,14 @@ class CTraderClient:
                         }
                     cursor_to = cursor_from - 60_000
                     req_idx += 1
-                    await asyncio.sleep(0.12)
+                    await asyncio.sleep(0.08)
             ordered = [all_bars[k] for k in sorted(all_bars.keys())]
-            return {"ok": True, "symbol": symbol.upper(), "tf": tf.upper(), "count": len(ordered), "candles": ordered}
+            res = {"ok": True, "symbol": symbol.upper(), "tf": tf.upper(), "count": len(ordered), "candles": ordered}
+            try:
+                cache_file.write_text(json.dumps(res), encoding="utf-8")
+            except Exception:
+                pass
+            return res
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
