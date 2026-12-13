@@ -37,6 +37,7 @@ BOT_COMMANDS = [
     {"command": "pause", "description": "หยุดบอทชั่วคราว (OFF)"},
     {"command": "resume", "description": "กลับมาเปิดโหมด SCAN_ONLY"},
     {"command": "ask", "description": "ถาม AI Multi-Agents ของ OrbitPi"},
+    {"command": "coach", "description": "ให้ AI Coach วิเคราะห์สถิติเทรด + ข่าวทองล่าสุด"},
     {"command": "help", "description": "ดูคำสั่งทั้งหมด"},
 ]
 
@@ -218,6 +219,10 @@ class TelegramCommandBot:
             await self._cmd_ask(chat_id, thread_id, arg)
             return
 
+        if cmd == "/coach":
+            await self._cmd_coach(chat_id, thread_id)
+            return
+
     async def _cmd_status(self, chat_id: int, thread_id: Optional[int]) -> None:
         st = self.runner.snapshot()
         cli = CTraderClient()
@@ -254,3 +259,19 @@ class TelegramCommandBot:
                 await self._reply(chat_id, thread_id, f"🧠 <b>OrbitPi AI:</b>\n{html.escape(reply)}")
         except Exception as exc:
             await self._reply(chat_id, thread_id, f"❌ เรียก AI Multi-Agents ไม่สำเร็จ: {html.escape(str(exc))}")
+
+    async def _cmd_coach(self, chat_id: int, thread_id: Optional[int]) -> None:
+        await self._reply(chat_id, thread_id, "🎓 กำลังวิเคราะห์ข่าวทอง/น้ำมันและสถิติเทรดล่าสุดด้วย AI Coach...")
+        st = self.runner.snapshot()
+        sh = self.runner.shadow.get_stats(recent_limit=5)
+        ah = st.get("adaptive_health") or {}
+        sent = await self.runner.ai_coach.evaluate_news_sentiment(force=True)
+        coach = await self.runner.ai_coach.generate_coach_review(sh, ah, st["auto_mode"])
+        text = (
+            f"📰 <b>AI News Sentiment</b> [{html.escape(str(sent.get('risk_level')))} | {html.escape(str(sent.get('provider')))}]\n"
+            f"• Bias: <b>{html.escape(str(sent.get('bias')))}</b> | บล็อกเข้าออเดอร์: <b>{'YES' if sent.get('block_new_entries') else 'NO'}</b>\n"
+            f"• {html.escape(str(sent.get('summary_th')))}\n\n"
+            f"🎓 <b>OrbitPi AI Trade Coach</b> ({html.escape(str(coach.get('provider')))})\n"
+            f"{html.escape(str(coach.get('review_th')))}"
+        )
+        await self._reply(chat_id, thread_id, text)

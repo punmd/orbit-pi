@@ -25,6 +25,7 @@ from typing import Any, Callable, Dict, List, Optional
 import httpx
 
 from app.adaptive_guard import AdaptiveGuard
+from app.ai_coach import TradingAICoach
 from app.ctrader_client import CTraderClient
 from app.news_shield import NewsShield
 from app.shadow_memory import ShadowMemory
@@ -98,6 +99,7 @@ class MultiBotRunner:
         self.news = NewsShield()
         self.shadow = ShadowMemory(db_path)
         self.adaptive = AdaptiveGuard(db_path)
+        self.ai_coach = TradingAICoach()
         self.state: Dict[str, Any] = self._load_state()
         self._task: Optional[asyncio.Task] = None
         self._lock = asyncio.Lock()
@@ -150,6 +152,8 @@ class MultiBotRunner:
             "open_positions": self.state["open_positions"],
             "last_signals": self.state["last_signals"],
             "last_news": self.state["last_news"],
+            "ai_sentiment": self.ai_coach.cached_sentiment(),
+            "ai_circuit": self.ai_coach.circuit_status(),
             "last_error": self.state["last_error"],
         }
 
@@ -316,6 +320,9 @@ class MultiBotRunner:
                         if age_min >= 180:
                             await cli.close_position(pos["position_id"], pos["volume"])
 
+            # Refresh AI News Sentiment (cached 20m in RAM; strict Fail-Safe Open)
+            ai_sent = await self.ai_coach.evaluate_news_sentiment(force=False)
+
             # Execute qualifying signals if AUTO_DEMO enabled
             executed: List[Dict[str, Any]] = []
             if execute:
@@ -334,6 +341,15 @@ class MultiBotRunner:
                             bot=bot_key, symbol=sym, tf=sig.get("tf", "M5"), side=sig["signal"],
                             entry_price=sig["price"], sl=sig["sl"], tp=sig["tp"], lot=sig.get("lot", 0.01),
                             decision="BLOCKED_NEWS", reason=news_blk["reason"], metrics=sig.get("metrics"),
+                            max_hold_min=sig.get("max_hold_min") or 1440,
+                        )
+                        continue
+                    if ai_sent.get("block_new_entries") and ai_sent.get("risk_level") == "EXTREME":
+                        sig["blocked_by"] = f"AI News Shock ({ai_sent.get('summary_th', 'EXTREME')})"
+                        self.shadow.record_candidate(
+                            bot=bot_key, symbol=sym, tf=sig.get("tf", "M5"), side=sig["signal"],
+                            entry_price=sig["price"], sl=sig["sl"], tp=sig["tp"], lot=sig.get("lot", 0.01),
+                            decision="BLOCKED_AI_NEWS", reason=sig["blocked_by"], metrics=sig.get("metrics"),
                             max_hold_min=sig.get("max_hold_min") or 1440,
                         )
                         continue
@@ -459,4 +475,12 @@ class MultiBotRunner:
             h = ah.get(k) or {}
             badge = "⏸️ PAUSED" if h.get("paused") else "🟢 ACTIVE"
             lines.append(f"• {label} [{badge}]: <b>{html.escape(str(s.get('signal', 'HOLD')))}</b> — {html.escape(str(s.get('reason', '-')))}")
+        coach = await self.ai_coach.generate_coach_review(sh, ah, st["auto_mode"])
+        sent = self.ai_coach.cached_sentiment()
+        lines.extend([
+            "",
+            f"🧠 <b>AI News Sentiment</b> [{html.escape(str(sent.get('risk_level', 'IDLE')))} | {html.escape(str(sent.get('provider', 'local-failsafe')))}]: {html.escape(str(sent.get('summary_th', '-')))}",
+            f"🎓 <b>AI Weekly Coach</b> ({html.escape(str(coach.get('provider', 'local-failsafe')))}):",
+            html.escape(str(coach.get("review_th", "-"))),
+        ])
         return await send_telegram_trading("\n".join(lines))

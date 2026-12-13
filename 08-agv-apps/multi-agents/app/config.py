@@ -11,6 +11,13 @@ DEFAULT_BRIEFING = Path(__file__).resolve().parents[2] / "morning-briefing" / "d
 
 @dataclass
 class HubConfig:
+    nvidia_api_key: str = field(default_factory=lambda: os.getenv("NVIDIA_API_KEY", "").strip())
+    nvidia_base_url: str = field(
+        default_factory=lambda: os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1").strip().rstrip("/")
+    )
+    nvidia_model: str = field(
+        default_factory=lambda: os.getenv("NVIDIA_MODEL", "meta/llama-3.3-70b-instruct").strip()
+    )
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip())
     gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash").strip())
     gemini_fallback_model: str = field(
@@ -20,6 +27,9 @@ class HubConfig:
     openrouter_model: str = field(
         default_factory=lambda: os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free").strip()
     )
+    telegram_bot_token: str = field(default_factory=lambda: os.getenv("TELEGRAM_BOT_TOKEN", "").strip())
+    telegram_chat_id: str = field(default_factory=lambda: os.getenv("TELEGRAM_CHAT_ID", "").strip())
+    telegram_system_topic_id: str = field(default_factory=lambda: os.getenv("TELEGRAM_SYSTEM_TOPIC_ID", "2").strip())
     adblock_url: str = field(default_factory=lambda: os.getenv("ADBLOCK_API_URL", "http://127.0.0.1:8053").rstrip("/"))
     adblock_admin_key: str = field(default_factory=lambda: os.getenv("ADBLOCK_ADMIN_KEY", "").strip())
     pos_url: str = field(default_factory=lambda: os.getenv("POS_API_URL", "http://127.0.0.1:8060").rstrip("/"))

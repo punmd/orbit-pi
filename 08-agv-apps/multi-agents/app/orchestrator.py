@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections import deque
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
@@ -70,6 +71,87 @@ def _build_prompt(message: str, results: List[AgentResult]) -> str:
     )
 
 
+# In-memory Circuit Breaker for NVIDIA NIM (3 consecutive failures -> 30 min cooldown)
+_NVIDIA_CB: Dict[str, Any] = {
+    "failures": 0,
+    "open_until": 0.0,
+    "alerted": False,
+}
+_NVIDIA_CB_THRESHOLD = 3
+_NVIDIA_CB_COOLDOWN_SEC = 1800.0
+
+
+def reset_nvidia_circuit_breaker() -> None:
+    _NVIDIA_CB["failures"] = 0
+    _NVIDIA_CB["open_until"] = 0.0
+    _NVIDIA_CB["alerted"] = False
+
+
+async def _notify_system_telegram(cfg: HubConfig, text: str) -> None:
+    if not cfg.telegram_bot_token or not cfg.telegram_chat_id:
+        return
+    payload: Dict[str, Any] = {
+        "chat_id": cfg.telegram_chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    if cfg.telegram_system_topic_id.isdigit():
+        payload["message_thread_id"] = int(cfg.telegram_system_topic_id)
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            await client.post(
+                f"https://api.telegram.org/bot{cfg.telegram_bot_token}/sendMessage",
+                json=payload,
+            )
+    except Exception:
+        pass
+
+
+async def _call_nvidia(prompt: str, cfg: HubConfig, model: Optional[str] = None) -> Optional[str]:
+    if not cfg.nvidia_api_key:
+        return None
+    now = time.time()
+    if now < float(_NVIDIA_CB["open_until"]):
+        return None
+    target_model = (model or cfg.nvidia_model).strip()
+    if not target_model:
+        return None
+    try:
+        headers = {
+            "Authorization": f"Bearer {cfg.nvidia_api_key}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "model": target_model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.3,
+            "max_tokens": 1200,
+        }
+        async with httpx.AsyncClient(timeout=18.0) as client:
+            r = await client.post(f"{cfg.nvidia_base_url}/chat/completions", json=payload, headers=headers)
+            r.raise_for_status()
+            data = r.json()
+            text = (data["choices"][0]["message"]["content"] or "").strip()
+            if text:
+                reset_nvidia_circuit_breaker()
+                return text
+    except Exception as exc:
+        print(f"[WARN] NVIDIA NIM ({target_model}) failed: {exc}")
+        _NVIDIA_CB["failures"] = int(_NVIDIA_CB["failures"]) + 1
+        if _NVIDIA_CB["failures"] >= _NVIDIA_CB_THRESHOLD:
+            _NVIDIA_CB["open_until"] = now + _NVIDIA_CB_COOLDOWN_SEC
+            if not _NVIDIA_CB["alerted"]:
+                _NVIDIA_CB["alerted"] = True
+                await _notify_system_telegram(
+                    cfg,
+                    "⚠️ <b>OrbitPi AI Fallback Alert</b>\n"
+                    f"• NVIDIA NIM ({target_model}) ขัดข้องติดต่อกัน {_NVIDIA_CB_THRESHOLD} ครั้ง\n"
+                    "• ระบบพักเรียก NVIDIA ชั่วคราว 30 นาที และสลับไปใช้ Gemini / OpenRouter อัตโนมัติแล้ว",
+                )
+    return None
+
+
 def _call_gemini(prompt: str, api_key: str, model: str) -> Optional[str]:
     if not api_key or not model:
         return None
@@ -123,8 +205,15 @@ async def _run_llm_chain(
     cfg: HubConfig,
     model_override: Optional[str] = None,
 ) -> Tuple[Optional[str], str]:
-    """Smart Fallback Chain supporting Gemini 3.5 Flash -> Lite -> OpenRouter (DeepSeek/Qwen)."""
+    """Smart Fallback Chain: NVIDIA NIM (with Circuit Breaker) -> Gemini -> OpenRouter -> Offline."""
     ov = (model_override or "").strip()
+
+    # Explicit NVIDIA NIM model selected (e.g. nvidia:meta/llama-3.3-70b-instruct)
+    if ov.startswith("nvidia:"):
+        nv_model = ov.split(":", 1)[1]
+        text = await _call_nvidia(prompt, cfg, nv_model)
+        if text:
+            return text, f"NVIDIA NIM ({nv_model})"
 
     # Explicit OpenRouter model selected (e.g. deepseek/deepseek-r1:free or qwen/...)
     if ov.startswith("openrouter:"):
@@ -134,7 +223,7 @@ async def _run_llm_chain(
             if text:
                 return text, f"OpenRouter ({or_model})"
         else:
-            print("[WARN] OpenRouter selected but OPENROUTER_API_KEY is not set; falling back to Gemini.")
+            print("[WARN] OpenRouter selected but OPENROUTER_API_KEY is not set; falling back.")
 
     # Explicit Gemini model selected
     if ov.startswith("gemini:"):
@@ -143,7 +232,12 @@ async def _run_llm_chain(
         if text:
             return text, f"Gemini AI ({gm})"
 
-    # Default Smart Fallback Chain
+    # Default Smart Fallback Chain: NVIDIA NIM -> Gemini -> OpenRouter -> Offline
+    if cfg.nvidia_api_key:
+        text = await _call_nvidia(prompt, cfg, cfg.nvidia_model)
+        if text:
+            return text, f"NVIDIA NIM ({cfg.nvidia_model})"
+
     for gm in dict.fromkeys([cfg.gemini_model, cfg.gemini_fallback_model]):
         text = await asyncio.to_thread(_call_gemini, prompt, cfg.gemini_api_key, gm)
         if text:

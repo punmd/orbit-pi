@@ -353,6 +353,36 @@ def _parse_summary_json(raw_text: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _call_nvidia_summary(prompt: str) -> Optional[Dict[str, Any]]:
+    api_key = os.getenv("NVIDIA_API_KEY", "").strip()
+    base_url = os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1").strip().rstrip("/")
+    model = os.getenv("NVIDIA_MODEL", "meta/llama-3.3-70b-instruct").strip()
+    if not api_key or not model:
+        return None
+    try:
+        resp = requests.post(
+            f"{base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.3,
+                "max_tokens": 2200,
+            },
+            timeout=25,
+        )
+        resp.raise_for_status()
+        parsed = _parse_summary_json(resp.json()["choices"][0]["message"]["content"] or "")
+        if parsed:
+            return {"model": f"nvidia/{model.split('/')[-1]}", "parsed": parsed}
+    except Exception as exc:
+        print(f"[WARN] NVIDIA NIM summary failed ({model}), falling back to next provider: {exc}")
+    return None
+
+
 def _call_openrouter_summary(prompt: str) -> Optional[Dict[str, Any]]:
     api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     model = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free").strip()
@@ -501,6 +531,10 @@ def generate_executive_summary(
             "voice_chapters": chapters,
             "voice_script": chapters_to_script(chapters),
         }
+
+    nv_res = _call_nvidia_summary(prompt)
+    if nv_res:
+        return _finalize_ai_result(nv_res["model"], nv_res["parsed"])
 
     if api_key:
         from google import genai  # type: ignore
