@@ -14,6 +14,7 @@ Modes:
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import os
 import time
@@ -353,7 +354,7 @@ class MultiBotRunner:
                             f"🤖 <b>OrbitPi {bot_key}</b> ({cli.host_type.upper()})\n"
                             f"• {sig['signal']} <b>{sym}</b> {res['lot']} lot @ <code>{sig['price']}</code>\n"
                             f"• SL: <code>{sig.get('sl')}</code> | TP: <code>{sig.get('tp')}</code>\n"
-                            f"• เหตุผล: {sig['reason']}"
+                            f"• เหตุผล: {html.escape(str(sig['reason']))}"
                         )
                     else:
                         sig["exec_error"] = str(res.get("error"))
@@ -393,5 +394,5 @@ class MultiBotRunner:
             ("usoil_ft", "USOIL FT M5"),
         ):
             s = sigs.get(k) or {}
-            lines.append(f"• {label}: <b>{s.get('signal', 'HOLD')}</b> — {s.get('reason', '-')}")
+            lines.append(f"• {label}: <b>{html.escape(str(s.get('signal', 'HOLD')))}</b> — {html.escape(str(s.get('reason', '-')))}")
         return await send_telegram_trading("\n".join(lines))
