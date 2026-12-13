@@ -38,3 +38,24 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: orbit-uptime-kuma
+    platform: linux/arm64
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    ports:
+      - "3001:3001"
+    volumes:
+      - ${ORBIT_DATA_DIR:-/srv/orbit-pi/data}/infra/uptime-kuma:/app/data
+    tmpfs:
+      - /tmp
+    environment:
+      - TZ=${TZ:-Asia/Bangkok}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

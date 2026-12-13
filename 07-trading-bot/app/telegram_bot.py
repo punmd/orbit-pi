@@ -225,10 +225,10 @@ class TelegramCommandBot:
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 ov = (await client.get(f"{CONTROL_CENTER_URL}/api/overview")).json()
-                hw = ov.get("system") or ov.get("pi") or {}
-                temp = hw.get("cpu_temp_c") or hw.get("temp_c") or "-"
-                ram = hw.get("ram_used_pct") or hw.get("mem_pct") or "-"
-                disk = hw.get("disk_used_pct") or hw.get("disk_pct") or "-"
+                hw = ov.get("hardware") or {}
+                temp = hw.get("cpu_temp_c") or "-"
+                ram = hw.get("mem_percent") or "-"
+                disk = hw.get("disk_percent") or "-"
                 pi_line = f"Temp <code>{temp}°C</code> | RAM <code>{ram}%</code> | Disk <code>{disk}%</code>"
         except Exception:
             pass

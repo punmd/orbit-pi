@@ -150,7 +150,7 @@ async def system_overview():
     hw["temp_history"] = list(TEMP_HISTORY)
 
     async with httpx.AsyncClient(timeout=2.5) as client:
-        adblock, pos_http, trading, n8n_ok, portainer_ok, fb_ok, briefing_ok, media_ok = await asyncio.gather(
+        adblock, pos_http, trading, n8n_ok, portainer_ok, fb_ok, briefing_ok, media_ok, kuma_ok = await asyncio.gather(
             _probe_json(client, f"{cfg.adblock_url}/stats"),
             _probe_http(client, cfg.pos_url),
             _probe_json(client, f"{cfg.trading_url}/status"),
@@ -159,6 +159,7 @@ async def system_overview():
             _probe_http(client, "http://127.0.0.1:8085"),
             _probe_http(client, "http://127.0.0.1:8080"),
             _probe_http(client, "http://127.0.0.1:8088/api/system-status"),
+            _probe_http(client, "http://127.0.0.1:3001"),
         )
         if cfg.supabase_url and cfg.supabase_anon_key:
             sb = await fetch_supabase_pos_summary(cfg)
@@ -193,6 +194,7 @@ async def system_overview():
             "n8n": {"online": n8n_ok},
             "portainer": {"online": portainer_ok},
             "filebrowser": {"online": fb_ok},
+            "uptime_kuma": {"online": kuma_ok},
             "briefing_web": {"online": briefing_ok},
             "media_downloader": {"online": media_ok},
         },
