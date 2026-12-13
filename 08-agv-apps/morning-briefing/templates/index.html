@@ -80,13 +80,15 @@
     .font-mono { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; }
 
     .container {
-      max-width: 920px;
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 20px 18px 56px;
+      padding: 16px 16px 64px;
       display: flex;
       flex-direction: column;
-      gap: 18px;
+      gap: 16px;
     }
+    html.in-frame #themeBtn,
+    html.in-frame #topPlayBtn { display: none !important; }
 
     .glass {
       background: var(--glass-bg);
@@ -156,16 +158,53 @@
     .btn:hover { background: var(--glass-hover); transform: translateY(-1px); }
     .btn.speaking { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 
-    /* Broadcast Podcast Player Bar */
+    /* Broadcast Podcast Player Bar — Apple Podcasts / Spotify Liquid Glass */
     .broadcast-bar {
       padding: 14px 16px;
       border-radius: 18px;
-      background: var(--glass-chip);
+      background: linear-gradient(135deg, rgba(224,130,99,0.12) 0%, var(--glass-chip) 55%);
       border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular);
       display: flex;
       flex-direction: column;
       gap: 10px;
       margin-bottom: 18px;
+    }
+    #ttsBtn {
+      background: var(--accent) !important;
+      color: #fff !important;
+      border-color: transparent !important;
+      font-weight: 600;
+      box-shadow: 0 4px 16px rgba(217, 119, 87, 0.34);
+    }
+    #ttsBtn:hover { filter: brightness(1.07); }
+    .mini-dock {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%) translateY(120%);
+      z-index: 60; width: min(560px, calc(100vw - 24px));
+      padding: 9px 14px; border-radius: 999px;
+      background: var(--glass-solid); backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--accent); box-shadow: 0 12px 32px rgba(0,0,0,0.42);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      opacity: 0; pointer-events: none; transition: all 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .mini-dock.show { transform: translateX(-50%) translateY(0); opacity: 1; pointer-events: auto; }
+    .news-search-wrap { margin-left: auto; display: flex; align-items: center; }
+    .news-search {
+      height: 34px; width: 210px; max-width: 100%; padding: 0 12px; border-radius: 999px;
+      border: 1px solid var(--glass-border); background: var(--glass-chip); color: var(--text-primary);
+      font-family: inherit; font-size: 12.5px; outline: none; transition: border-color 150ms ease, width 180ms ease;
+    }
+    .news-search:focus { border-color: var(--accent); width: 250px; }
+    .m-chip.is-up { background: var(--green-soft); border-color: rgba(105, 209, 149, 0.28); }
+    .m-chip.is-down { background: var(--red-soft); border-color: rgba(240, 128, 120, 0.28); }
+    .digest-sections { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 780px) {
+      .digest-sections { grid-template-columns: 1fr; }
+      .market-row { flex-wrap: nowrap !important; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+      .m-chip { flex-shrink: 0; }
+      .news-search-wrap { width: 100%; margin-top: 6px; }
+      .news-search, .news-search:focus { width: 100%; }
     }
     .bc-top {
       display: flex;
@@ -720,14 +759,14 @@
       </div>
       <div id="indicesRow" class="market-row">
         {% for m in markets.indices %}
-        <div class="m-chip">
+        <div class="m-chip {% if m.ok %}{{ 'is-up' if m.change_pct >= 0 else 'is-down' }}{% endif %}">
           <span class="m-label">{{ m.label }}</span>
           <span class="font-mono m-val">{% if m.ok %}{{ ("{:,.4f}" if m.price < 1 else "{:,.2f}").format(m.price) }}{% else %}N/A{% endif %}</span>
           {% if m.ok %}
             {% if m.change_pct >= 0 %}
-            <span class="delta-up font-mono">+{{ "%.2f"|format(m.change_pct) }}%</span>
+            <span class="delta-up font-mono">▲ +{{ "%.2f"|format(m.change_pct) }}%</span>
             {% else %}
-            <span class="delta-down font-mono">{{ "%.2f"|format(m.change_pct) }}%</span>
+            <span class="delta-down font-mono">▼ {{ "%.2f"|format(m.change_pct) }}%</span>
             {% endif %}
           {% endif %}
         </div>
@@ -843,6 +882,9 @@
                   onclick="selectTab('trends')">
             เทรนด์ X &amp; Google
           </button>
+        </div>
+        <div class="news-search-wrap">
+          <input id="newsSearchInput" type="search" class="news-search" placeholder="ค้นหาข่าวด่วน..." oninput="filterNewsRows(this.value)" aria-label="ค้นหาข่าว" />
         </div>
       </div>
 
@@ -1540,6 +1582,48 @@
         btn.textContent = origTxt;
       }
     }
+
+    // Detect OrbitPi iframe embed to hide redundant theme/play buttons
+    if (window.self !== window.top) {
+      document.documentElement.classList.add('in-frame');
+    }
+
+    // Instant News Search filter
+    function filterNewsRows(q) {
+      const term = (q || '').trim().toLowerCase();
+      document.querySelectorAll('.news-row').forEach(row => {
+        const match = !term || row.textContent.toLowerCase().includes(term);
+        row.style.display = match ? '' : 'none';
+      });
+    }
+
+    // Sticky Mini Audio Player Dock when scrolling down while playing
+    const miniDock = document.createElement('div');
+    miniDock.id = 'miniPlayerDock';
+    miniDock.className = 'mini-dock';
+    miniDock.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+        <button type="button" class="btn" style="min-height:30px;padding:4px 12px;background:var(--accent);color:#fff;border-color:transparent;" onclick="toggleSpeak()"><span id="miniPlayTxt">⏸ พัก</span></button>
+        <span id="miniChapTxt" style="font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">กำลังอ่านข่าวเช้า...</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        <button type="button" class="vol-btn" onclick="jumpRelativeChapter(-1)" title="ก่อนหน้า">«</button>
+        <button type="button" class="vol-btn" onclick="jumpRelativeChapter(1)" title="ถัดไป">»</button>
+        <button type="button" class="vol-btn" onclick="stopSpeak()" title="หยุด">■</button>
+      </div>`;
+    document.body.appendChild(miniDock);
+    function syncMiniDock() {
+      const bc = document.querySelector('.broadcast-bar');
+      const isPlaying = document.getElementById('ttsBtn')?.classList.contains('speaking');
+      const scrolledPast = bc ? (bc.getBoundingClientRect().bottom < 20) : false;
+      miniDock.classList.toggle('show', Boolean(isPlaying && scrolledPast));
+      const activeCh = document.querySelector('.ch-pill.active');
+      if (activeCh) document.getElementById('miniChapTxt').textContent = '🎙️ ' + activeCh.textContent;
+      const t = document.getElementById('ttsText')?.textContent || '';
+      document.getElementById('miniPlayTxt').textContent = t.includes('พัก') ? '⏸ พัก' : '▶ เล่น';
+    }
+    window.addEventListener('scroll', syncMiniDock, { passive: true });
+    setInterval(syncMiniDock, 700);
   </script>
 </body>
 </html>

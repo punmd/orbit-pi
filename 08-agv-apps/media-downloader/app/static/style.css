@@ -120,6 +120,9 @@ html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
 }
+html.in-frame #theme-toggle-btn {
+  display: none !important;
+}
 
 body.tesla-body {
   background-color: var(--tesla-bg);

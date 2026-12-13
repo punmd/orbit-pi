@@ -57,6 +57,7 @@
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { max-width: 100%; overflow-x: hidden; }
+    html.in-frame #themeBtn { display: none !important; }
     body {
       background-color: var(--bg);
       background-image:
@@ -184,6 +185,7 @@
       </div>
       <div class="actions">
         <span class="pill live" id="ctStatusPill">cTrader กำลังตรวจสอบ...</span>
+        <span class="pill" id="aiModelsPill" style="color:var(--accent);background:var(--accent-soft);border-color:transparent;">AI 5 Models</span>
         <span class="pill paper" id="autoModePill">SCAN_ONLY</span>
         <button class="btn" onclick="scanNow(false)">สแกนตลาดสด</button>
         <button class="btn btn-accent" onclick="sendTelegramSummary()">ส่งสรุป Telegram</button>
@@ -426,6 +428,7 @@
       applyTheme(next);
     }
 
+    if (window.self !== window.top) document.documentElement.classList.add('in-frame');
     applyTheme(localStorage.getItem('orbitpi-theme') || 'dark');
     window.addEventListener('message', e => {
       if (e.data && e.data.type === 'orbitpi-theme') applyTheme(e.data.theme);

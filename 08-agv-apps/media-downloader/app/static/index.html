@@ -8,6 +8,7 @@
   <script>
     (function () {
       try {
+        if (window.self !== window.top) document.documentElement.classList.add('in-frame');
         var saved = localStorage.getItem('orbitpi-theme') || localStorage.getItem('pmd_theme');
         if (saved !== 'light') {
           document.documentElement.classList.add('dark');
