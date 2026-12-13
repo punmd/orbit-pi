@@ -54,6 +54,7 @@ services:
       - /tmp
     environment:
       - TZ=${TZ:-Asia/Bangkok}
+      - UPTIME_KUMA_DISABLE_FRAME_SAMEORIGIN=true
     logging:
       driver: json-file
       options:
