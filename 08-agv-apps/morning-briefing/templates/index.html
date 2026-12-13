@@ -725,8 +725,8 @@
     <!-- Top Header -->
     <header class="glass topbar">
       <div>
-        <div class="brand-kicker">OrbitPi • Morning Digest</div>
-        <h1 class="font-serif">สรุปข่าวและตลาดเช้านี้</h1>
+        <div class="brand-kicker">{{ edition.kicker if edition is defined and edition else 'OrbitPi • Morning Digest' }}</div>
+        <h1 class="font-serif">{{ edition.title if edition is defined and edition else 'สรุปข่าวและตลาดเช้านี้' }}</h1>
       </div>
       <div class="top-actions">
         {% if summary.is_ai %}
@@ -805,7 +805,7 @@
     <!-- Hero Executive Digest + Natural Podcast Broadcast Player -->
     <article id="digestArticle" class="glass digest-card">
       <div class="digest-head">
-        <span class="read-badge">สรุปข่าวเช้า &amp; เสียงอ่าน</span>
+        <span class="read-badge">{{ edition.badge if edition is defined and edition else 'สรุปข่าวเช้า & เสียงอ่าน' }}</span>
         <span class="font-mono" style="font-size:12px; color:var(--text-muted);">
           {% if summary.has_audio %}Neural Voice • {{ "%.0f"|format(summary.audio_duration_sec or 0) }} วินาที{% else %}Browser Voice{% endif %}
         </span>

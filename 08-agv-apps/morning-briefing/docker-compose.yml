@@ -51,6 +51,10 @@ services:
       - OPENROUTER_MODEL=${OPENROUTER_MODEL:-nvidia/nemotron-3.5-lightning:free}
       - TTS_VOICE=${TTS_VOICE:-th-TH-NiwatNeural}
       - ORBITPI_STATUS_JSON=${ORBITPI_STATUS_JSON:-}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - TELEGRAM_TOPIC_BRIEFING=${TELEGRAM_TOPIC_BRIEFING:-2}
+      - BRIEFING_WEB_URL=${BRIEFING_WEB_URL:-http://100.114.148.34:8090/}
       - OUTPUT_DIR=/app/dist
     volumes:
       - ./config.yaml:/app/config.yaml:ro

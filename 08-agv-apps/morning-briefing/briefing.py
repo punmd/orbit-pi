@@ -642,13 +642,132 @@ def load_orbitpi_status() -> Optional[Dict[str, Any]]:
     return None
 
 
+def detect_edition(now_dt: datetime) -> Dict[str, str]:
+    """Return time-of-day edition metadata (Morning 06:25 / Afternoon 14:00 / Evening Pre-US 19:45)."""
+    override = os.getenv("BRIEFING_EDITION", "").strip().lower()
+    h = now_dt.hour
+    key = override if override in ("morning", "afternoon", "evening") else (
+        "morning" if 5 <= h < 12 else ("afternoon" if 12 <= h < 17 else "evening")
+    )
+    editions = {
+        "morning": {
+            "key": "morning",
+            "kicker": "OrbitPi • Morning Digest",
+            "title": "สรุปข่าวและตลาดเช้านี้",
+            "badge": "สรุปข่าวเช้า & เสียงอ่าน",
+            "greeting": "สวัสดีตอนเช้าครับ",
+            "emoji": "🌅",
+            "label": "รอบเช้า",
+        },
+        "afternoon": {
+            "key": "afternoon",
+            "kicker": "OrbitPi • Afternoon Digest",
+            "title": "สรุปข่าวบ่าย & ตลาดเอเชีย",
+            "badge": "สรุปข่าวบ่าย & เสียงอ่าน",
+            "greeting": "สวัสดีตอนบ่ายครับ",
+            "emoji": "☀️",
+            "label": "รอบบ่าย",
+        },
+        "evening": {
+            "key": "evening",
+            "kicker": "OrbitPi • Evening Pre-US Digest",
+            "title": "สรุปข่าวค่ำ & Pre-US Market",
+            "badge": "สรุปข่าวค่ำ & เสียงอ่าน",
+            "greeting": "สวัสดีตอนค่ำครับ",
+            "emoji": "🌆",
+            "label": "รอบค่ำ Pre-US",
+        },
+    }
+    return editions[key]
+
+
+def send_telegram_briefing(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Push a clean scannable HTML summary to the OrbitPi Telegram News/Briefing topic."""
+    import html as _html
+
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    topic_id = os.getenv("TELEGRAM_TOPIC_BRIEFING", "2").strip()
+    web_url = os.getenv("BRIEFING_WEB_URL", "http://100.114.148.34:8090/").strip()
+    if not token or not chat_id:
+        return {"ok": False, "skipped": True, "reason": "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not set"}
+
+    ed = payload.get("edition") or detect_edition(datetime.now(BKK_TZ))
+    summary = payload.get("summary") or {}
+    indices = (payload.get("markets") or {}).get("indices") or []
+
+    mkt_parts: List[str] = []
+    for m in indices[:5]:
+        if m.get("ok"):
+            pct = float(m.get("change_pct") or 0.0)
+            arrow = "🟢▲" if pct >= 0 else "🔴▼"
+            mkt_parts.append(f"{_html.escape(str(m['label']))} <code>{m['price']:,.2f}</code> ({arrow}{pct:+.2f}%)")
+
+    lines = [
+        f"{ed['emoji']} <b>OrbitPi {ed['title']}</b> ({_html.escape(str(payload.get('generated_at', '')))})",
+        f"🧠 <i>{_html.escape(str(summary.get('headline') or ''))}</i>",
+        "",
+    ]
+    if mkt_parts:
+        lines.append("📊 <b>ตลาดล่าสุด:</b>")
+        lines.append(" • ".join(mkt_parts))
+        lines.append("")
+
+    # Highlight top bullet from each section (prioritizing Economy, US/Semi, Gold/Crypto)
+    secs = summary.get("sections") or []
+    priority_ids = ("us_semi", "economy", "gold_crypto", "thai_news", "world_news", "tech_ai")
+    ordered_secs = sorted(
+        secs,
+        key=lambda s: priority_ids.index(s.get("id")) if s.get("id") in priority_ids else 99,
+    )
+    for sec in ordered_secs[:5]:
+        bullets = sec.get("bullets") or []
+        if not bullets:
+            continue
+        cat_name = _html.escape(str(sec.get("category") or ""))
+        b0 = _html.escape(str(bullets[0])[:180])
+        lines.append(f"• <b>{cat_name}:</b> {b0}")
+
+    lines.extend([
+        "",
+        f"🎧 ฟังเสียงอ่าน + ดูข่าวเต็มทั้งหมด: {web_url}",
+    ])
+
+    body: Dict[str, Any] = {
+        "chat_id": chat_id,
+        "text": "\n".join(lines)[:3900],
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    if topic_id.isdigit():
+        body["message_thread_id"] = int(topic_id)
+
+    try:
+        r = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json=body,
+            timeout=10,
+        )
+        data = r.json()
+        if data.get("ok"):
+            print(f"[OK] Sent Telegram Briefing to chat={chat_id} topic={topic_id}")
+        else:
+            print(f"[WARN] Telegram Briefing API error: {data}")
+        return data
+    except Exception as exc:
+        print(f"[WARN] Telegram Briefing push failed: {exc}")
+        return {"ok": False, "error": str(exc)}
+
+
 def main() -> None:
     cfg_path = Path(os.getenv("CONFIG_PATH", str(BASE_DIR / "config.yaml")))
     out_dir = Path(os.getenv("OUTPUT_DIR", str(BASE_DIR / "dist")))
     out_dir.mkdir(parents=True, exist_ok=True)
 
     cfg = load_config(cfg_path)
-    now_bkk = datetime.now(BKK_TZ).strftime("%d/%m/%Y %H:%M น.")
+    now_dt = datetime.now(BKK_TZ)
+    now_bkk = now_dt.strftime("%d/%m/%Y %H:%M น.")
+    edition = detect_edition(now_dt)
 
     indices_items = load_tickers("indices", cfg, out_dir)
     watchlist_items = load_tickers("watchlist", cfg, out_dir)
@@ -669,6 +788,7 @@ def main() -> None:
 
     payload: Dict[str, Any] = {
         "generated_at": now_bkk,
+        "edition": edition,
         "markets": markets,
         "categories": categories,
         "trends": trends,
@@ -683,7 +803,8 @@ def main() -> None:
     )
 
     render_html_from_data(payload, out_dir, BASE_DIR / "templates")
-    print(f"[OK] Built {out_dir / 'index.html'} and {out_dir / 'data.json'} ({summary['model']})")
+    print(f"[OK] Built {out_dir / 'index.html'} and {out_dir / 'data.json'} ({summary['model']}, {edition['key']})")
+    send_telegram_briefing(payload)
 
 
 if __name__ == "__main__":
