@@ -104,7 +104,7 @@ class TradingAICoach:
     async def _call_nvidia(self, prompt: str, timeout: float = 8.0, max_tokens: int = 500) -> Optional[Tuple[str, str]]:
         api_key = os.getenv("NVIDIA_API_KEY", "").strip()
         base_url = os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1").strip().rstrip("/")
-        model = os.getenv("NVIDIA_MODEL", "meta/llama-3.3-70b-instruct").strip()
+        model = os.getenv("NVIDIA_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b").strip()
         if not api_key or not model:
             return None
         now = time.time()
@@ -123,6 +123,7 @@ class TradingAICoach:
                         "messages": [{"role": "user", "content": prompt}],
                         "temperature": 0.2,
                         "max_tokens": max_tokens,
+                        "chat_template_kwargs": {"enable_thinking": False},
                     },
                 )
                 r.raise_for_status()
@@ -183,6 +184,7 @@ class TradingAICoach:
                         "messages": [{"role": "user", "content": prompt}],
                         "temperature": 0.2,
                         "max_tokens": max_tokens,
+                        "chat_template_kwargs": {"enable_thinking": False},
                     },
                 )
                 r.raise_for_status()

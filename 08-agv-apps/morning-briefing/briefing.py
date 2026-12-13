@@ -356,7 +356,7 @@ def _parse_summary_json(raw_text: str) -> Optional[Dict[str, Any]]:
 def _call_nvidia_summary(prompt: str) -> Optional[Dict[str, Any]]:
     api_key = os.getenv("NVIDIA_API_KEY", "").strip()
     base_url = os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1").strip().rstrip("/")
-    model = os.getenv("NVIDIA_MODEL", "meta/llama-3.3-70b-instruct").strip()
+    model = os.getenv("NVIDIA_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b").strip()
     if not api_key or not model:
         return None
     try:
@@ -371,6 +371,7 @@ def _call_nvidia_summary(prompt: str) -> Optional[Dict[str, Any]]:
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.3,
                 "max_tokens": 2200,
+                "chat_template_kwargs": {"enable_thinking": False},
             },
             timeout=25,
         )

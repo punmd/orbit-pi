@@ -127,6 +127,7 @@ async def _call_nvidia(prompt: str, cfg: HubConfig, model: Optional[str] = None)
             "messages": [{"role": "user", "content": prompt}],
             "temperature": 0.3,
             "max_tokens": 1200,
+            "chat_template_kwargs": {"enable_thinking": False},
         }
         async with httpx.AsyncClient(timeout=18.0) as client:
             r = await client.post(f"{cfg.nvidia_base_url}/chat/completions", json=payload, headers=headers)
