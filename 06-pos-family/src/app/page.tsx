@@ -417,7 +417,7 @@ export default function PosHomePage() {
               </p>
             </div>
 
-            <div className="p-3 bg-white rounded-2xl border-2 border-slate-200 shadow-inner">
+            <div className="qr-preserve-white p-3 bg-white rounded-2xl border-2 border-slate-200 shadow-inner">
               <QRCodeSVG
                 value={qrPayload}
                 size={260}
@@ -581,7 +581,7 @@ export default function PosHomePage() {
             {/* QR Code Box (Clickable to Expand Fullscreen) */}
             <div
               onClick={() => setIsQrExpanded(true)}
-              className="p-1.5 sm:p-4 bg-white rounded-xl sm:rounded-3xl border-2 border-slate-200 shadow-inner relative cursor-pointer group active:scale-95 transition"
+              className="qr-preserve-white p-1.5 sm:p-4 bg-white rounded-xl sm:rounded-3xl border-2 border-slate-200 shadow-inner relative cursor-pointer group active:scale-95 transition"
               title="แตะเพื่อขยาย QR Code เต็มจอให้ลูกค้าสแกน"
             >
               <QRCodeSVG

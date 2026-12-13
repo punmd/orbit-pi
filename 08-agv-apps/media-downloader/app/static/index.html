@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Media Downloader Pro — Minimalist Studio</title>
+  <title>OrbitPi — Media Downloader</title>
   <!-- Apply saved theme before first paint to avoid flicker -->
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem('pmd_theme') || localStorage.getItem('orbitpi-theme');
-        if (saved === 'dark') {
+        var saved = localStorage.getItem('orbitpi-theme') || localStorage.getItem('pmd_theme');
+        if (saved !== 'light') {
           document.documentElement.classList.add('dark');
         } else {
           document.documentElement.classList.remove('dark');
@@ -19,7 +19,10 @@
         if (e.data && e.data.type === 'orbitpi-theme') {
           var isDark = e.data.theme === 'dark';
           document.documentElement.classList.toggle('dark', isDark);
-          try { localStorage.setItem('pmd_theme', isDark ? 'dark' : 'light'); } catch (_) {}
+          try {
+            localStorage.setItem('pmd_theme', isDark ? 'dark' : 'light');
+            localStorage.setItem('orbitpi-theme', isDark ? 'dark' : 'light');
+          } catch (_) {}
         }
       });
     })();
@@ -28,19 +31,19 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- Google Fonts: Plus Jakarta Sans + Kanit + JetBrains Mono -->
+  <!-- Google Fonts: IBM Plex Sans Thai + Inter + JetBrains Mono (OrbitPi Canonical) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Kanit:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=20261213a">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css?v=20261213b">
   <script>
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
           fontFamily: {
-            sans: ['Plus Jakarta Sans', 'Kanit', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-            heading: ['Plus Jakarta Sans', 'Kanit', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            sans: ['IBM Plex Sans Thai', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            heading: ['IBM Plex Sans Thai', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
             mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
           },
           colors: {

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Prompt } from 'next/font/google';
 import './globals.css';
 import BottomNav from '@/components/BottomNav';
+import OrbitThemeSync from '@/components/OrbitThemeSync';
 
 const prompt = Prompt({
   subsets: ['thai', 'latin'],
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#059669',
+  themeColor: '#1A1918',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -34,11 +35,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="th" suppressHydrationWarning>
+    <html lang="th" data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('orbitpi-theme');var r=(t==='light')?'light':'dark';document.documentElement.setAttribute('data-theme',r);document.documentElement.classList.toggle('dark',r==='dark');}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body
         suppressHydrationWarning
-        className={`${prompt.variable} font-sans bg-slate-50 text-slate-900 min-h-screen pb-20`}
+        className={`${prompt.variable} font-sans orbit-pos-body min-h-screen pb-20`}
       >
+        <OrbitThemeSync />
         <main className="max-w-3xl mx-auto px-3 sm:px-6 pt-3 pb-8">{children}</main>
         <BottomNav />
       </body>
