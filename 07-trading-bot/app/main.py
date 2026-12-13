@@ -372,14 +372,14 @@ async def receive_signal(sig: SignalPayload):
 
 @app.get("/api/ai/sentiment")
 async def api_ai_sentiment(force: bool = False):
-    sent = await BOT_RUNNER.ai_coach.evaluate_news_sentiment(force=force)
-    return {"sentiment": sent, "circuit": BOT_RUNNER.ai_coach.circuit_status()}
+    sent = await runner.ai_coach.evaluate_news_sentiment(force=force)
+    return {"sentiment": sent, "circuit": runner.ai_coach.circuit_status()}
 
 
 @app.get("/api/ai/coach")
 async def api_ai_coach():
-    st = BOT_RUNNER.snapshot()
-    sh = BOT_RUNNER.shadow.get_stats(recent_limit=5)
+    st = runner.snapshot()
+    sh = runner.shadow.get_stats(recent_limit=5)
     ah = st.get("adaptive_health") or {}
-    coach = await BOT_RUNNER.ai_coach.generate_coach_review(sh, ah, st["auto_mode"])
-    return {"coach": coach, "circuit": BOT_RUNNER.ai_coach.circuit_status()}
+    coach = await runner.ai_coach.generate_coach_review(sh, ah, st["auto_mode"])
+    return {"coach": coach, "circuit": runner.ai_coach.circuit_status()}
