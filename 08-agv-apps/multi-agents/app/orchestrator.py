@@ -146,9 +146,10 @@ async def _call_nvidia(prompt: str, cfg: HubConfig, model: Optional[str] = None)
                 _NVIDIA_CB["alerted"] = True
                 await _notify_system_telegram(
                     cfg,
-                    "⚠️ <b>OrbitPi AI Fallback Alert</b>\n"
-                    f"• NVIDIA NIM ({target_model}) ขัดข้องติดต่อกัน {_NVIDIA_CB_THRESHOLD} ครั้ง\n"
-                    "• ระบบพักเรียก NVIDIA ชั่วคราว 30 นาที และสลับไปใช้ Gemini / OpenRouter อัตโนมัติแล้ว",
+                    "🟡 <b>ORBITPI OPS • AI FAILOVER</b>\n"
+                    f"<blockquote><b>Provider:</b> NVIDIA NIM (<code>{target_model}</code>)\n"
+                    f"<b>Trigger:</b> ขัดข้องติดกัน {_NVIDIA_CB_THRESHOLD} ครั้ง\n"
+                    "<b>Action:</b> พักเรียก 30 นาที และสลับใช้ Gemini / OpenRouter อัตโนมัติแล้ว</blockquote>",
                 )
     return None
 

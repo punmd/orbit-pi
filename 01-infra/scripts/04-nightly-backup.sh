@@ -57,12 +57,17 @@ fi
 
 echo "BACKUP_OK file=$(basename "${ARCHIVE}") size_kb=${SIZE_KB} cloud=${CLOUD_STATUS}"
 
-# Notify Telegram System Topic (Topic 2)
+# Notify Telegram System / Health Topic (Topic 4 — clean BetterStack Ops card)
 if [ -n "${TG_TOKEN}" ] && [ -n "${TG_CHAT}" ]; then
-  MSG="💾 <b>OrbitPi Nightly Backup (${DATE_TAG})</b>%0A• ไฟล์: <code>$(basename "${ARCHIVE}")</code> (${SIZE_KB} KB)%0A• คลาวด์: ${CLOUD_STATUS}%0A• เก็บย้อนหลัง: 7 วันอัตโนมัติ"
+  MSG="🟢 <b>ORBITPI OPS • NIGHTLY BACKUP</b>
+<i>${DATE_TAG} • 02:00 ICT</i>
+
+<blockquote><b>Archive:</b> <code>$(basename "${ARCHIVE}")</code> (${SIZE_KB} KB)
+<b>Cloud:</b> ${CLOUD_STATUS}
+<b>Retention:</b> 7 days local rolling</blockquote>"
   curl -sS -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
-    -d "chat_id=${TG_CHAT}" \
-    -d "message_thread_id=2" \
-    -d "parse_mode=HTML" \
-    -d "text=${MSG}" >/dev/null || true
+    --data-urlencode "chat_id=${TG_CHAT}" \
+    --data-urlencode "message_thread_id=4" \
+    --data-urlencode "parse_mode=HTML" \
+    --data-urlencode "text=${MSG}" >/dev/null || true
 fi

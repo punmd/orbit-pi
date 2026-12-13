@@ -72,7 +72,13 @@ class TelegramCommandBot:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
-    async def _reply(self, chat_id: int, thread_id: Optional[int], text: str) -> None:
+    async def _reply(
+        self,
+        chat_id: int,
+        thread_id: Optional[int],
+        text: str,
+        reply_markup: Optional[Dict[str, Any]] = None,
+    ) -> None:
         pl: Dict[str, Any] = {
             "chat_id": chat_id,
             "text": text,
@@ -81,6 +87,8 @@ class TelegramCommandBot:
         }
         if thread_id:
             pl["message_thread_id"] = thread_id
+        if reply_markup:
+            pl["reply_markup"] = reply_markup
         await self._api("sendMessage", pl)
 
     async def _register_commands(self) -> None:
@@ -130,10 +138,25 @@ class TelegramCommandBot:
         arg = parts[1].strip() if len(parts) > 1 else ""
 
         if cmd == "/help":
-            lines = ["🤖 <b>OrbitPi Telegram Commands</b>", ""]
-            for c in BOT_COMMANDS:
-                lines.append(f"• <code>/{c['command']}</code> — {html.escape(c['description'])}")
-            await self._reply(chat_id, thread_id, "\n".join(lines))
+            text = (
+                "⚡ <b>ORBITPI COMMAND CENTER</b>\n"
+                "<i>คำสั่งควบคุมระบบผ่าน Telegram แบบ 2 ทาง</i>\n\n"
+                "<b>SYSTEM &amp; AI</b>\n"
+                "▪️ <code>/status</code> — สุขภาพ Pi 4 + ยอด cTrader + โหมดบอท\n"
+                "▪️ <code>/ask &lt;คำถาม&gt;</code> — ถามทีม AI Multi-Agents (NVIDIA Nemotron 3.5)\n\n"
+                "<b>QUANT TRADING DESK</b>\n"
+                "▪️ <code>/summary</code> — สรุปพอร์ต + Shadow Trade + บอททั้ง 4 ตัว\n"
+                "▪️ <code>/coach</code> — ให้ AI Coach วิเคราะห์สถิติเทรด + ข่าวทองสด\n"
+                "▪️ <code>/scan</code> — สั่งสแกนแท่งเทียนสดจาก cTrader ทันที\n"
+                "▪️ <code>/positions</code> — ดูออเดอร์ที่เปิดอยู่จริง\n"
+                "▪️ <code>/mode off|scan|demo</code> • <code>/pause</code> • <code>/resume</code>"
+            )
+            await self._reply(
+                chat_id,
+                thread_id,
+                text,
+                reply_markup={"inline_keyboard": [[{"text": "🖥️ เปิด OrbitPi Control Center ↗", "url": f"{CONTROL_CENTER_URL}/"}]]},
+            )
             return
 
         if cmd == "/status":
@@ -149,20 +172,29 @@ class TelegramCommandBot:
             xau_px = sigs.get("xau_sniper", {}).get("metrics", {}).get("price", "-")
             oil_px = sigs.get("usoil_ft", {}).get("metrics", {}).get("price", "-")
             bal = f"${float(st['last_balance']):.2f}" if st.get("last_balance") is not None else "-"
+            mode_dot = "🟢" if st["auto_mode"] == "AUTO_DEMO" else ("🟡" if st["auto_mode"] == "SCAN_ONLY" else "⚪")
             lines = [
-                f"📊 <b>OrbitPi Quant Summary</b> ({cli.host_type.upper()} #{cli.account_id})",
-                f"• โหมด: <b>{st['auto_mode']}</b> | ตลาด: <b>{'🌙 SLEEP' if st.get('market_closed') else '☀️ OPEN'}</b> | ยอด: <b>{bal}</b>",
-                f"• ราคาสด: XAUUSD <code>{xau_px}</code> | USOIL <code>{oil_px}</code>",
-                f"• Shadow: <b>{sh['total']} ไม้</b> | WR <b>{sh['win_rate']}%</b> ({sh['wins']}W/{sh['losses']}L) | PF <b>{sh['profit_factor']}</b> | Net <b>{sh['net_r']:+.2f}R</b>",
+                f"📊 <b>ORBITPI QUANT SUMMARY</b>",
+                f"<i>cTrader {cli.host_type.upper()} #{cli.account_id} • {mode_dot} {st['auto_mode']} • {'🌙 SLEEP' if st.get('market_closed') else '☀️ OPEN'}</i>",
                 "",
-                "🤖 <b>สถานะบอท 4 ตัว:</b>",
+                "<blockquote>"
+                f"<b>Balance:</b> <code>{bal}</code>  |  <b>Prices:</b> XAU <code>{xau_px}</code> • OIL <code>{oil_px}</code>\n"
+                f"<b>Shadow:</b> <code>{sh['total']}</code> trades • WR <b>{sh['win_rate']}%</b> ({sh['wins']}W/{sh['losses']}L) • PF <b>{sh['profit_factor']}</b> • Net <b>{sh['net_r']:+.2f}R</b>"
+                "</blockquote>",
+                "",
+                "<b>BOT MATRIX</b>",
             ]
             for k, lbl in (("xau_sniper", "XAU Sniper M15"), ("xau_scalper", "XAU London M5"), ("xau_ny_night", "XAU NY/Night M5"), ("usoil_ft", "USOIL FT M5")):
                 s = sigs.get(k) or {}
                 h = ah.get(k) or {}
-                b = "⏸️ PAUSED" if h.get("paused") else "🟢 ACTIVE"
-                lines.append(f"• {lbl} [{b}]: <b>{html.escape(str(s.get('signal', 'HOLD')))}</b> — {html.escape(str(s.get('reason', '-')))}")
-            await self._reply(chat_id, thread_id, "\n".join(lines))
+                b = "⏸" if h.get("paused") else "🟢"
+                lines.append(f"{b} <b>{lbl}</b> — <code>{html.escape(str(s.get('signal', 'HOLD')))}</code> • {html.escape(str(s.get('reason', '-'))[:85])}")
+            await self._reply(
+                chat_id,
+                thread_id,
+                "\n".join(lines),
+                reply_markup={"inline_keyboard": [[{"text": "📈 เปิดหน้า Gold Trading Bot ↗", "url": f"{CONTROL_CENTER_URL}/"}]]},
+            )
             return
 
         if cmd == "/scan":
@@ -239,13 +271,19 @@ class TelegramCommandBot:
             pass
         bal = f"${float(st['last_balance']):.2f}" if st.get("last_balance") is not None else "-"
         text = (
-            f"🖥️ <b>OrbitPi Live Status</b>\n"
-            f"• ฮาร์ดแวร์: {pi_line}\n"
-            f"• บัญชี cTrader: <b>{cli.host_type.upper()} #{cli.account_id}</b> | ยอด <b>{bal}</b>\n"
-            f"• โหมดบอท: <b>{st['auto_mode']}</b> | ตลาด: <b>{html.escape(str(st.get('market_status', 'OPEN')))}</b>\n"
-            f"• ออเดอร์เปิดอยู่: <b>{len(st.get('open_positions') or [])}</b> | Error: <code>{html.escape(str(st.get('last_error') or 'None'))}</code>"
+            f"🟢 <b>ORBITPI OPS • LIVE STATUS</b>\n"
+            f"<i>Raspberry Pi 4B • Tailscale Mesh</i>\n\n"
+            f"<blockquote><b>Hardware:</b> {pi_line}\n"
+            f"<b>cTrader:</b> {cli.host_type.upper()} #{cli.account_id} • <b>{bal}</b>\n"
+            f"<b>Bot Mode:</b> <code>{st['auto_mode']}</code> • <b>Market:</b> {html.escape(str(st.get('market_status', 'OPEN')))}\n"
+            f"<b>Positions:</b> <code>{len(st.get('open_positions') or [])}</code> • <b>Error:</b> <code>{html.escape(str(st.get('last_error') or 'None'))}</code></blockquote>"
         )
-        await self._reply(chat_id, thread_id, text)
+        await self._reply(
+            chat_id,
+            thread_id,
+            text,
+            reply_markup={"inline_keyboard": [[{"text": "🖥️ เปิด Control Center ↗", "url": f"{CONTROL_CENTER_URL}/"}]]},
+        )
 
     async def _cmd_ask(self, chat_id: int, thread_id: Optional[int], question: str) -> None:
         try:
@@ -267,11 +305,19 @@ class TelegramCommandBot:
         ah = st.get("adaptive_health") or {}
         sent = await self.runner.ai_coach.evaluate_news_sentiment(force=True)
         coach = await self.runner.ai_coach.generate_coach_review(sh, ah, st["auto_mode"])
+        sent_dot = "🔴" if sent.get("risk_level") == "EXTREME" else ("🟡" if sent.get("risk_level") == "ELEVATED" else "🟢")
         text = (
-            f"📰 <b>AI News Sentiment</b> [{html.escape(str(sent.get('risk_level')))} | {html.escape(str(sent.get('provider')))}]\n"
-            f"• Bias: <b>{html.escape(str(sent.get('bias')))}</b> | บล็อกเข้าออเดอร์: <b>{'YES' if sent.get('block_new_entries') else 'NO'}</b>\n"
-            f"• {html.escape(str(sent.get('summary_th')))}\n\n"
-            f"🎓 <b>OrbitPi AI Trade Coach</b> ({html.escape(str(coach.get('provider')))})\n"
-            f"{html.escape(str(coach.get('review_th')))}"
+            f"🎓 <b>ORBITPI AI TRADE COACH</b>\n"
+            f"<i>Engine: {html.escape(str(coach.get('provider')))}</i>\n\n"
+            f"<b>MARKET SENTIMENT</b>\n"
+            f"<blockquote>{sent_dot} <b>{html.escape(str(sent.get('risk_level')))}</b> • Bias: <b>{html.escape(str(sent.get('bias')))}</b> • Block: <code>{'YES' if sent.get('block_new_entries') else 'NO'}</code>\n"
+            f"{html.escape(str(sent.get('summary_th')))}</blockquote>\n\n"
+            f"<b>WEEKLY CRITIQUE &amp; ACTION</b>\n"
+            f"<blockquote>{html.escape(str(coach.get('review_th')))}</blockquote>"
         )
-        await self._reply(chat_id, thread_id, text)
+        await self._reply(
+            chat_id,
+            thread_id,
+            text,
+            reply_markup={"inline_keyboard": [[{"text": "📈 เปิดหน้า Gold Trading Bot ↗", "url": f"{CONTROL_CENTER_URL}/"}]]},
+        )

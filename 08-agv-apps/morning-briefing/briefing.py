@@ -682,7 +682,7 @@ def detect_edition(now_dt: datetime) -> Dict[str, str]:
 
 
 def send_telegram_briefing(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Push a clean scannable HTML summary to the OrbitPi Telegram News/Briefing topic."""
+    """Push a Bloomberg / Financial Juice style HTML digest with Inline Keyboard to Telegram News topic."""
     import html as _html
 
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -695,49 +695,73 @@ def send_telegram_briefing(payload: Dict[str, Any]) -> Dict[str, Any]:
     ed = payload.get("edition") or detect_edition(datetime.now(BKK_TZ))
     summary = payload.get("summary") or {}
     indices = (payload.get("markets") or {}).get("indices") or []
+    gen_at = _html.escape(str(payload.get("generated_at") or ""))
+    headline = _html.escape(str(summary.get("headline") or ""))
+    audio_sec = int(round(float(summary.get("audio_duration_sec") or 0)))
 
-    mkt_parts: List[str] = []
+    # Monospaced aligned Market Tape (Bloomberg Terminal style)
+    tape_rows: List[str] = []
     for m in indices[:5]:
         if m.get("ok"):
+            lbl = str(m.get("label") or "")[:12].ljust(12)
+            px = f"{float(m['price']):,.2f}".rjust(10)
             pct = float(m.get("change_pct") or 0.0)
-            arrow = "🟢▲" if pct >= 0 else "🔴▼"
-            mkt_parts.append(f"{_html.escape(str(m['label']))} <code>{m['price']:,.2f}</code> ({arrow}{pct:+.2f}%)")
+            mark = "▲" if pct >= 0 else "▼"
+            tape_rows.append(f"{lbl} {px}  {mark} {pct:+.2f}%")
 
     lines = [
-        f"{ed['emoji']} <b>OrbitPi {ed['title']}</b> ({_html.escape(str(payload.get('generated_at', '')))})",
-        f"🧠 <i>{_html.escape(str(summary.get('headline') or ''))}</i>",
+        f"{ed['emoji']} <b>ORBITPI • {ed['label'].upper()}</b>",
+        f"<i>{_html.escape(ed['title'])} • {gen_at}</i>",
         "",
+        f"<blockquote><b>{headline}</b></blockquote>",
     ]
-    if mkt_parts:
-        lines.append("📊 <b>ตลาดล่าสุด:</b>")
-        lines.append(" • ".join(mkt_parts))
-        lines.append("")
+    if tape_rows:
+        lines.extend([
+            "",
+            "<b>MARKET TAPE</b>",
+            "<pre>" + _html.escape("\n".join(tape_rows)) + "</pre>",
+        ])
 
-    # Highlight top bullet from each section (prioritizing Economy, US/Semi, Gold/Crypto)
+    # Curated Top Takeaways (Investment-first priority)
     secs = summary.get("sections") or []
     priority_ids = ("us_semi", "economy", "gold_crypto", "thai_news", "world_news", "tech_ai")
     ordered_secs = sorted(
         secs,
         key=lambda s: priority_ids.index(s.get("id")) if s.get("id") in priority_ids else 99,
     )
+    takeaways: List[str] = []
     for sec in ordered_secs[:5]:
         bullets = sec.get("bullets") or []
         if not bullets:
             continue
         cat_name = _html.escape(str(sec.get("category") or ""))
-        b0 = _html.escape(str(bullets[0])[:180])
-        lines.append(f"• <b>{cat_name}:</b> {b0}")
+        b0 = _html.escape(str(bullets[0])[:175])
+        takeaways.append(f"▪️ <b>{cat_name}</b> — {b0}")
 
+    if takeaways:
+        lines.extend(["", "<b>KEY TAKEAWAYS</b>", *takeaways])
+
+    audio_tag = f"🎧 Neural Voice {audio_sec}s" if audio_sec > 0 else "📰 Full Digest"
     lines.extend([
         "",
-        f"🎧 ฟังเสียงอ่าน + ดูข่าวเต็มทั้งหมด: {web_url}",
+        f"<code>{audio_tag} • {_html.escape(str(summary.get('model') or 'AI'))}</code>",
     ])
+
+    reply_markup = {
+        "inline_keyboard": [
+            [
+                {"text": "🎧 ฟังเสียง & อ่านข่าวเต็ม ↗", "url": web_url},
+                {"text": "🗺️ Finviz Map ↗", "url": "https://finviz.com/map.ashx?t=sec"},
+            ]
+        ]
+    }
 
     body: Dict[str, Any] = {
         "chat_id": chat_id,
-        "text": "\n".join(lines)[:3900],
+        "text": "\n".join(lines)[:3950],
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
+        "reply_markup": reply_markup,
     }
     if topic_id.isdigit():
         body["message_thread_id"] = int(topic_id)

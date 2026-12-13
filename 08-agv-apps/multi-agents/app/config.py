@@ -29,7 +29,7 @@ class HubConfig:
     )
     telegram_bot_token: str = field(default_factory=lambda: os.getenv("TELEGRAM_BOT_TOKEN", "").strip())
     telegram_chat_id: str = field(default_factory=lambda: os.getenv("TELEGRAM_CHAT_ID", "").strip())
-    telegram_system_topic_id: str = field(default_factory=lambda: os.getenv("TELEGRAM_SYSTEM_TOPIC_ID", "2").strip())
+    telegram_system_topic_id: str = field(default_factory=lambda: os.getenv("TELEGRAM_SYSTEM_TOPIC_ID", "4").strip())
     adblock_url: str = field(default_factory=lambda: os.getenv("ADBLOCK_API_URL", "http://127.0.0.1:8053").rstrip("/"))
     adblock_admin_key: str = field(default_factory=lambda: os.getenv("ADBLOCK_ADMIN_KEY", "").strip())
     pos_url: str = field(default_factory=lambda: os.getenv("POS_API_URL", "http://127.0.0.1:8060").rstrip("/"))

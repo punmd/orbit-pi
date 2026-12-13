@@ -85,7 +85,7 @@ class TradingAICoach:
     async def _notify_system_alert(self, text: str) -> None:
         token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
         chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-        topic_id = os.getenv("TELEGRAM_SYSTEM_TOPIC_ID", "2").strip()
+        topic_id = os.getenv("TELEGRAM_SYSTEM_TOPIC_ID", "4").strip()
         if not token or not chat_id:
             return
         payload: Dict[str, Any] = {
@@ -140,9 +140,10 @@ class TradingAICoach:
                 if not self._cb_alerted:
                     self._cb_alerted = True
                     await self._notify_system_alert(
-                        "⚠️ <b>Trading Bot AI Fallback Alert</b>\n"
-                        f"• NVIDIA NIM ขัดข้องติดกัน {CB_THRESHOLD} ครั้ง\n"
-                        "• พักเรียก 30 นาทีและสลับใช้ Gemini / Local Fail-Safe อัตโนมัติ (บอทเทรดทำงานต่อปกติ)"
+                        "🟡 <b>ORBITPI OPS • TRADING AI FAILOVER</b>\n"
+                        f"<blockquote><b>Provider:</b> NVIDIA NIM (<code>{model}</code>)\n"
+                        f"<b>Trigger:</b> ขัดข้องติดกัน {CB_THRESHOLD} ครั้ง\n"
+                        "<b>Action:</b> พักเรียก 30 นาที • บอทเทรดใช้ News Shield + LightGBM 5 โมเดลต่อตามปกติ</blockquote>"
                     )
         return None
 

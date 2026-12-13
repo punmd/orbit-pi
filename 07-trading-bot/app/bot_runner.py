@@ -70,7 +70,7 @@ def is_weekend_market_closed(now_utc: Optional[datetime] = None) -> bool:
     return (wd == 4 and dt.hour >= 21) or (wd == 5) or (wd == 6 and dt.hour < 22)
 
 
-async def send_telegram_trading(text: str) -> Dict[str, Any]:
+async def send_telegram_trading(text: str, reply_markup: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
         return {"ok": False, "error": "TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not configured"}
     payload: Dict[str, Any] = {
@@ -81,6 +81,8 @@ async def send_telegram_trading(text: str) -> Dict[str, Any]:
     }
     if TELEGRAM_TOPIC_ID.isdigit():
         payload["message_thread_id"] = int(TELEGRAM_TOPIC_ID)
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
             r = await client.post(
@@ -260,12 +262,12 @@ class MultiBotRunner:
                 candles_for_shadow["USOIL"] = oil_m5
             resolved_shadows = self.shadow.evaluate_open_shadows(candles_for_shadow)
             for rs in resolved_shadows:
-                icon = "✅" if rs["pnl_r"] > 0 else "❌"
+                icon = "🟢" if rs["pnl_r"] > 0 else "🔴"
                 await send_telegram_trading(
-                    f"{icon} <b>Shadow Trade ปิดผล</b> ({rs['bot']})\n"
-                    f"• {rs['side']} <b>{rs['symbol']}</b> [{rs['decision']}]\n"
-                    f"• เข้า <code>{rs['entry_price']}</code> → ออก <code>{rs['exit_price']}</code>\n"
-                    f"• ผลลัพธ์: <b>{rs['status']} ({rs['pnl_r']:+.2f}R)</b>"
+                    f"{icon} <b>SHADOW CLOSED • {html.escape(str(rs['bot']).upper())}</b>\n"
+                    f"<blockquote><b>Pair:</b> {rs['side']} <b>{rs['symbol']}</b> [<code>{rs['decision']}</code>]\n"
+                    f"<b>Fill:</b> <code>{rs['entry_price']}</code> → <code>{rs['exit_price']}</code>\n"
+                    f"<b>Result:</b> <b>{rs['status']} ({rs['pnl_r']:+.2f}R)</b></blockquote>"
                 )
 
             # Record any filter-blocked shadow candidates (HTF / S&R)
@@ -427,10 +429,12 @@ class MultiBotRunner:
                         })
                         executed.append({"bot": bot_key, "trade_id": trade_id, "order": res})
                         await send_telegram_trading(
-                            f"🤖 <b>OrbitPi {bot_key}</b> ({cli.host_type.upper()})\n"
-                            f"• {sig['signal']} <b>{sym}</b> {res['lot']} lot @ <code>{sig['price']}</code>\n"
-                            f"• SL: <code>{sig.get('sl')}</code> | TP: <code>{sig.get('tp')}</code>\n"
-                            f"• เหตุผล: {html.escape(str(sig['reason']))}"
+                            f"⚡ <b>ORDER FILLED • {html.escape(str(bot_key).upper())}</b>\n"
+                            f"<i>cTrader {cli.host_type.upper()} #{cli.account_id}</i>\n\n"
+                            f"<blockquote><b>Action:</b> <b>{sig['signal']} {sym}</b> ({res['lot']} lot)\n"
+                            f"<b>Entry:</b> <code>{sig['price']}</code>  |  <b>SL:</b> <code>{sig.get('sl')}</code>  |  <b>TP:</b> <code>{sig.get('tp')}</code>\n"
+                            f"<b>Signal:</b> {html.escape(str(sig['reason']))}</blockquote>",
+                            reply_markup={"inline_keyboard": [[{"text": "📈 เปิดหน้า Gold Trading Bot ↗", "url": "http://100.114.148.34:8090/"}]]},
                         )
                     else:
                         sig["exec_error"] = str(res.get("error"))
@@ -454,16 +458,22 @@ class MultiBotRunner:
         news_xau = (st.get("last_news") or {}).get("XAUUSD", {})
         news_txt = "BLOCKED" if news_xau.get("blocked") else "Clear"
         bal = f"${float(st['last_balance']):.2f}" if st.get("last_balance") is not None else "-"
-        title = header_override or f"📊 <b>OrbitPi Quant Bot Summary</b> ({cli.host_type.upper()} #{cli.account_id})"
+        mode_dot = "🟢" if st["auto_mode"] == "AUTO_DEMO" else ("🟡" if st["auto_mode"] == "SCAN_ONLY" else "⚪")
+        title = header_override or "📊 <b>ORBITPI QUANT DESK</b>"
         lines = [
             title,
-            f"• โหมดบอท: <b>{st['auto_mode']}</b> | ยอดเงิน: <b>{bal}</b> | ออเดอร์เปิด: <b>{len(st.get('open_positions') or [])}</b>",
-            f"• ราคาสด: XAUUSD <code>{xau_px}</code> | USOIL <code>{oil_px}</code> | News: <b>{news_txt}</b>",
+            f"<i>cTrader {cli.host_type.upper()} #{cli.account_id} • {mode_dot} {st['auto_mode']}</i>",
             "",
-            f"🧪 <b>Shadow Trade Stats</b> (ทั้งหมด {sh['total']} | เปิด {sh['open']} | ปิด {sh['closed']})",
-            f"• Win Rate: <b>{sh['win_rate']}%</b> ({sh['wins']}W / {sh['losses']}L) | PF: <b>{sh['profit_factor']}</b> | Net: <b>{sh['net_r']:+.2f}R</b>",
+            "<blockquote>"
+            f"<b>Balance:</b> <code>{bal}</code>  |  <b>Open:</b> <code>{len(st.get('open_positions') or [])}</code>\n"
+            f"<b>Prices:</b> XAU <code>{xau_px}</code>  •  USOIL <code>{oil_px}</code>\n"
+            f"<b>News Shield:</b> <b>{news_txt}</b>"
+            "</blockquote>",
             "",
-            "🤖 <b>สถานะบอททั้ง 4 ตัว (Phase 1 Adaptive Guard):</b>",
+            f"<b>SHADOW PERFORMANCE</b> (<code>{sh['total']}</code> total • <code>{sh['closed']}</code> closed)",
+            f"<code>WR {sh['win_rate']}% ({sh['wins']}W/{sh['losses']}L)  |  PF {sh['profit_factor']}  |  Net {sh['net_r']:+.2f}R</code>",
+            "",
+            "<b>BOT MATRIX (4 STRATEGIES)</b>",
         ]
         for k, label in (
             ("xau_sniper", "XAU Sniper M15"),
@@ -473,14 +483,19 @@ class MultiBotRunner:
         ):
             s = sigs.get(k) or {}
             h = ah.get(k) or {}
-            badge = "⏸️ PAUSED" if h.get("paused") else "🟢 ACTIVE"
-            lines.append(f"• {label} [{badge}]: <b>{html.escape(str(s.get('signal', 'HOLD')))}</b> — {html.escape(str(s.get('reason', '-')))}")
+            dot = "⏸" if h.get("paused") else "🟢"
+            lines.append(f"{dot} <b>{label}</b> — <code>{html.escape(str(s.get('signal', 'HOLD')))}</code> • {html.escape(str(s.get('reason', '-'))[:90])}")
         coach = await self.ai_coach.generate_coach_review(sh, ah, st["auto_mode"])
         sent = self.ai_coach.cached_sentiment()
         lines.extend([
             "",
-            f"🧠 <b>AI News Sentiment</b> [{html.escape(str(sent.get('risk_level', 'IDLE')))} | {html.escape(str(sent.get('provider', 'local-failsafe')))}]: {html.escape(str(sent.get('summary_th', '-')))}",
-            f"🎓 <b>AI Weekly Coach</b> ({html.escape(str(coach.get('provider', 'local-failsafe')))}):",
-            html.escape(str(coach.get("review_th", "-"))),
+            f"<b>AI NEWS &amp; COACH</b> (<code>{html.escape(str(coach.get('provider', 'local-failsafe')))}</code>)",
+            "<blockquote>"
+            f"<b>Sentiment [{html.escape(str(sent.get('risk_level', 'IDLE')))}]:</b> {html.escape(str(sent.get('summary_th', '-')))}\n\n"
+            f"{html.escape(str(coach.get('review_th', '-')))}"
+            "</blockquote>",
         ])
-        return await send_telegram_trading("\n".join(lines))
+        return await send_telegram_trading(
+            "\n".join(lines)[:3950],
+            reply_markup={"inline_keyboard": [[{"text": "📈 เปิดหน้า Gold Trading Bot ↗", "url": "http://100.114.148.34:8090/"}]]},
+        )
