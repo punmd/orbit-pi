@@ -196,9 +196,14 @@
     <!-- TRADINGVIEW ADVANCED CHART -->
     <section class="glass chart-card">
       <div class="chart-toolbar">
-        <div class="seg-group" role="group" aria-label="Symbol selector">
-          <button class="seg-btn active" id="sym-XAUUSD" onclick="setChartSymbol('OANDA:XAUUSD', 'XAUUSD')">XAUUSD (ทองคำ)</button>
-          <button class="seg-btn" id="sym-USOIL" onclick="setChartSymbol('TVC:USOIL', 'USOIL')">USOIL (น้ำมัน WTI)</button>
+        <div class="seg-group" role="group" aria-label="Symbol selector" style="flex-wrap:wrap;">
+          <button class="seg-btn active" data-sym="XAUUSD" id="sym-XAUUSD" onclick="setChartSymbol('OANDA:XAUUSD', 'XAUUSD')">XAUUSD</button>
+          <button class="seg-btn" data-sym="USOIL" id="sym-USOIL" onclick="setChartSymbol('TVC:USOIL', 'USOIL')">USOIL</button>
+          <button class="seg-btn" data-sym="NVDA" id="sym-NVDA" onclick="setChartSymbol('NASDAQ:NVDA', 'NVDA')">NVDA</button>
+          <button class="seg-btn" data-sym="MU" id="sym-MU" onclick="setChartSymbol('NASDAQ:MU', 'MU')">MU</button>
+          <button class="seg-btn" data-sym="TSM" id="sym-TSM" onclick="setChartSymbol('NYSE:TSM', 'TSM')">TSM</button>
+          <button class="seg-btn" data-sym="ASML" id="sym-ASML" onclick="setChartSymbol('NASDAQ:ASML', 'ASML')">ASML</button>
+          <button class="seg-btn" data-sym="META" id="sym-META" onclick="setChartSymbol('NASDAQ:META', 'META')">META</button>
         </div>
         <div class="seg-group" role="group" aria-label="Timeframe selector">
           <button class="seg-btn" data-tf="1" onclick="setChartTf('1')">M1</button>
@@ -388,6 +393,8 @@
         enable_publishing: false,
         hide_side_toolbar: false,
         allow_symbol_change: true,
+        calendar: true,
+        show_popup_button: true,
         save_image: false,
         studies: [
           'MASimple@tv-basicstudies',
@@ -402,8 +409,7 @@
 
     function setChartSymbol(tvSym, shortName) {
       chartSymbol = tvSym;
-      document.getElementById('sym-XAUUSD').classList.toggle('active', shortName === 'XAUUSD');
-      document.getElementById('sym-USOIL').classList.toggle('active', shortName === 'USOIL');
+      document.querySelectorAll('[data-sym]').forEach(b => b.classList.toggle('active', b.dataset.sym === shortName));
       renderTradingView();
     }
 

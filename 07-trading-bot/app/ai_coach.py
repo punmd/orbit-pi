@@ -20,6 +20,7 @@ import httpx
 RSS_FEEDS = [
     ("Yahoo Gold", "https://feeds.finance.yahoo.com/rss/2.0/headline?s=GC=F&region=US&lang=en-US"),
     ("Yahoo Oil", "https://feeds.finance.yahoo.com/rss/2.0/headline?s=CL=F&region=US&lang=en-US"),
+    ("Reuters/CNBC Macro", "https://news.google.com/rss/search?q=when:24h+(site:reuters.com+OR+site:cnbc.com)+(Fed+OR+CPI+OR+gold+OR+oil+OR+tariff)&hl=en-US&gl=US&ceid=US:en"),
     ("Investing Macro", "https://www.investing.com/rss/news_25.rss"),
 ]
 
