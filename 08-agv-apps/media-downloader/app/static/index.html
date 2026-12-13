@@ -124,7 +124,8 @@
         </button>
         <button id="tab-crop" onclick="switchWorkspaceTab('crop')" class="tesla-tab-idle px-2 sm:px-5 min-h-[38px] sm:min-h-[40px] py-1.5 sm:py-2 text-[11px] sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition cursor-pointer">
           <i data-lucide="crop" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true"></i>
-          <span class="truncate">ครอบภาพ/คลิป</span>
+          <span class="truncate sm:hidden">ครอบสื่อ</span>
+          <span class="hidden sm:inline truncate">ครอบภาพ/คลิป</span>
         </button>
       </div>
     </div>
@@ -145,7 +146,7 @@
             </span>
           </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-2.5" id="source-platform-selector">
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5" id="source-platform-selector">
             <button
               type="button"
               data-source-platform="instagram"
