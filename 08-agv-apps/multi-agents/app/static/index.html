@@ -94,7 +94,7 @@
       border-radius: 24px;
     }
 
-    /* Sidebar */
+    /* Sidebar — macOS / Linear Liquid Glass Pro */
     .sidebar {
       width: 256px;
       border-radius: 26px;
@@ -104,31 +104,96 @@
       border: 1px solid var(--glass-border);
       box-shadow: var(--glass-spec), var(--glass-shadow);
       display: flex; flex-direction: column; justify-content: space-between;
-      padding: 16px 14px; flex-shrink: 0;
+      padding: 15px 12px; flex-shrink: 0;
+      transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1), padding 220ms ease;
     }
-    .brand { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 14px; }
-    .brand-left { display: flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 600; }
-    .nav-label { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 10px 10px 6px; }
-    .nav-list { display: flex; flex-direction: column; gap: 3px; }
+    .sidebar-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding-right: 2px; }
+    .sidebar-scroll::-webkit-scrollbar { width: 4px; }
+    .sidebar-scroll::-webkit-scrollbar-thumb { background: var(--glass-border); border-radius: 99px; }
+    .brand { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 12px; gap: 6px; }
+    .brand-left { display: flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 600; min-width: 0; }
+    .brand-logo {
+      width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0;
+      background: var(--accent-soft); border: 1px solid rgba(224,130,99,0.32);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .collapse-btn {
+      width: 28px; height: 28px; border-radius: 9px; border: 1px solid var(--glass-border);
+      background: var(--glass-chip); color: var(--fg2); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+      transition: all 150ms ease;
+    }
+    .collapse-btn:hover { background: var(--glass-hover); color: var(--fg); }
+    .nav-label {
+      font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--muted); padding: 13px 10px 5px; display: flex; align-items: center; gap: 6px;
+      white-space: nowrap;
+    }
+    .nav-list { display: flex; flex-direction: column; gap: 2.5px; }
     .nav-item {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 8px 11px; min-height: 38px; border-radius: 13px;
-      color: var(--fg2); font-size: 13.5px; cursor: pointer;
+      position: relative;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 9px; min-height: 38px; border-radius: 13px;
+      color: var(--fg2); font-size: 13px; font-weight: 500; cursor: pointer;
       border: 1px solid transparent; background: transparent; width: 100%; text-align: left;
       transition: all 150ms ease;
     }
-    .nav-item:hover, .nav-item.active {
-      background: var(--glass-chip); border-color: var(--glass-border);
-      box-shadow: var(--glass-spec); color: var(--fg);
+    .nav-item::before {
+      content: ""; position: absolute; left: 2px; top: 50%; transform: translateY(-50%) scaleY(0.4);
+      width: 3px; height: 18px; border-radius: 99px; background: var(--accent);
+      opacity: 0; transition: all 160ms ease;
     }
-    .nav-item-left { display: flex; align-items: center; gap: 9px; }
-    .dot { width: 7px; height: 7px; border-radius: 99px; background: var(--green); box-shadow: 0 0 8px var(--green); flex-shrink: 0; }
+    .nav-item:hover {
+      background: var(--glass-chip); border-color: var(--glass-border); color: var(--fg);
+    }
+    .nav-item.active {
+      background: var(--glass-chip); border-color: var(--glass-border);
+      box-shadow: var(--glass-spec); color: var(--fg); font-weight: 600;
+    }
+    .nav-item.active::before { opacity: 1; transform: translateY(-50%) scaleY(1); box-shadow: 0 0 10px var(--accent); }
+    .nav-item-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .nav-icon {
+      width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(128,128,128,0.10); color: var(--fg2); transition: all 150ms ease;
+    }
+    .nav-item:hover .nav-icon { color: var(--fg); background: rgba(128,128,128,0.16); }
+    .nav-item.active .nav-icon { background: var(--accent-soft); color: var(--accent); }
+    .nav-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nav-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .nav-badge {
+      font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 99px;
+      background: var(--accent-soft); color: var(--accent);
+    }
+    .port-hover { font-size: 10px; color: var(--muted); opacity: 0; transition: opacity 140ms ease; }
+    .nav-item:hover .port-hover { opacity: 0.85; }
+    .dot { width: 6px; height: 6px; border-radius: 99px; background: var(--green); box-shadow: 0 0 7px var(--green); flex-shrink: 0; }
     .dot.off { background: var(--red); box-shadow: 0 0 6px var(--red); }
-    .port-tag { font-size: 11px; color: var(--muted); }
     .pi-pill {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 12px; border-radius: 15px; background: var(--glass-chip);
-      border: 1px solid var(--glass-border); box-shadow: var(--glass-spec); font-size: 12px; color: var(--fg2);
+      margin-top: 10px; display: flex; flex-direction: column; gap: 6px;
+      padding: 10px 11px; border-radius: 15px; background: var(--glass-chip);
+      border: 1px solid var(--glass-border); box-shadow: var(--glass-spec); font-size: 11.5px; color: var(--fg2);
+    }
+    .pi-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .pi-ram-track { width: 100%; height: 4px; border-radius: 99px; background: var(--ring-track); overflow: hidden; }
+    .pi-ram-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--green), var(--accent)); width: 0%; transition: width 400ms ease; }
+
+    /* Collapsed Desktop Sidebar (72px icon rail) */
+    @media (min-width: 861px) {
+      .sidebar.collapsed { width: 72px; padding: 14px 10px; }
+      .sidebar.collapsed .brand { justify-content: center; flex-direction: column; gap: 8px; padding: 2px 0 10px; }
+      .sidebar.collapsed .brand-title,
+      .sidebar.collapsed .nav-label,
+      .sidebar.collapsed .nav-text,
+      .sidebar.collapsed .nav-meta,
+      .sidebar.collapsed .pi-details { display: none; }
+      .sidebar.collapsed .nav-item { justify-content: center; padding: 6px; }
+      .sidebar.collapsed .nav-item::before { left: -2px; }
+      .sidebar.collapsed .pi-pill { padding: 8px 4px; align-items: center; }
+      .sidebar.collapsed .collapse-btn svg { transform: rotate(180deg); }
+    }
+    @media (max-width: 860px) {
+      .collapse-btn { display: none; }
     }
 
     /* Main Column */
@@ -299,16 +364,20 @@
 
   <!-- Sidebar -->
   <aside id="sidebarDrawer" class="sidebar">
-    <div>
+    <div class="sidebar-scroll">
       <div class="brand">
         <div class="brand-left serif">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true">
-            <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/>
-          </svg>
-          OrbitPi
+          <span class="brand-logo">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+              <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/>
+            </svg>
+          </span>
+          <span class="brand-title">OrbitPi</span>
         </div>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <span class="mono" style="font-size:10.5px; color:var(--accent);">OS</span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button id="collapseSidebarBtn" type="button" class="collapse-btn" onclick="toggleSidebarCollapse()" title="พับ/ขยายแถบเมนูซ้าย" aria-label="พับแถบเมนูซ้าย">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/><path d="m15 9-3 3 3 3"/></svg>
+          </button>
           <button id="closeMenuBtn" type="button" class="close-menu-btn" onclick="closeMobileMenu()" aria-label="ปิดเมนู">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
@@ -316,23 +385,40 @@
       </div>
 
       <div class="nav-list">
-        <button id="navHome" type="button" class="nav-item active" onclick="switchTab('home')">
-          <span class="nav-item-left"><span class="dot"></span> Control Center</span>
-          <span class="mono port-tag">HOME</span>
+        <button id="navHome" type="button" class="nav-item active" onclick="switchTab('home')" title="Control Center">
+          <span class="nav-item-left">
+            <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span>
+            <span class="nav-text">Control Center</span>
+          </span>
+          <span class="nav-meta"><span class="dot"></span></span>
         </button>
-        <button id="navChat" type="button" class="nav-item" onclick="switchTab('chat')">
-          <span class="nav-item-left"><span class="dot"></span> AI Multi-Agents</span>
-          <span class="mono port-tag">4</span>
+        <button id="navChat" type="button" class="nav-item" onclick="switchTab('chat')" title="AI Multi-Agents">
+          <span class="nav-item-left">
+            <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg></span>
+            <span class="nav-text">AI Multi-Agents</span>
+          </span>
+          <span class="nav-meta"><span class="mono nav-badge">4</span></span>
         </button>
       </div>
 
-      <div class="nav-label">Modules (In-Page)</div>
-      <nav id="serviceNav" class="nav-list" aria-label="OrbitPi Modules"></nav>
+      <nav id="serviceNav" aria-label="OrbitPi Modules"></nav>
     </div>
 
-    <div class="pi-pill">
-      <span id="sideHost">orbitpi</span>
-      <span id="sideTemp" class="mono" style="color:var(--green);">--°C</span>
+    <div class="pi-pill" title="Raspberry Pi 4 Live Health">
+      <div class="pi-top">
+        <span class="pi-details" style="display:flex;align-items:center;gap:6px;">
+          <span class="dot"></span>
+          <strong id="sideHost" style="color:var(--fg);font-weight:600;">orbitpi</strong>
+        </span>
+        <span id="sideTemp" class="mono" style="color:var(--green);font-weight:600;">--°C</span>
+      </div>
+      <div class="pi-details">
+        <div class="pi-ram-track"><div id="sideRamFill" class="pi-ram-fill"></div></div>
+        <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:10px;color:var(--muted);">
+          <span id="sideOnlineMini">--/-- UP</span>
+          <span id="sideRamTxt" class="mono">RAM --%</span>
+        </div>
+      </div>
     </div>
   </aside>
 
@@ -639,26 +725,55 @@
       return d > 0 ? `${d}d ${h}h ${m}m` : `${h}h ${m}m`;
     }
 
+    const ICONS = {
+      briefing_web: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+      media_downloader: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+      pos: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9"/><path d="M9 21v-6h6v6"/></svg>',
+      trading: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>',
+      adblock: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
+      n8n: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+      uptime_kuma: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
+      portainer: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+      filebrowser: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+    };
+
     const serviceDefs = [
-      { name: 'Morning Briefing', port: 8080, path: '/', key: 'briefing_web' },
-      { name: 'Media Downloader', port: 8088, path: '/', key: 'media_downloader' },
-      { name: 'Self-Hosted POS', port: 8060, path: '/', key: 'pos' },
-      { name: 'Gold Trading Bot', port: 8070, path: '/', key: 'trading' },
-      { name: 'Ad Blocker Stats', port: 8053, path: '/adblock', sameOrigin: true, key: 'adblock' },
-      { name: 'n8n Automation', port: 5678, path: '/n8n/', sameOrigin: true, key: 'n8n' },
-      { name: 'Portainer Docker', port: 9000, path: '/portainer/', sameOrigin: true, key: 'portainer' },
-      { name: 'FileBrowser Cloud', port: 8085, path: '/', key: 'filebrowser' },
-      { name: 'Uptime Monitor', port: 3001, path: '/dashboard', key: 'uptime_kuma' }
+      { name: 'Morning Briefing', port: 8080, path: '/', key: 'briefing_web', group: 'daily' },
+      { name: 'Media Downloader', port: 8088, path: '/', key: 'media_downloader', group: 'daily' },
+      { name: 'Self-Hosted POS', port: 8060, path: '/', key: 'pos', group: 'daily' },
+      { name: 'Gold Trading Bot', port: 8070, path: '/', key: 'trading', group: 'daily' },
+      { name: 'Ad Blocker Stats', port: 8053, path: '/adblock', sameOrigin: true, key: 'adblock', group: 'infra' },
+      { name: 'n8n Automation', port: 5678, path: '/n8n/', sameOrigin: true, key: 'n8n', group: 'infra' },
+      { name: 'Uptime Monitor', port: 3001, path: '/dashboard', key: 'uptime_kuma', group: 'infra' },
+      { name: 'Portainer Docker', port: 9000, path: '/portainer/', sameOrigin: true, key: 'portainer', group: 'infra' },
+      { name: 'FileBrowser Cloud', port: 8085, path: '/', key: 'filebrowser', group: 'infra' }
     ];
 
+    function toggleSidebarCollapse() {
+      const sb = document.getElementById('sidebarDrawer');
+      const collapsed = sb.classList.toggle('collapsed');
+      try { localStorage.setItem('orbitpi-sidebar-collapsed', collapsed ? '1' : '0'); } catch (_) {}
+    }
+    try {
+      if (localStorage.getItem('orbitpi-sidebar-collapsed') === '1') {
+        document.getElementById('sidebarDrawer')?.classList.add('collapsed');
+      }
+    } catch (_) {}
+
     function renderSidebar(mods) {
-      document.getElementById('serviceNav').innerHTML = serviceDefs.map(s => {
+      const mkBtn = s => {
         const ok = mods?.[s.key]?.online;
-        return `<button type="button" class="nav-item ${activeEmbedPort === s.port ? 'active' : ''}" data-port="${s.port}" onclick="openEmbed('${s.name}', ${s.port}, '${s.path}', ${Boolean(s.sameOrigin)})">
-          <span class="nav-item-left"><span class="dot ${ok === false ? 'off' : ''}"></span> ${s.name}</span>
-          <span class="mono port-tag">:${s.port}</span>
+        const icon = ICONS[s.key] || '';
+        return `<button type="button" class="nav-item ${activeEmbedPort === s.port ? 'active' : ''}" data-port="${s.port}" title="${s.name} (:${s.port})" onclick="openEmbed('${s.name}', ${s.port}, '${s.path}', ${Boolean(s.sameOrigin)})">
+          <span class="nav-item-left"><span class="nav-icon">${icon}</span><span class="nav-text">${s.name}</span></span>
+          <span class="nav-meta"><span class="mono port-hover">:${s.port}</span><span class="dot ${ok === false ? 'off' : ''}"></span></span>
         </button>`;
-      }).join('');
+      };
+      const daily = serviceDefs.filter(s => s.group === 'daily').map(mkBtn).join('');
+      const infra = serviceDefs.filter(s => s.group === 'infra').map(mkBtn).join('');
+      document.getElementById('serviceNav').innerHTML =
+        `<div class="nav-label">Daily Apps</div><div class="nav-list">${daily}</div>` +
+        `<div class="nav-label">System &amp; Infra</div><div class="nav-list">${infra}</div>`;
     }
 
     async function loadOverview() {
@@ -668,9 +783,13 @@
         const mods = d.modules || {};
 
         const upCount = Object.values(mods).filter(m => m && m.online).length;
-        document.getElementById('onlineCount').textContent = `${upCount} / ${Object.keys(mods).length} Services Online`;
+        const totalCount = Object.keys(mods).length;
+        document.getElementById('onlineCount').textContent = `${upCount} / ${totalCount} Services Online`;
         document.getElementById('sideHost').textContent = hw.hostname || host;
         document.getElementById('sideTemp').textContent = hw.cpu_temp_c != null ? `${hw.cpu_temp_c.toFixed(1)}°C` : '--';
+        if (document.getElementById('sideOnlineMini')) document.getElementById('sideOnlineMini').textContent = `${upCount}/${totalCount} UP`;
+        if (document.getElementById('sideRamTxt')) document.getElementById('sideRamTxt').textContent = `RAM ${hw.mem_percent ?? '--'}%`;
+        if (document.getElementById('sideRamFill')) document.getElementById('sideRamFill').style.width = `${Math.min(100, Number(hw.mem_percent) || 0)}%`;
 
         // Radial Gauges + Thai Labels
         const temp = hw.cpu_temp_c ?? 0;
