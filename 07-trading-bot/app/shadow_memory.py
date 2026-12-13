@@ -1,0 +1,270 @@
+"""Shadow Trade Memory & Live TP/SL Evaluator (SQLite WAL, ARM64 Native).
+
+Records every qualifying AND filter-blocked trading setup (News Shield, S/R Guard,
+H4/D1 filter, SCAN_ONLY mode) into `shadow_trades`, evaluates open shadows against
+live cTrader M5 candles for TP / SL / Max-Hold expiration, and computes Win Rate,
+Profit Factor, and Net R-Multiple per bot.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from app.quant_strategy import Candle
+
+
+class ShadowMemory:
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = db_path
+        self.init_table()
+
+    def _conn(self) -> sqlite3.Connection:
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL;")
+        return conn
+
+    def init_table(self) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS shadow_trades (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_ts INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    bot TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    tf TEXT NOT NULL,
+                    side TEXT NOT NULL,
+                    entry_price REAL NOT NULL,
+                    sl REAL NOT NULL,
+                    tp REAL NOT NULL,
+                    lot REAL NOT NULL,
+                    decision TEXT NOT NULL,
+                    reason TEXT,
+                    metrics_json TEXT,
+                    max_hold_min INTEGER NOT NULL DEFAULT 180,
+                    status TEXT NOT NULL DEFAULT 'OPEN',
+                    exit_price REAL,
+                    pnl_r REAL DEFAULT 0.0,
+                    resolved_at TEXT
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_shadow_status ON shadow_trades(status, symbol)"
+            )
+
+    def record_candidate(
+        self,
+        *,
+        bot: str,
+        symbol: str,
+        tf: str,
+        side: str,
+        entry_price: float,
+        sl: float,
+        tp: float,
+        lot: float,
+        decision: str,
+        reason: str,
+        metrics: Optional[Dict[str, Any]] = None,
+        max_hold_min: int = 180,
+        dedup_minutes: int = 15,
+    ) -> Optional[int]:
+        """Insert a shadow trade unless an identical (bot, symbol, side) was logged within dedup_minutes."""
+        if entry_price <= 0 or sl <= 0 or tp <= 0 or side.upper() not in ("BUY", "SELL"):
+            return None
+        now = datetime.now(timezone.utc)
+        now_ts = int(now.timestamp())
+        cutoff_ts = now_ts - dedup_minutes * 60
+        with self._conn() as conn:
+            dup = conn.execute(
+                """
+                SELECT id FROM shadow_trades
+                WHERE bot = ? AND symbol = ? AND side = ? AND created_ts >= ?
+                LIMIT 1
+                """,
+                (bot, symbol.upper(), side.upper(), cutoff_ts),
+            ).fetchone()
+            if dup:
+                return None
+            cur = conn.execute(
+                """
+                INSERT INTO shadow_trades (
+                    created_ts, created_at, bot, symbol, tf, side,
+                    entry_price, sl, tp, lot, decision, reason,
+                    metrics_json, max_hold_min, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')
+                """,
+                (
+                    now_ts,
+                    now.isoformat(timespec="seconds"),
+                    bot,
+                    symbol.upper(),
+                    tf.upper(),
+                    side.upper(),
+                    round(float(entry_price), 3),
+                    round(float(sl), 3),
+                    round(float(tp), 3),
+                    round(float(lot), 2),
+                    decision,
+                    reason[:240],
+                    json.dumps(metrics or {}, ensure_ascii=False),
+                    int(max_hold_min or 1440),
+                ),
+            )
+            return int(cur.lastrowid)
+
+    def evaluate_open_shadows(self, candles_by_symbol: Dict[str, List[Candle]]) -> List[Dict[str, Any]]:
+        """Check all OPEN shadow trades against subsequent live M5 candles for TP / SL / Expiration."""
+        resolved: List[Dict[str, Any]] = []
+        now = datetime.now(timezone.utc)
+        now_ts = int(now.timestamp())
+        now_iso = now.isoformat(timespec="seconds")
+
+        with self._conn() as conn:
+            open_rows = conn.execute(
+                "SELECT * FROM shadow_trades WHERE status = 'OPEN' ORDER BY id ASC"
+            ).fetchall()
+
+            for row in open_rows:
+                sym = row["symbol"]
+                bars = candles_by_symbol.get(sym, [])
+                if not bars:
+                    continue
+                created_ts = int(row["created_ts"])
+                side = row["side"].upper()
+                entry = float(row["entry_price"])
+                sl = float(row["sl"])
+                tp = float(row["tp"])
+                risk_dist = abs(entry - sl)
+                if risk_dist <= 1e-6:
+                    continue
+                max_hold_sec = int(row["max_hold_min"] or 1440) * 60
+
+                new_status: Optional[str] = None
+                exit_price: Optional[float] = None
+                pnl_r = 0.0
+
+                for bar in bars:
+                    if bar.ts < created_ts:
+                        continue
+                    if side == "BUY":
+                        # Conservative tie-break: check SL before TP within same bar
+                        if bar.low <= sl:
+                            new_status = "LOSS_SL"
+                            exit_price = sl
+                            pnl_r = -1.0
+                            break
+                        if bar.high >= tp:
+                            new_status = "WIN_TP"
+                            exit_price = tp
+                            pnl_r = round(abs(tp - entry) / risk_dist, 2)
+                            break
+                    else:
+                        if bar.high >= sl:
+                            new_status = "LOSS_SL"
+                            exit_price = sl
+                            pnl_r = -1.0
+                            break
+                        if bar.low <= tp:
+                            new_status = "WIN_TP"
+                            exit_price = tp
+                            pnl_r = round(abs(entry - tp) / risk_dist, 2)
+                            break
+
+                if new_status is None and (now_ts - created_ts) >= max_hold_sec:
+                    last_close = float(bars[-1].close)
+                    new_status = "EXPIRED"
+                    exit_price = round(last_close, 3)
+                    raw_diff = (last_close - entry) if side == "BUY" else (entry - last_close)
+                    pnl_r = round(raw_diff / risk_dist, 2)
+
+                if new_status is not None:
+                    conn.execute(
+                        """
+                        UPDATE shadow_trades
+                        SET status = ?, exit_price = ?, pnl_r = ?, resolved_at = ?
+                        WHERE id = ?
+                        """,
+                        (new_status, exit_price, pnl_r, now_iso, row["id"]),
+                    )
+                    resolved.append({
+                        "id": row["id"],
+                        "bot": row["bot"],
+                        "symbol": sym,
+                        "side": side,
+                        "decision": row["decision"],
+                        "entry_price": entry,
+                        "exit_price": exit_price,
+                        "status": new_status,
+                        "pnl_r": pnl_r,
+                    })
+        return resolved
+
+    def get_stats(self, recent_limit: int = 25) -> Dict[str, Any]:
+        with self._conn() as conn:
+            rows = conn.execute("SELECT * FROM shadow_trades ORDER BY id DESC").fetchall()
+
+        total = len(rows)
+        open_cnt = wins = losses = expired = 0
+        gross_win_r = gross_loss_r = net_r = 0.0
+        per_bot: Dict[str, Dict[str, Any]] = {}
+
+        for r in rows:
+            bot = r["bot"]
+            b = per_bot.setdefault(
+                bot,
+                {"bot": bot, "total": 0, "open": 0, "wins": 0, "losses": 0, "expired": 0, "win_rate": 0.0, "net_r": 0.0},
+            )
+            b["total"] += 1
+            st = r["status"]
+            pr = float(r["pnl_r"] or 0.0)
+            if st == "OPEN":
+                open_cnt += 1
+                b["open"] += 1
+            else:
+                net_r += pr
+                b["net_r"] = round(b["net_r"] + pr, 2)
+                if st == "WIN_TP" or (st == "EXPIRED" and pr > 0):
+                    wins += 1
+                    b["wins"] += 1
+                    gross_win_r += max(pr, 0.0)
+                elif st == "LOSS_SL" or (st == "EXPIRED" and pr < 0):
+                    losses += 1
+                    b["losses"] += 1
+                    gross_loss_r += abs(min(pr, 0.0))
+                if st == "EXPIRED":
+                    expired += 1
+                    b["expired"] += 1
+
+        closed = wins + losses
+        win_rate = round((wins / closed) * 100.0, 1) if closed > 0 else 0.0
+        if gross_loss_r > 0:
+            pf = round(gross_win_r / gross_loss_r, 2)
+        else:
+            pf = round(gross_win_r, 2) if gross_win_r > 0 else 0.0
+
+        for b in per_bot.values():
+            bc = b["wins"] + b["losses"]
+            b["win_rate"] = round((b["wins"] / bc) * 100.0, 1) if bc > 0 else 0.0
+
+        recent = [dict(r) for r in rows[:recent_limit]]
+        return {
+            "total": total,
+            "open": open_cnt,
+            "closed": closed,
+            "wins": wins,
+            "losses": losses,
+            "expired": expired,
+            "win_rate": win_rate,
+            "profit_factor": pf,
+            "net_r": round(net_r, 2),
+            "per_bot": list(per_bot.values()),
+            "recent": recent,
+        }

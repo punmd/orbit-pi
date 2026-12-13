@@ -320,26 +320,39 @@ def evaluate_candles(
 
     if ema_fast > ema_slow and price > ema_fast and pdi > mdi and 45.0 <= rsi <= 70.0:
         direction = 1
-        if h4_dir == -1 or d1_dir == -1:
-            return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": "กรอง H4/D1: เทรนด์ใหญ่ยังไม่เป็นขาขึ้น", "metrics": metrics}
-        signal = "BUY"
         sl = round(price - sl_dist, 2)
         tp = round(price + tp_dist, 2)
+        if h4_dir == -1 or d1_dir == -1:
+            return {
+                "bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD",
+                "reason": "กรอง H4/D1: เทรนด์ใหญ่ยังไม่เป็นขาขึ้น", "metrics": metrics,
+                "shadow_candidate": {"side": "BUY", "price": round(price, 2), "sl": sl, "tp": tp, "lot": 0.01, "decision": "BLOCKED_HTF", "reason": "กรอง H4/D1: เทรนด์ใหญ่ยังไม่เป็นขาขึ้น", "max_hold_min": 1440},
+            }
+        signal = "BUY"
         reason = "Bullish M15 Dual-EMA + ADX + H4/D1 Confluence"
     elif ema_fast < ema_slow and price < ema_fast and mdi > pdi and 30.0 <= rsi <= 55.0:
         direction = -1
-        if h4_dir == 1 or d1_dir == 1:
-            return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": "กรอง H4/D1: เทรนด์ใหญ่ยังไม่เป็นขาลง", "metrics": metrics}
-        signal = "SELL"
         sl = round(price + sl_dist, 2)
         tp = round(price - tp_dist, 2)
+        if h4_dir == 1 or d1_dir == 1:
+            return {
+                "bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD",
+                "reason": "กรอง H4/D1: เทรนด์ใหญ่ยังไม่เป็นขาลง", "metrics": metrics,
+                "shadow_candidate": {"side": "SELL", "price": round(price, 2), "sl": sl, "tp": tp, "lot": 0.01, "decision": "BLOCKED_HTF", "reason": "กรอง H4/D1: เทรนด์ใหญ่ยังไม่เป็นขาลง", "max_hold_min": 1440},
+            }
+        signal = "SELL"
         reason = "Bearish M15 Dual-EMA + ADX + H4/D1 Confluence"
 
     if signal in ("BUY", "SELL"):
         sr_room = _causal_sr_room_atr(h4_candles or candles, price, direction, atr)
         metrics["sr_room_atr"] = sr_room
         if sr_room < p.sr_min_strong_room_atr:
-            return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": f"ติดแนวรับ/ต้านแข็ง (Room {sr_room:.2f} < {p.sr_min_strong_room_atr} ATR)", "metrics": metrics}
+            sr_reason = f"ติดแนวรับ/ต้านแข็ง (Room {sr_room:.2f} < {p.sr_min_strong_room_atr} ATR)"
+            return {
+                "bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD",
+                "reason": sr_reason, "metrics": metrics,
+                "shadow_candidate": {"side": signal, "price": round(price, 2), "sl": sl, "tp": tp, "lot": 0.01, "decision": "BLOCKED_SR", "reason": sr_reason, "max_hold_min": 1440},
+            }
         lot = calculate_lot_size(equity_usd, sl_dist, p.risk_percent, max_lot, p.max_risk_per_trade_pct)
         if lot is None:
             return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": "ข้าม: 0.01 lot เกินเพดานความเสี่ยง 10%", "metrics": metrics}
@@ -546,7 +559,12 @@ def evaluate_usoil_ft_m5(
         sr_room = _causal_sr_room_atr(h4_candles or h1_candles or m5_candles, price, 1, atr)
         metrics["sr_room_atr"] = sr_room
         if sr_room < 1.0:
-            return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": f"USOIL ติดแนวต้านแข็ง ({sr_room:.2f} ATR)", "metrics": metrics}
+            sr_reason = f"USOIL ติดแนวต้านแข็ง ({sr_room:.2f} ATR)"
+            return {
+                "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD",
+                "reason": sr_reason, "metrics": metrics,
+                "shadow_candidate": {"side": "BUY", "price": round(price, 2), "sl": round(price - sl_dist, 2), "tp": round(price + tp_dist, 2), "lot": 0.10, "decision": "BLOCKED_SR", "reason": sr_reason, "max_hold_min": 180},
+            }
         return {
             "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "BUY",
             "reason": "USOIL M5 Follow-Trend BUY (M15+H1+H4+D1 Aligned)",
@@ -558,7 +576,12 @@ def evaluate_usoil_ft_m5(
         sr_room = _causal_sr_room_atr(h4_candles or h1_candles or m5_candles, price, -1, atr)
         metrics["sr_room_atr"] = sr_room
         if sr_room < 1.0:
-            return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": f"USOIL ติดแนวรับแข็ง ({sr_room:.2f} ATR)", "metrics": metrics}
+            sr_reason = f"USOIL ติดแนวรับแข็ง ({sr_room:.2f} ATR)"
+            return {
+                "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD",
+                "reason": sr_reason, "metrics": metrics,
+                "shadow_candidate": {"side": "SELL", "price": round(price, 2), "sl": round(price + sl_dist, 2), "tp": round(price - tp_dist, 2), "lot": 0.10, "decision": "BLOCKED_SR", "reason": sr_reason, "max_hold_min": 180},
+            }
         return {
             "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "SELL",
             "reason": "USOIL M5 Follow-Trend SELL (M15+H1+H4+D1 Aligned)",

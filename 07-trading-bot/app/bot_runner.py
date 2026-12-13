@@ -25,6 +25,7 @@ import httpx
 
 from app.ctrader_client import CTraderClient
 from app.news_shield import NewsShield
+from app.shadow_memory import ShadowMemory
 from app.quant_strategy import (
     compute_ratchet_sl,
     evaluate_candles,
@@ -57,9 +58,9 @@ DEFAULT_STATE: Dict[str, Any] = {
 }
 
 
-async def send_telegram_trading(text: str) -> None:
+async def send_telegram_trading(text: str) -> Dict[str, Any]:
     if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
-        return
+        return {"ok": False, "error": "TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not configured"}
     payload: Dict[str, Any] = {
         "chat_id": TELEGRAM_CHAT_ID,
         "text": text,
@@ -70,18 +71,21 @@ async def send_telegram_trading(text: str) -> None:
         payload["message_thread_id"] = int(TELEGRAM_TOPIC_ID)
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
-            await client.post(
+            r = await client.post(
                 f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
                 json=payload,
             )
-    except Exception:
-        pass
+            data = r.json()
+            return {"ok": bool(data.get("ok")), "message_id": data.get("result", {}).get("message_id"), "error": data.get("description")}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 class MultiBotRunner:
-    def __init__(self, record_trade_cb: Callable[[Dict[str, Any]], int]) -> None:
+    def __init__(self, record_trade_cb: Callable[[Dict[str, Any]], int], db_path: Path) -> None:
         self.record_trade_cb = record_trade_cb
         self.news = NewsShield()
+        self.shadow = ShadowMemory(db_path)
         self.state: Dict[str, Any] = self._load_state()
         self._task: Optional[asyncio.Task] = None
         self._lock = asyncio.Lock()
@@ -210,6 +214,54 @@ class MultiBotRunner:
                     "reason": f"USOIL fetch unavailable: {oil_data.get('error')}",
                 }
 
+            # Evaluate OPEN Shadow Trades against latest live M5 candles
+            candles_for_shadow: Dict[str, List[Any]] = {"XAUUSD": xau_m5}
+            if oil_data.get("ok"):
+                candles_for_shadow["USOIL"] = oil_m5
+            resolved_shadows = self.shadow.evaluate_open_shadows(candles_for_shadow)
+            for rs in resolved_shadows:
+                icon = "✅" if rs["pnl_r"] > 0 else "❌"
+                await send_telegram_trading(
+                    f"{icon} <b>Shadow Trade ปิดผล</b> ({rs['bot']})\n"
+                    f"• {rs['side']} <b>{rs['symbol']}</b> [{rs['decision']}]\n"
+                    f"• เข้า <code>{rs['entry_price']}</code> → ออก <code>{rs['exit_price']}</code>\n"
+                    f"• ผลลัพธ์: <b>{rs['status']} ({rs['pnl_r']:+.2f}R)</b>"
+                )
+
+            # Record any filter-blocked shadow candidates (HTF / S&R)
+            for bot_key, sig in signals.items():
+                sc = sig.get("shadow_candidate")
+                if sc:
+                    self.shadow.record_candidate(
+                        bot=bot_key,
+                        symbol=sig["symbol"],
+                        tf=sig.get("tf", "M5"),
+                        side=sc["side"],
+                        entry_price=sc["price"],
+                        sl=sc["sl"],
+                        tp=sc["tp"],
+                        lot=sc.get("lot", 0.01),
+                        decision=sc["decision"],
+                        reason=sc["reason"],
+                        metrics=sig.get("metrics"),
+                        max_hold_min=sc.get("max_hold_min", 180),
+                    )
+                elif sig.get("signal") in ("BUY", "SELL") and not execute:
+                    self.shadow.record_candidate(
+                        bot=bot_key,
+                        symbol=sig["symbol"],
+                        tf=sig.get("tf", "M5"),
+                        side=sig["signal"],
+                        entry_price=sig["price"],
+                        sl=sig["sl"],
+                        tp=sig["tp"],
+                        lot=sig.get("lot", 0.01),
+                        decision="SCAN_ONLY",
+                        reason=sig["reason"],
+                        metrics=sig.get("metrics"),
+                        max_hold_min=sig.get("max_hold_min") or 1440,
+                    )
+
             # Manage existing open positions (Ratchet Trailing Stop + Max-Hold 180m)
             if execute and positions:
                 xau_atr = float(signals["xau_sniper"].get("metrics", {}).get("atr", 0.0))
@@ -242,6 +294,12 @@ class MultiBotRunner:
                     news_blk = news_oil if sym == "USOIL" else news_xau
                     if news_blk.get("blocked"):
                         sig["blocked_by"] = news_blk["reason"]
+                        self.shadow.record_candidate(
+                            bot=bot_key, symbol=sym, tf=sig.get("tf", "M5"), side=sig["signal"],
+                            entry_price=sig["price"], sl=sig["sl"], tp=sig["tp"], lot=sig.get("lot", 0.01),
+                            decision="BLOCKED_NEWS", reason=news_blk["reason"], metrics=sig.get("metrics"),
+                            max_hold_min=sig.get("max_hold_min") or 1440,
+                        )
                         continue
                     if bot_key in open_labels:
                         sig["blocked_by"] = "มีออเดอร์ของบอทนี้อยู่แล้ว (Max 1)"
@@ -252,7 +310,21 @@ class MultiBotRunner:
                         continue
                     if balance < 45.0:
                         sig["blocked_by"] = f"Balance/Margin ต่ำกว่า $45 (${balance:.2f})"
+                        self.shadow.record_candidate(
+                            bot=bot_key, symbol=sym, tf=sig.get("tf", "M5"), side=sig["signal"],
+                            entry_price=sig["price"], sl=sig["sl"], tp=sig["tp"], lot=sig.get("lot", 0.01),
+                            decision="BLOCKED_RISK", reason=sig["blocked_by"], metrics=sig.get("metrics"),
+                            max_hold_min=sig.get("max_hold_min") or 1440,
+                        )
                         continue
+
+                    # Record PASSED shadow for apples-to-apples Win Rate comparison
+                    self.shadow.record_candidate(
+                        bot=bot_key, symbol=sym, tf=sig.get("tf", "M5"), side=sig["signal"],
+                        entry_price=sig["price"], sl=sig["sl"], tp=sig["tp"], lot=sig.get("lot", 0.01),
+                        decision="PASSED", reason=sig["reason"], metrics=sig.get("metrics"),
+                        max_hold_min=sig.get("max_hold_min") or 1440,
+                    )
 
                     res = await cli.place_market_order(
                         symbol=sym,
@@ -291,4 +363,35 @@ class MultiBotRunner:
             self._save_state()
             snap = self.snapshot()
             snap["executed"] = executed
+            snap["resolved_shadows"] = resolved_shadows
             return snap
+
+    async def send_telegram_summary(self) -> Dict[str, Any]:
+        cli = CTraderClient()
+        st = self.snapshot()
+        sh = self.shadow.get_stats(recent_limit=5)
+        sigs = st.get("last_signals") or {}
+        xau_px = sigs.get("xau_sniper", {}).get("metrics", {}).get("price", "-")
+        oil_px = sigs.get("usoil_ft", {}).get("metrics", {}).get("price", "-")
+        news_xau = (st.get("last_news") or {}).get("XAUUSD", {})
+        news_txt = "BLOCKED" if news_xau.get("blocked") else "Clear"
+        bal = f"${float(st['last_balance']):.2f}" if st.get("last_balance") is not None else "-"
+        lines = [
+            f"📊 <b>OrbitPi Quant Bot Summary</b> ({cli.host_type.upper()} #{cli.account_id})",
+            f"• โหมดบอท: <b>{st['auto_mode']}</b> | ยอดเงิน: <b>{bal}</b> | ออเดอร์เปิด: <b>{len(st.get('open_positions') or [])}</b>",
+            f"• ราคาสด: XAUUSD <code>{xau_px}</code> | USOIL <code>{oil_px}</code> | News: <b>{news_txt}</b>",
+            "",
+            f"🧪 <b>Shadow Trade Stats</b> (ทั้งหมด {sh['total']} | เปิด {sh['open']} | ปิด {sh['closed']})",
+            f"• Win Rate: <b>{sh['win_rate']}%</b> ({sh['wins']}W / {sh['losses']}L) | PF: <b>{sh['profit_factor']}</b> | Net: <b>{sh['net_r']:+.2f}R</b>",
+            "",
+            "🤖 <b>สถานะบอททั้ง 4 ตัว:</b>",
+        ]
+        for k, label in (
+            ("xau_sniper", "XAU Sniper M15"),
+            ("xau_scalper", "XAU London M5"),
+            ("xau_ny_night", "XAU NY/Night M5"),
+            ("usoil_ft", "USOIL FT M5"),
+        ):
+            s = sigs.get(k) or {}
+            lines.append(f"• {label}: <b>{s.get('signal', 'HOLD')}</b> — {s.get('reason', '-')}")
+        return await send_telegram_trading("\n".join(lines))

@@ -87,7 +87,7 @@ def record_trade(item: Dict[str, Any]) -> int:
         return int(cur.lastrowid)
 
 
-runner = MultiBotRunner(record_trade_cb=record_trade)
+runner = MultiBotRunner(record_trade_cb=record_trade, db_path=DB_PATH)
 
 
 @app.on_event("startup")
@@ -142,6 +142,7 @@ def status():
         "today_pnl_usd": round(row["pnl"], 2),
         "risk_limits": RISK_CFG.__dict__,
         "runner": runner.snapshot(),
+        "shadow_stats": runner.shadow.get_stats(recent_limit=25),
     }
 
 
@@ -269,6 +270,16 @@ def set_bots_config(req: BotConfigIn):
 @app.post("/api/bots/scan")
 async def scan_bots_now(execute: bool = False):
     return await runner.run_scan_once(execute=execute)
+
+
+@app.get("/api/shadow/stats")
+def get_shadow_stats(limit: int = 25):
+    return runner.shadow.get_stats(recent_limit=limit)
+
+
+@app.post("/api/telegram/summary")
+async def push_telegram_summary():
+    return await runner.send_telegram_summary()
 
 
 @app.post("/api/strategy/selftest")

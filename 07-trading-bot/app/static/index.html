@@ -186,6 +186,7 @@
         <span class="pill live" id="ctStatusPill">cTrader กำลังตรวจสอบ...</span>
         <span class="pill paper" id="autoModePill">SCAN_ONLY</span>
         <button class="btn" onclick="scanNow(false)">สแกนตลาดสด</button>
+        <button class="btn btn-accent" onclick="sendTelegramSummary()">ส่งสรุป Telegram</button>
         <button class="btn" id="themeBtn" onclick="toggleTheme()">Light Glass</button>
       </div>
     </header>
@@ -250,6 +251,34 @@
       </div>
 
       <div class="bots-grid" id="botsGrid"></div>
+    </section>
+
+    <!-- SHADOW TRADE ANALYTICS & LIVE FEED -->
+    <section class="glass panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Shadow Trade Memory & สถิติ Win Rate ย้อนหลัง</div>
+          <div class="bot-meta">บันทึกทุกสัญญาณ (รวมไม้ที่โดนกรอง News / S/R / H4 และโหมด SCAN_ONLY) แล้วตรวจชน TP/SL กับแท่งเทียนจริงอัตโนมัติ</div>
+        </div>
+        <div class="actions mono" style="font-size:12px;">
+          <span class="pill" id="shTotalPill">ทั้งหมด 0</span>
+          <span class="pill live" id="shWinRatePill">Win Rate 0%</span>
+          <span class="pill paper" id="shPfPill">PF 0.00</span>
+          <span class="pill" id="shNetRPill">Net +0.00R</span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>เวลา</th><th>บอท</th><th>คู่เงิน</th><th>ฝั่ง</th><th>การกรอง</th><th>เข้า</th><th>SL / TP</th><th>ผลลัพธ์</th><th>PnL (R)</th>
+            </tr>
+          </thead>
+          <tbody id="shadowBody">
+            <tr><td colspan="10" style="text-align:center;padding:16px;color:var(--muted);">ยังไม่มีบันทึก Shadow Trade — ระบบจะบันทึกอัตโนมัติเมื่อเกิดสัญญาณ</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <!-- LIVE OPEN POSITIONS ON CTRADER -->
@@ -483,6 +512,7 @@
         document.getElementById('ctStatusPill').className = 'pill ' + (ct.state === 'READY_WITH_TOKEN' ? 'live' : 'paper');
         document.getElementById('kpiLeverage').textContent = `cTrader ${ct.host_type.toUpperCase()} #${ct.account_id}`;
         if (st.runner) renderBots(st.runner);
+        if (st.shadow_stats) renderShadows(st.shadow_stats);
 
         const tb = document.getElementById('tradesBody');
         if (!tr.length) {
@@ -564,6 +594,51 @@
         await scanNow(false);
       } else {
         showNote('ปิดออเดอร์ไม่สำเร็จ: ' + JSON.stringify(res.error || res));
+      }
+    }
+
+    function renderShadows(sh) {
+      document.getElementById('shTotalPill').textContent = `ทั้งหมด ${sh.total} (เปิด ${sh.open})`;
+      document.getElementById('shWinRatePill').textContent = `Win Rate ${sh.win_rate}% (${sh.wins}W/${sh.losses}L)`;
+      document.getElementById('shPfPill').textContent = `PF ${Number(sh.profit_factor || 0).toFixed(2)}`;
+      const nr = Number(sh.net_r || 0);
+      const nrEl = document.getElementById('shNetRPill');
+      nrEl.textContent = `Net ${nr >= 0 ? '+' : ''}${nr.toFixed(2)}R`;
+      nrEl.className = 'pill ' + (nr > 0 ? 'live' : (nr < 0 ? 'danger' : ''));
+
+      const body = document.getElementById('shadowBody');
+      const rows = sh.recent || [];
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:16px;color:var(--muted);">ยังไม่มีบันทึก Shadow Trade — ระบบจะบันทึกอัตโนมัติเมื่อเกิดสัญญาณ</td></tr>';
+        return;
+      }
+      body.innerHTML = rows.map(r => {
+        const dt = r.created_at ? new Date(r.created_at).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
+        const stCls = r.status === 'WIN_TP' ? 'BUY' : (r.status === 'LOSS_SL' ? 'SELL' : 'HOLD');
+        const pr = Number(r.pnl_r || 0);
+        return `
+          <tr>
+            <td class="mono">#${r.id}</td>
+            <td class="mono">${dt}</td>
+            <td>${r.bot}</td>
+            <td class="mono" style="font-weight:600;">${r.symbol}</td>
+            <td><span class="tag ${r.side}">${r.side}</span></td>
+            <td class="mono">${r.decision}</td>
+            <td class="mono">${r.entry_price}</td>
+            <td class="mono">${r.sl} / ${r.tp}</td>
+            <td><span class="tag ${stCls}">${r.status}</span></td>
+            <td class="mono" style="font-weight:600;color:${pr > 0 ? 'var(--green)' : (pr < 0 ? 'var(--red)' : 'var(--muted)')};">${r.status === 'OPEN' ? 'รอผล' : ((pr >= 0 ? '+' : '') + pr.toFixed(2) + 'R')}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    async function sendTelegramSummary() {
+      showNote('กำลังส่งรายงานสรุปพอร์ต + Shadow Trade เข้าห้อง Telegram Trading...');
+      const res = await fetch('/api/telegram/summary', { method: 'POST' }).then(r => r.json());
+      if (res.ok) {
+        showNote(`ส่งรายงานเข้าห้อง Telegram Trading สำเร็จแล้ว! (msg_id #${res.message_id})`);
+      } else {
+        showNote('ส่ง Telegram ไม่สำเร็จ: ' + (res.error || JSON.stringify(res)));
       }
     }
 
