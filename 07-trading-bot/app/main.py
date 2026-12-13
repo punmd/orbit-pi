@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from app.ai_gatekeeper import ai_gatekeeper
 from app.backtester import load_last_backtest_report, run_long_backtest
 from app.bot_runner import MultiBotRunner
 from app.broker import execute_order
@@ -144,6 +145,7 @@ def status():
         "risk_limits": RISK_CFG.__dict__,
         "runner": runner.snapshot(),
         "shadow_stats": runner.shadow.get_stats(recent_limit=25),
+        "ai_models": ai_gatekeeper.summary(),
         "backtest_report": load_last_backtest_report(),
     }
 

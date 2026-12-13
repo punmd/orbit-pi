@@ -19,7 +19,7 @@ class AdaptiveGuard:
         self,
         db_path: Path,
         lookback: int = 20,
-        max_consec_losses: int = 3,
+        max_consec_losses: int = 5,
         min_sample_for_wr: int = 10,
         pause_wr_pct: float = 40.0,
         resume_wr_pct: float = 45.0,

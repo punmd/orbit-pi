@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.ai_gatekeeper import ai_gatekeeper
+
 
 @dataclass
 class Candle:
@@ -353,6 +355,27 @@ def evaluate_candles(
                 "reason": sr_reason, "metrics": metrics,
                 "shadow_candidate": {"side": signal, "price": round(price, 2), "sl": sl, "tp": tp, "lot": 0.01, "decision": "BLOCKED_SR", "reason": sr_reason, "max_hold_min": 1440},
             }
+        # Phase 2: AI Meta-Labeling Gatekeeper (when HTF candles present)
+        if h4_candles and d1_candles:
+            bar = candles[-1]
+            rng = max(0.01, bar.high - bar.low)
+            body_r = abs(bar.close - bar.open) / rng
+            atr_ratio = atr / max(atr_ma, 1e-6)
+            sniper_feats = [
+                float(adx), float(rsi), float(pdi), float(mdi), float(atr_ratio),
+                float((price - ema_fast) / max(atr, 1e-6)), float((ema_fast - ema_slow) / max(atr, 1e-6)),
+                float(body_r), float(dt.hour), float(dt.weekday()), float(direction),
+                float(h4_dir == direction), float(d1_dir == direction), float(sr_room),
+            ]
+            ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("meta_labeling_lgb", sniper_feats, threshold_override=0.35)
+            metrics["ai_prob"] = round(ai_prob * 100.0, 1)
+            if not ai_ok:
+                ai_reason = f"AI Gatekeeper สกัด ({ai_prob*100:.1f}% < {ai_thr*100:.0f}%)"
+                return {
+                    "bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD",
+                    "reason": ai_reason, "metrics": metrics,
+                    "shadow_candidate": {"side": signal, "price": round(price, 2), "sl": sl, "tp": tp, "lot": 0.01, "decision": "BLOCKED_AI", "reason": ai_reason, "max_hold_min": 1440},
+                }
         lot = calculate_lot_size(equity_usd, sl_dist, p.risk_percent, max_lot, p.max_risk_per_trade_pct)
         if lot is None:
             return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": "ข้าม: 0.01 lot เกินเพดานความเสี่ยง 10%", "metrics": metrics}
@@ -444,24 +467,44 @@ def evaluate_xau_ny_night_m5(
         tp_dist = 2.0 * atr
         if atr <= 0 or sl_dist > 8.0:
             return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "NY Trend: ATR/Risk เกิน $8", "metrics": metrics}
+        sgn = 0
         if adx >= 22.0 and ema9 > ema21 > ema50 and pdi > mdi and h4_dir >= 0 and 45 <= rsi <= 68:
-            sr_room = _causal_sr_room_atr(h4_candles or m5_candles, price, 1, atr)
-            if sr_room >= 1.2:
+            sgn = 1
+        elif adx >= 22.0 and ema9 < ema21 < ema50 and mdi > pdi and h4_dir <= 0 and 32 <= rsi <= 55:
+            sgn = -1
+        if sgn != 0:
+            side_s = "BUY" if sgn > 0 else "SELL"
+            sl_p = round(price - sl_dist, 2) if sgn > 0 else round(price + sl_dist, 2)
+            tp_p = round(price + tp_dist, 2) if sgn > 0 else round(price - tp_dist, 2)
+            sr_room = _causal_sr_room_atr(h4_candles or m5_candles, price, sgn, atr)
+            if sr_room < 1.2:
+                return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": f"NY ติดแนวรับ/ต้าน ({sr_room:.2f} ATR)", "metrics": metrics}
+            atr_ma = sum(atr_series[-20:]) / min(len(atr_series), 20) if atr_series else atr
+            h4_adx = _atr_adx(h4_candles, 14)[1] if (h4_candles and len(h4_candles) >= 35) else 20.0
+            ny_feats = [
+                float(adx), float(rsi if sgn > 0 else 100.0 - rsi), float(atr / max(atr_ma, 1e-6)),
+                float((price - ema9) / max(atr, 1e-6) * sgn), float((price - ema21) / max(atr, 1e-6) * sgn),
+                float(adx), float((pdi - mdi) * sgn), float(rsi if sgn > 0 else 100.0 - rsi),
+                float(h4_adx), float(dt.hour), float(dt.weekday()), float(sgn),
+                1.0, 1.0 if h4_dir == sgn else 0.0, float(h4_adx), 0.0,
+                1.0 if h4_dir == sgn else 0.0, 1.0, 1.0, 3.0 if h4_dir == sgn else 1.0,
+                0.0, 0.5, 0.0, float(sr_room), float(sr_room),
+            ]
+            ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("shadow_ny_m5_lgb", ny_feats)
+            metrics["ai_prob"] = round(ai_prob * 100.0, 1)
+            if not ai_ok:
+                ai_reason = f"NY AI Gatekeeper สกัด ({ai_prob*100:.1f}% < {ai_thr*100:.0f}%)"
                 return {
-                    "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "BUY",
-                    "reason": "NY Overlap M5 Follow-Trend BUY (H4 aligned)",
-                    "price": round(price, 2), "sl": round(price - sl_dist, 2), "tp": round(price + tp_dist, 2),
-                    "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
+                    "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD",
+                    "reason": ai_reason, "metrics": metrics,
+                    "shadow_candidate": {"side": side_s, "price": round(price, 2), "sl": sl_p, "tp": tp_p, "lot": 0.01, "decision": "BLOCKED_AI", "reason": ai_reason, "max_hold_min": 180},
                 }
-        if adx >= 22.0 and ema9 < ema21 < ema50 and mdi > pdi and h4_dir <= 0 and 32 <= rsi <= 55:
-            sr_room = _causal_sr_room_atr(h4_candles or m5_candles, price, -1, atr)
-            if sr_room >= 1.2:
-                return {
-                    "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "SELL",
-                    "reason": "NY Overlap M5 Follow-Trend SELL (H4 aligned)",
-                    "price": round(price, 2), "sl": round(price + sl_dist, 2), "tp": round(price - tp_dist, 2),
-                    "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
-                }
+            return {
+                "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": side_s,
+                "reason": f"NY Overlap M5 Follow-Trend {side_s} (AI {ai_prob*100:.0f}%)",
+                "price": round(price, 2), "sl": sl_p, "tp": tp_p,
+                "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
+            }
         return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "ช่วง NY Overlap — รอจังหวะ 3-EMA + ADX", "metrics": metrics}
 
     # Night SD Mean-Reversion (20, 21, 23 UTC, excl Fri >= 21 UTC)
@@ -469,20 +512,36 @@ def evaluate_xau_ny_night_m5(
         sl_dist = 1.6 * atr
         if atr <= 0 or sl_dist > 8.0:
             return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "Night SD: Risk เกิน $8", "metrics": metrics}
-        if z <= -2.0 and rsi <= 30.0:
+        sgn = 1 if (z <= -2.0 and rsi <= 30.0) else (-1 if (z >= 2.0 and rsi >= 70.0) else 0)
+        if sgn != 0:
+            side_s = "BUY" if sgn > 0 else "SELL"
             tp_dist = max(1.2 * atr, abs(mean20 - price))
+            sl_p = round(price - sl_dist, 2) if sgn > 0 else round(price + sl_dist, 2)
+            tp_p = round(price + tp_dist, 2) if sgn > 0 else round(price - tp_dist, 2)
+            bar = m5_candles[-1]
+            rng = max(0.01, bar.high - bar.low)
+            u_wick = bar.high - max(bar.close, bar.open)
+            l_wick = min(bar.close, bar.open) - bar.low
+            wick_r = (l_wick if sgn > 0 else u_wick) / rng
+            atr_ma = sum(atr_series[-20:]) / min(len(atr_series), 20) if atr_series else atr
+            sd_feats = [
+                float(z * sgn), float(adx), float(atr / max(atr_ma, 1e-6)), float(wick_r),
+                float(abs(bar.close - bar.open) / rng), float(tp_dist / max(atr, 1e-6)),
+                float(dt.hour), 0.25, float(rsi), float(sgn), float(h4_dir == sgn), 0.0, 0.0, 0.0, 0.0,
+            ]
+            ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("shadow_night_sd_m5_lgb", sd_feats, threshold_override=0.50)
+            metrics["ai_prob"] = round(ai_prob * 100.0, 1)
+            if not ai_ok:
+                ai_reason = f"Night SD AI สกัด ({ai_prob*100:.1f}% < {ai_thr*100:.0f}%)"
+                return {
+                    "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD",
+                    "reason": ai_reason, "metrics": metrics,
+                    "shadow_candidate": {"side": side_s, "price": round(price, 2), "sl": sl_p, "tp": tp_p, "lot": 0.01, "decision": "BLOCKED_AI", "reason": ai_reason, "max_hold_min": 180},
+                }
             return {
-                "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "BUY",
-                "reason": f"Night SD Mean-Reversion BUY (Z={z:.2f}, RSI={rsi:.1f})",
-                "price": round(price, 2), "sl": round(price - sl_dist, 2), "tp": round(price + tp_dist, 2),
-                "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
-            }
-        if z >= 2.0 and rsi >= 70.0:
-            tp_dist = max(1.2 * atr, abs(price - mean20))
-            return {
-                "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "SELL",
-                "reason": f"Night SD Mean-Reversion SELL (Z={z:.2f}, RSI={rsi:.1f})",
-                "price": round(price, 2), "sl": round(price + sl_dist, 2), "tp": round(price - tp_dist, 2),
+                "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": side_s,
+                "reason": f"Night SD Mean-Reversion {side_s} (Z={z:.2f}, AI {ai_prob*100:.0f}%)",
+                "price": round(price, 2), "sl": sl_p, "tp": tp_p,
                 "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
             }
         return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "ช่วง Night SD — รอราคาเบี่ยงเบน |Z| >= 2.0", "metrics": metrics}
@@ -513,22 +572,30 @@ def evaluate_usoil_ft_m5(
     atr_ma = sum(atr_series[-20:]) / min(len(atr_series), 20) if atr_series else 0.0
     price = closes[-1]
 
-    m15_adx = 0.0
+    m15_adx = m15_pdi = m15_ndi = 0.0
+    m15_rsi = 50.0
     m15_dir = 0
     if m15_candles and len(m15_candles) >= 55:
         m15_c = [c.close for c in m15_candles]
         m15_e9 = _ema_series(m15_c, 9)[-1]
         m15_e21 = _ema_series(m15_c, 21)[-1]
         m15_e50 = _ema_series(m15_c, 50)[-1]
-        _, m15_adx, _, _ = _atr_adx(m15_candles, 14)
-        if m15_e9 > m15_e21 > m15_e50:
+        _, m15_adx, m15_pdi, m15_ndi = _atr_adx(m15_candles, 14)
+        m15_rsi = _rsi_wilder(m15_c, 14)
+        if m15_e9 > m15_e21 > m15_e50 and m15_pdi > m15_ndi:
             m15_dir = 1
-        elif m15_e9 < m15_e21 < m15_e50:
+        elif m15_e9 < m15_e21 < m15_e50 and m15_ndi > m15_pdi:
             m15_dir = -1
 
     h1_dir = _htf_trend_dir(h1_candles) if h1_candles else 0
     h4_dir = _htf_trend_dir(h4_candles) if h4_candles else 0
     d1_dir = _htf_trend_dir(d1_candles) if d1_candles else 0
+    h1_adx = h1_pdi = h1_ndi = 20.0
+    if h1_candles and len(h1_candles) >= 35:
+        _, h1_adx, h1_pdi, h1_ndi = _atr_adx(h1_candles, 14)
+    h4_adx = h4_pdi = h4_ndi = 20.0
+    if h4_candles and len(h4_candles) >= 35:
+        _, h4_adx, h4_pdi, h4_ndi = _atr_adx(h4_candles, 14)
 
     metrics = {
         "price": round(price, 2),
@@ -543,49 +610,86 @@ def evaluate_usoil_ft_m5(
 
     if dt.hour not in range(7, 21) or (dt.weekday() == 4 and dt.hour >= 20):
         return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": "นอกเวลาเทรด USOIL (14:00-03:59 น.)", "metrics": metrics}
-    if atr <= 0 or (atr_ma > 0 and atr > 2.0 * atr_ma):
+    if atr <= 0.02 or (atr_ma > 0 and atr > 2.0 * atr_ma):
         return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": "USOIL ATR Spike > 2.0x", "metrics": metrics}
     if m15_adx < 25.0:
         return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": f"M15 ADX {m15_adx:.1f} < 25.0", "metrics": metrics}
 
     sl_dist = 1.3 * atr
     tp_dist = 2.0 * atr
-    # On cTrader XTIUSD minVol=1000 (0.10 lot) = $10 per $1.00 oil move
     risk_usd = sl_dist * 10.0
     if risk_usd > 5.00:
         return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": f"SL Risk ${risk_usd:.2f} > $5.00 cap", "metrics": metrics}
 
-    if ema9 > ema21 > ema50 and m15_dir == 1 and h1_dir >= 0 and h4_dir >= 0 and d1_dir >= 0 and pdi > mdi and 45 <= rsi <= 68:
-        sr_room = _causal_sr_room_atr(h4_candles or h1_candles or m5_candles, price, 1, atr)
-        metrics["sr_room_atr"] = sr_room
-        if sr_room < 1.0:
-            sr_reason = f"USOIL ติดแนวต้านแข็ง ({sr_room:.2f} ATR)"
-            return {
-                "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD",
-                "reason": sr_reason, "metrics": metrics,
-                "shadow_candidate": {"side": "BUY", "price": round(price, 2), "sl": round(price - sl_dist, 2), "tp": round(price + tp_dist, 2), "lot": 0.10, "decision": "BLOCKED_SR", "reason": sr_reason, "max_hold_min": 180},
-            }
-        return {
-            "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "BUY",
-            "reason": "USOIL M5 Follow-Trend BUY (M15+H1+H4+D1 Aligned)",
-            "price": round(price, 2), "sl": round(price - sl_dist, 2), "tp": round(price + tp_dist, 2),
-            "sl_dist": round(sl_dist, 3), "tp_dist": round(tp_dist, 3), "lot": 0.10, "max_hold_min": 180, "metrics": metrics,
-        }
+    # Exact oil_engine.py EMA9 pullback-rejection entry parity + Hard D1 & H4 alignment
+    bar = m5_candles[-1]
+    sgn = 0
+    if h1_dir == 1 and m15_dir == 1 and ema9 > ema21 and bar.low <= (ema9 + 0.15 * atr) and bar.close > bar.open and bar.close > ema9 and rsi < 75.0:
+        if d1_dir == 1 and h4_dir >= 0:
+            sgn = 1
+    elif h1_dir == -1 and m15_dir == -1 and ema9 < ema21 and bar.high >= (ema9 - 0.15 * atr) and bar.close < bar.open and bar.close < ema9 and rsi > 25.0:
+        if d1_dir == -1 and h4_dir <= 0:
+            sgn = -1
 
-    if ema9 < ema21 < ema50 and m15_dir == -1 and h1_dir <= 0 and h4_dir <= 0 and d1_dir <= 0 and mdi > pdi and 32 <= rsi <= 55:
-        sr_room = _causal_sr_room_atr(h4_candles or h1_candles or m5_candles, price, -1, atr)
+    if sgn != 0:
+        side_s = "BUY" if sgn > 0 else "SELL"
+        sl_p = round(price - sl_dist, 2) if sgn > 0 else round(price + sl_dist, 2)
+        tp_p = round(price + tp_dist, 2) if sgn > 0 else round(price - tp_dist, 2)
+        sr_room = _causal_sr_room_atr(h4_candles or h1_candles or m5_candles, price, sgn, atr)
         metrics["sr_room_atr"] = sr_room
         if sr_room < 1.0:
-            sr_reason = f"USOIL ติดแนวรับแข็ง ({sr_room:.2f} ATR)"
+            sr_reason = f"USOIL ติดแนวรับ/ต้านแข็ง ({sr_room:.2f} ATR)"
             return {
                 "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD",
                 "reason": sr_reason, "metrics": metrics,
-                "shadow_candidate": {"side": "SELL", "price": round(price, 2), "sl": round(price + sl_dist, 2), "tp": round(price - tp_dist, 2), "lot": 0.10, "decision": "BLOCKED_SR", "reason": sr_reason, "max_hold_min": 180},
+                "shadow_candidate": {"side": side_s, "price": round(price, 2), "sl": sl_p, "tp": tp_p, "lot": 0.10, "decision": "BLOCKED_SR", "reason": sr_reason, "max_hold_min": 180},
             }
+
+        # Exact 22-feature vector matching usoil_ft_lgb.json
+        d1_pos20 = 0.5
+        if d1_candles and len(d1_candles) >= 20:
+            d1_hi = max(c.high for c in d1_candles[-20:])
+            d1_lo = min(c.low for c in d1_candles[-20:])
+            if d1_hi > d1_lo:
+                d1_pos20 = (d1_candles[-1].close - d1_lo) / (d1_hi - d1_lo)
+        oil_feats = [
+            float(adx),
+            float(rsi if sgn > 0 else 100.0 - rsi),
+            float(atr / max(atr_ma, 0.001)),
+            float((price - ema9) / max(atr, 0.001) * sgn),
+            float((price - ema21) / max(atr, 0.001) * sgn),
+            float(m15_adx),
+            float((m15_pdi - m15_ndi) * sgn),
+            float(m15_rsi if sgn > 0 else 100.0 - m15_rsi),
+            float(h1_adx),
+            float(dt.hour),
+            float(dt.weekday()),
+            float(sgn),
+            float(d1_dir == sgn),
+            float(d1_dir == sgn),
+            float(d1_pos20 if sgn > 0 else 1.0 - d1_pos20),
+            float(sr_room),
+            float(sr_room),
+            float((h1_pdi - h1_ndi) * sgn),
+            float(1.0 if h4_dir == sgn else 0.0),
+            float(h4_adx),
+            float((h4_pdi - h4_ndi) * sgn),
+            float((bar.close - bar.open) * sgn / max(0.001, bar.high - bar.low)),
+        ]
+        ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("usoil_ft_lgb", oil_feats)
+        metrics["ai_prob"] = round(ai_prob * 100.0, 1)
+        if not ai_ok:
+            ai_reason = f"USOIL AI Gatekeeper สกัด ({ai_prob*100:.1f}% < {ai_thr*100:.0f}%)"
+            return {
+                "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD",
+                "reason": ai_reason, "metrics": metrics,
+                "shadow_candidate": {"side": side_s, "price": round(price, 2), "sl": sl_p, "tp": tp_p, "lot": 0.10, "decision": "BLOCKED_AI", "reason": ai_reason, "max_hold_min": 180},
+            }
+
         return {
-            "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "SELL",
-            "reason": "USOIL M5 Follow-Trend SELL (M15+H1+H4+D1 Aligned)",
-            "price": round(price, 2), "sl": round(price + sl_dist, 2), "tp": round(price - tp_dist, 2),
+            "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": side_s,
+            "reason": f"USOIL M5 Follow-Trend {side_s} (AI {ai_prob*100:.0f}%)",
+            "price": round(price, 2), "sl": sl_p, "tp": tp_p,
             "sl_dist": round(sl_dist, 3), "tp_dist": round(tp_dist, 3), "lot": 0.10, "max_hold_min": 180, "metrics": metrics,
         }
 
