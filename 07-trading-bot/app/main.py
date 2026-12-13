@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from app.backtester import load_last_backtest_report, run_long_backtest
 from app.bot_runner import MultiBotRunner
 from app.broker import execute_order
 from app.ctrader_client import CTraderClient
@@ -143,6 +144,7 @@ def status():
         "risk_limits": RISK_CFG.__dict__,
         "runner": runner.snapshot(),
         "shadow_stats": runner.shadow.get_stats(recent_limit=25),
+        "backtest_report": load_last_backtest_report(),
     }
 
 
@@ -280,6 +282,17 @@ def get_shadow_stats(limit: int = 25):
 @app.post("/api/telegram/summary")
 async def push_telegram_summary():
     return await runner.send_telegram_summary()
+
+
+@app.get("/api/backtest/report")
+def get_backtest_report():
+    rep = load_last_backtest_report()
+    return rep or {"status": "empty"}
+
+
+@app.post("/api/backtest/run")
+async def trigger_backtest(days_m15: int = 120, days_m5: int = 45):
+    return await run_long_backtest(days_m15=days_m15, days_m5=days_m5)
 
 
 @app.post("/api/strategy/selftest")

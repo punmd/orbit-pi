@@ -24,6 +24,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import httpx
 
+from app.adaptive_guard import AdaptiveGuard
 from app.ctrader_client import CTraderClient
 from app.news_shield import NewsShield
 from app.shadow_memory import ShadowMemory
@@ -96,6 +97,7 @@ class MultiBotRunner:
         self.record_trade_cb = record_trade_cb
         self.news = NewsShield()
         self.shadow = ShadowMemory(db_path)
+        self.adaptive = AdaptiveGuard(db_path)
         self.state: Dict[str, Any] = self._load_state()
         self._task: Optional[asyncio.Task] = None
         self._lock = asyncio.Lock()
@@ -142,6 +144,7 @@ class MultiBotRunner:
             "enabled_bots": self.state["enabled_bots"],
             "market_closed": bool(self.state.get("market_closed", False)),
             "market_status": self.state.get("market_status", "OPEN"),
+            "adaptive_health": self.adaptive.evaluate_all(["xau_sniper", "xau_scalper", "xau_ny_night", "usoil_ft"]),
             "last_scan_ts": self.state["last_scan_ts"],
             "last_balance": self.state["last_balance"],
             "open_positions": self.state["open_positions"],
@@ -168,11 +171,7 @@ class MultiBotRunner:
                             self.state["market_closed"] = True
                             self.state["market_status"] = "WEEKEND_SLEEP (พักสแกน เสาร์ 04:00 – จันทร์ 05:00 น.)"
                             self._save_state()
-                            await send_telegram_trading(
-                                "🌙 <b>Weekend Auto-Sleep ทำงาน</b>\n"
-                                "• ตลาดปิดสุดสัปดาห์ บอทพักสแกนชั่วคราว (หน้าเว็บยังดูกราฟ/สถิติได้ปกติ)\n"
-                                "• จะตื่นอัตโนมัติเช้าวันจันทร์ <b>05:00 น.</b>"
-                            )
+                            await self.send_telegram_summary(header_override="🌙 <b>Weekly Report & Weekend Auto-Sleep</b>")
                         await asyncio.sleep(300)  # Check every 5 min during weekend sleep
                         continue
                     else:
@@ -355,6 +354,31 @@ class MultiBotRunner:
                         )
                         continue
 
+                    # Phase 1: Adaptive Auto-Pause Guard
+                    health = self.adaptive.evaluate_bot(bot_key)
+                    if health["paused"]:
+                        sig["blocked_by"] = health["reason"]
+                        self.shadow.record_candidate(
+                            bot=bot_key, symbol=sym, tf=sig.get("tf", "M5"), side=sig["signal"],
+                            entry_price=sig["price"], sl=sig["sl"], tp=sig["tp"], lot=sig.get("lot", 0.01),
+                            decision="BLOCKED_ADAPTIVE", reason=health["reason"], metrics=sig.get("metrics"),
+                            max_hold_min=sig.get("max_hold_min") or 1440,
+                        )
+                        continue
+
+                    # Phase 1: Live Spread Guard (XAUUSD <= $0.45, USOIL <= $0.15)
+                    sp = await cli.get_live_spread(sym)
+                    max_sp = 0.15 if sym == "USOIL" else 0.45
+                    if sp.get("ok") and float(sp["spread"]) > max_sp:
+                        sig["blocked_by"] = f"Live Spread กว้างเกิน ({sp['spread']} > {max_sp})"
+                        self.shadow.record_candidate(
+                            bot=bot_key, symbol=sym, tf=sig.get("tf", "M5"), side=sig["signal"],
+                            entry_price=sig["price"], sl=sig["sl"], tp=sig["tp"], lot=sig.get("lot", 0.01),
+                            decision="BLOCKED_SPREAD", reason=sig["blocked_by"], metrics=sig.get("metrics"),
+                            max_hold_min=sig.get("max_hold_min") or 1440,
+                        )
+                        continue
+
                     # Record PASSED shadow for apples-to-apples Win Rate comparison
                     self.shadow.record_candidate(
                         bot=bot_key, symbol=sym, tf=sig.get("tf", "M5"), side=sig["signal"],
@@ -403,25 +427,27 @@ class MultiBotRunner:
             snap["resolved_shadows"] = resolved_shadows
             return snap
 
-    async def send_telegram_summary(self) -> Dict[str, Any]:
+    async def send_telegram_summary(self, header_override: Optional[str] = None) -> Dict[str, Any]:
         cli = CTraderClient()
         st = self.snapshot()
         sh = self.shadow.get_stats(recent_limit=5)
+        ah = st.get("adaptive_health") or {}
         sigs = st.get("last_signals") or {}
         xau_px = sigs.get("xau_sniper", {}).get("metrics", {}).get("price", "-")
         oil_px = sigs.get("usoil_ft", {}).get("metrics", {}).get("price", "-")
         news_xau = (st.get("last_news") or {}).get("XAUUSD", {})
         news_txt = "BLOCKED" if news_xau.get("blocked") else "Clear"
         bal = f"${float(st['last_balance']):.2f}" if st.get("last_balance") is not None else "-"
+        title = header_override or f"📊 <b>OrbitPi Quant Bot Summary</b> ({cli.host_type.upper()} #{cli.account_id})"
         lines = [
-            f"📊 <b>OrbitPi Quant Bot Summary</b> ({cli.host_type.upper()} #{cli.account_id})",
+            title,
             f"• โหมดบอท: <b>{st['auto_mode']}</b> | ยอดเงิน: <b>{bal}</b> | ออเดอร์เปิด: <b>{len(st.get('open_positions') or [])}</b>",
             f"• ราคาสด: XAUUSD <code>{xau_px}</code> | USOIL <code>{oil_px}</code> | News: <b>{news_txt}</b>",
             "",
             f"🧪 <b>Shadow Trade Stats</b> (ทั้งหมด {sh['total']} | เปิด {sh['open']} | ปิด {sh['closed']})",
             f"• Win Rate: <b>{sh['win_rate']}%</b> ({sh['wins']}W / {sh['losses']}L) | PF: <b>{sh['profit_factor']}</b> | Net: <b>{sh['net_r']:+.2f}R</b>",
             "",
-            "🤖 <b>สถานะบอททั้ง 4 ตัว:</b>",
+            "🤖 <b>สถานะบอททั้ง 4 ตัว (Phase 1 Adaptive Guard):</b>",
         ]
         for k, label in (
             ("xau_sniper", "XAU Sniper M15"),
@@ -430,5 +456,7 @@ class MultiBotRunner:
             ("usoil_ft", "USOIL FT M5"),
         ):
             s = sigs.get(k) or {}
-            lines.append(f"• {label}: <b>{html.escape(str(s.get('signal', 'HOLD')))}</b> — {html.escape(str(s.get('reason', '-')))}")
+            h = ah.get(k) or {}
+            badge = "⏸️ PAUSED" if h.get("paused") else "🟢 ACTIVE"
+            lines.append(f"• {label} [{badge}]: <b>{html.escape(str(s.get('signal', 'HOLD')))}</b> — {html.escape(str(s.get('reason', '-')))}")
         return await send_telegram_trading("\n".join(lines))

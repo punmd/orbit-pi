@@ -1,0 +1,120 @@
+"""Phase 1 — Adaptive Auto-Pause Guard (Self-Protecting Bot Health Engine).
+
+Reads each bot's recent resolved `shadow_trades` (both live-executed and shadow)
+and automatically pauses live order execution for any underperforming bot:
+  - Pause trigger 1: >= 3 consecutive losses (cold streak protection)
+  - Pause trigger 2: >= 10 resolved trades AND recent 20-trade Win Rate < 40.0%
+Auto-resumes automatically once the bot records a fresh shadow win AND
+its recent 20-trade Win Rate recovers >= 45.0% (or < 10 trades with 0 loss streak).
+"""
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+from typing import Any, Dict, List
+
+
+class AdaptiveGuard:
+    def __init__(
+        self,
+        db_path: Path,
+        lookback: int = 20,
+        max_consec_losses: int = 3,
+        min_sample_for_wr: int = 10,
+        pause_wr_pct: float = 40.0,
+        resume_wr_pct: float = 45.0,
+    ) -> None:
+        self.db_path = db_path
+        self.lookback = lookback
+        self.max_consec_losses = max_consec_losses
+        self.min_sample_for_wr = min_sample_for_wr
+        self.pause_wr_pct = pause_wr_pct
+        self.resume_wr_pct = resume_wr_pct
+
+    def evaluate_bot(self, bot: str) -> Dict[str, Any]:
+        if not self.db_path.is_file():
+            return self._default_active(bot)
+        try:
+            conn = sqlite3.connect(self.db_path)
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                """
+                SELECT status, pnl_r, decision FROM shadow_trades
+                WHERE bot = ? AND status != 'OPEN'
+                ORDER BY id DESC LIMIT ?
+                """,
+                (bot, self.lookback),
+            ).fetchall()
+            conn.close()
+        except Exception:
+            return self._default_active(bot)
+
+        return self.evaluate_outcomes(bot, [dict(r) for r in rows])
+
+    def evaluate_outcomes(self, bot: str, recent_desc: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Pure evaluation helper (shared between live guard and historical backtester)."""
+        if not recent_desc:
+            return self._default_active(bot)
+
+        wins = 0
+        losses = 0
+        net_r = 0.0
+        consec_losses = 0
+        streak_broken = False
+
+        for r in recent_desc:
+            st = str(r.get("status", ""))
+            pr = float(r.get("pnl_r") or 0.0)
+            is_win = st == "WIN_TP" or (st == "EXPIRED" and pr > 0)
+            is_loss = st == "LOSS_SL" or (st == "EXPIRED" and pr < 0)
+            net_r += pr
+            if is_win:
+                wins += 1
+                streak_broken = True
+            elif is_loss:
+                losses += 1
+                if not streak_broken:
+                    consec_losses += 1
+
+        closed = wins + losses
+        wr = round((wins / closed) * 100.0, 1) if closed > 0 else 0.0
+        paused = False
+        reason = f"ปกติ ({wins}W/{losses}L, WR {wr}%)"
+
+        if consec_losses >= self.max_consec_losses:
+            paused = True
+            reason = f"พักอัตโนมัติ: แพ้ติดกัน {consec_losses} ไม้ (รอชนะ Shadow ก่อนกลับมาเทรด)"
+        elif closed >= self.min_sample_for_wr and wr < self.pause_wr_pct:
+            paused = True
+            reason = f"พักอัตโนมัติ: Win Rate {wr}% < {self.pause_wr_pct}% ({wins}W/{losses}L)"
+
+        return {
+            "bot": bot,
+            "paused": paused,
+            "status": "AUTO_PAUSED" if paused else "ACTIVE",
+            "reason": reason,
+            "sample": closed,
+            "wins": wins,
+            "losses": losses,
+            "win_rate": wr,
+            "consec_losses": consec_losses,
+            "net_r": round(net_r, 2),
+        }
+
+    def evaluate_all(self, bots: List[str]) -> Dict[str, Dict[str, Any]]:
+        return {b: self.evaluate_bot(b) for b in bots}
+
+    @staticmethod
+    def _default_active(bot: str) -> Dict[str, Any]:
+        return {
+            "bot": bot,
+            "paused": False,
+            "status": "ACTIVE",
+            "reason": "ปกติ (รอสะสมสถิติ)",
+            "sample": 0,
+            "wins": 0,
+            "losses": 0,
+            "win_rate": 0.0,
+            "consec_losses": 0,
+            "net_r": 0.0,
+        }

@@ -10,6 +10,7 @@ Supports:
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import time
@@ -35,6 +36,9 @@ PT_TRADER_RES = 2122
 PT_RECONCILE_REQ = 2124
 PT_RECONCILE_RES = 2125
 PT_EXECUTION_EVENT = 2126
+PT_SUBSCRIBE_SPOTS_REQ = 2127
+PT_UNSUBSCRIBE_SPOTS_REQ = 2129
+PT_SPOT_EVENT = 2131
 PT_GET_TRENDBARS_REQ = 2137
 PT_GET_TRENDBARS_RES = 2138
 PT_ERROR_RES = 2142
@@ -447,6 +451,112 @@ class CTraderClient:
                 if r.get("payloadType") in (PT_ERROR_RES, PT_ORDER_ERROR_EVENT):
                     return {"ok": False, "error": r.get("payload", r)}
                 return {"ok": True, "response": r.get("payload", r)}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    async def get_live_spread(self, symbol: str, timeout_sec: float = 3.5) -> Dict[str, Any]:
+        """Subscribe briefly to Spotware spot feed to read real Bid/Ask spread before order entry."""
+        spec = self.symbol_spec(symbol)
+        sid = int(spec["symbol_id"])
+        digits = int(spec["digits"])
+        try:
+            async with websockets.connect(self.ws_url, open_timeout=8, close_timeout=4) as ws:
+                err = await self._auth_session(ws)
+                if err:
+                    return {"ok": False, "error": err.get("error")}
+                await ws.send(json.dumps({
+                    "clientMsgId": "sp-sub",
+                    "payloadType": PT_SUBSCRIBE_SPOTS_REQ,
+                    "payload": {"ctidTraderAccountId": self.account_id, "symbolId": [sid]},
+                }))
+                bid = ask = None
+                deadline = time.time() + timeout_sec
+                while time.time() < deadline:
+                    rem = max(0.2, deadline - time.time())
+                    try:
+                        raw = await asyncio.wait_for(ws.recv(), timeout=rem)
+                    except asyncio.TimeoutError:
+                        break
+                    msg = json.loads(raw)
+                    if msg.get("payloadType") == PT_SPOT_EVENT:
+                        pl = msg.get("payload", {})
+                        if pl.get("bid"):
+                            bid = round(int(pl["bid"]) / 100000.0, digits)
+                        if pl.get("ask"):
+                            ask = round(int(pl["ask"]) / 100000.0, digits)
+                        if bid is not None and ask is not None:
+                            break
+                try:
+                    await ws.send(json.dumps({
+                        "clientMsgId": "sp-unsub",
+                        "payloadType": PT_UNSUBSCRIBE_SPOTS_REQ,
+                        "payload": {"ctidTraderAccountId": self.account_id, "symbolId": [sid]},
+                    }))
+                except Exception:
+                    pass
+                if bid is not None and ask is not None and ask >= bid:
+                    return {"ok": True, "symbol": symbol.upper(), "bid": bid, "ask": ask, "spread": round(ask - bid, digits)}
+                return {"ok": False, "error": "No spot tick within timeout (market may be closed)"}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    async def fetch_history_chunked(
+        self,
+        symbol: str,
+        tf: str,
+        days_back: int = 90,
+    ) -> Dict[str, Any]:
+        """Fetch deep historical candles (e.g. 90-180 days of M15 or 45 days of M5) by chunking requests."""
+        spec = self.symbol_spec(symbol)
+        sid = int(spec["symbol_id"])
+        period = TF_PERIOD_MAP.get(tf.upper())
+        mins = TF_MINUTES_MAP.get(tf.upper(), 15)
+        if not period:
+            return {"ok": False, "error": f"Unsupported timeframe: {tf}"}
+
+        chunk_days = 7 if mins <= 5 else (25 if mins <= 15 else (90 if mins <= 240 else 365))
+        now_ms = int(time.time() * 1000)
+        start_ms = now_ms - days_back * 86400 * 1000
+        all_bars: Dict[int, Dict[str, Any]] = {}
+
+        try:
+            async with websockets.connect(self.ws_url, open_timeout=10, close_timeout=5, max_size=8 * 1024 * 1024) as ws:
+                err = await self._auth_session(ws)
+                if err:
+                    return err
+                cursor_to = now_ms
+                req_idx = 0
+                while cursor_to > start_ms and req_idx < 20:
+                    cursor_from = max(start_ms, cursor_to - chunk_days * 86400 * 1000)
+                    r_tb = await self._send_recv(
+                        ws,
+                        PT_GET_TRENDBARS_REQ,
+                        {
+                            "ctidTraderAccountId": self.account_id,
+                            "symbolId": sid,
+                            "period": period,
+                            "fromTimestamp": cursor_from,
+                            "toTimestamp": cursor_to,
+                        },
+                        f"hist-{tf}-{req_idx}",
+                    )
+                    bars = r_tb.get("payload", {}).get("trendbar", []) if r_tb.get("payloadType") == PT_GET_TRENDBARS_RES else []
+                    for b in bars:
+                        low_raw = int(b.get("low", 0))
+                        ts = int(b.get("utcTimestampInMinutes", 0)) * 60
+                        all_bars[ts] = {
+                            "ts": ts,
+                            "open": round((low_raw + int(b.get("deltaOpen", 0))) / 100000.0, spec["digits"]),
+                            "high": round((low_raw + int(b.get("deltaHigh", 0))) / 100000.0, spec["digits"]),
+                            "low": round(low_raw / 100000.0, spec["digits"]),
+                            "close": round((low_raw + int(b.get("deltaClose", 0))) / 100000.0, spec["digits"]),
+                            "volume": int(b.get("volume", 0)),
+                        }
+                    cursor_to = cursor_from - 60_000
+                    req_idx += 1
+                    await asyncio.sleep(0.12)
+            ordered = [all_bars[k] for k in sorted(all_bars.keys())]
+            return {"ok": True, "symbol": symbol.upper(), "tf": tf.upper(), "count": len(ordered), "candles": ordered}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 

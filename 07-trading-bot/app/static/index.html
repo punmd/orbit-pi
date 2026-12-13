@@ -253,6 +253,29 @@
       <div class="bots-grid" id="botsGrid"></div>
     </section>
 
+    <!-- PHASE 1 BACKTEST BASELINE REPORT -->
+    <section class="glass panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">ผล Backtest ระยะยาวบนข้อมูลจริง cTrader (Phase 1 Baseline)</div>
+          <div class="bot-meta" id="btMeta">เทียบ Raw Rule-Based กับ Phase 1 (+ Adaptive Auto-Pause Guard)</div>
+        </div>
+        <button class="btn" id="btRunBtn" onclick="runBacktestNow()">รัน Backtest ใหม่ (120 วัน M15 / 45 วัน M5)</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>บอท</th><th>แท่งเทียน</th><th>Raw Trades</th><th>Raw WR / PF / Net R / MaxDD</th><th>+ Adaptive Guard WR / PF / Net R / MaxDD</th><th>กันไม้แพ้ (Skip)</th>
+            </tr>
+          </thead>
+          <tbody id="backtestBody">
+            <tr><td colspan="6" style="text-align:center;padding:16px;color:var(--muted);">ยังไม่มีผล Backtest — กดปุ่ม "รัน Backtest ใหม่" ด้านขวาบน</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- SHADOW TRADE ANALYTICS & LIVE FEED -->
     <section class="glass panel">
       <div class="panel-head">
@@ -455,8 +478,10 @@
       const grid = document.getElementById('botsGrid');
       const sigs = runner.last_signals || {};
       const enabled = runner.enabled_bots || {};
+      const health = runner.adaptive_health || {};
       grid.innerHTML = BOT_META.map(b => {
         const s = sigs[b.key] || { signal: 'HOLD', reason: 'กำลังรอสแกนรอบแรก...', metrics: {} };
+        const h = health[b.key] || { paused: false, status: 'ACTIVE', reason: '' };
         const m = s.metrics || {};
         const chips = [];
         if (m.price != null) chips.push(`ราคา ${m.price}`);
@@ -466,6 +491,9 @@
         if (m.atr != null) chips.push(`ATR ${m.atr}`);
         if (m.h4_dir != null && m.h4_dir !== 0) chips.push(`H4 ${m.h4_dir > 0 ? '▲' : '▼'}`);
         if (m.d1_dir != null && m.d1_dir !== 0) chips.push(`D1 ${m.d1_dir > 0 ? '▲' : '▼'}`);
+        const guardBadge = h.paused
+          ? `<span class="tag SELL" title="${h.reason}">⏸️ AUTO-PAUSED</span>`
+          : `<span class="tag BUY" title="${h.reason}">ACTIVE</span>`;
         return `
           <div class="bot-card">
             <div class="bot-head">
@@ -473,12 +501,13 @@
                 <div class="bot-name">${b.title}</div>
                 <div class="bot-meta">${b.badge}</div>
               </div>
-              <div style="display:flex;align-items:center;gap:8px;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+                ${guardBadge}
                 <span class="tag ${s.signal || 'HOLD'}">${s.signal || 'HOLD'}</span>
                 <input type="checkbox" class="toggle-chk" ${enabled[b.key] !== false ? 'checked' : ''} onchange="toggleBot('${b.key}', this.checked)" title="เปิด/ปิดบอทนี้" />
               </div>
             </div>
-            <div class="bot-reason">${s.blocked_by ? '🛡️ ' + s.blocked_by : (s.reason || '-')}</div>
+            <div class="bot-reason">${h.paused ? '🛡️ ' + h.reason : (s.blocked_by ? '🛡️ ' + s.blocked_by : (s.reason || '-'))}</div>
             <div class="metric-row mono">${chips.map(c => `<span class="metric-chip">${c}</span>`).join('')}</div>
           </div>`;
       }).join('');
@@ -520,6 +549,7 @@
         document.getElementById('kpiLeverage').textContent = `cTrader ${ct.host_type.toUpperCase()} #${ct.account_id}`;
         if (st.runner) renderBots(st.runner);
         if (st.shadow_stats) renderShadows(st.shadow_stats);
+        if (st.backtest_report) renderBacktest(st.backtest_report);
 
         const tb = document.getElementById('tradesBody');
         if (!tr.length) {
@@ -646,6 +676,45 @@
         showNote(`ส่งรายงานเข้าห้อง Telegram Trading สำเร็จแล้ว! (msg_id #${res.message_id})`);
       } else {
         showNote('ส่ง Telegram ไม่สำเร็จ: ' + (res.error || JSON.stringify(res)));
+      }
+    }
+
+    function renderBacktest(rep) {
+      if (!rep || !rep.bots) return;
+      const dt = rep.generated_at ? new Date(rep.generated_at).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }) : '-';
+      document.getElementById('btMeta').textContent = `อัปเดต ${dt} (ใช้เวลา ${rep.duration_sec}s) • M15 ${rep.window_days?.M15} วัน / M5 ${rep.window_days?.M5} วัน`;
+      const body = document.getElementById('backtestBody');
+      body.innerHTML = BOT_META.map(b => {
+        const d = rep.bots[b.key];
+        if (!d) return '';
+        const r = d.raw || {};
+        const a = d.with_adaptive_guard || {};
+        return `
+          <tr>
+            <td style="font-weight:600;">${b.title}</td>
+            <td class="mono">${d.bars || 0}</td>
+            <td class="mono">${r.trades || 0}</td>
+            <td class="mono">${r.win_rate}% | PF ${r.profit_factor} | ${r.net_r >= 0 ? '+' : ''}${r.net_r}R | DD ${r.max_dd_r}R</td>
+            <td class="mono" style="color:${a.net_r >= r.net_r ? 'var(--green)' : 'var(--fg2)'};">${a.win_rate}% | PF ${a.profit_factor} | ${a.net_r >= 0 ? '+' : ''}${a.net_r}R | DD ${a.max_dd_r}R</td>
+            <td class="mono">${a.skipped_by_guard || 0} ไม้</td>
+          </tr>`;
+      }).join('');
+    }
+
+    async function runBacktestNow() {
+      const btn = document.getElementById('btRunBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังดึงแท่งเทียนย้อนหลัง & รัน Backtest...';
+      showNote('กำลังรัน Backtest ยาว (120 วัน M15 / 45 วัน M5) บนข้อมูลจริง cTrader รอประมาณ 15-30 วินาที...');
+      try {
+        const rep = await fetch('/api/backtest/run?days_m15=120&days_m5=45', { method: 'POST' }).then(r => r.json());
+        renderBacktest(rep);
+        showNote(`รัน Backtest สำเร็จใน ${rep.duration_sec}s! รวมทั้งหมด ${rep.portfolio_raw?.trades || 0} ไม้`);
+      } catch (e) {
+        showNote('รัน Backtest ไม่สำเร็จ: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'รัน Backtest ใหม่ (120 วัน M15 / 45 วัน M5)';
       }
     }
 
