@@ -49,6 +49,8 @@ DEFAULT_STATE: Dict[str, Any] = {
         "xau_ny_night": True,
         "usoil_ft": True,
     },
+    "market_closed": False,
+    "market_status": "OPEN",
     "last_scan_ts": None,
     "last_balance": None,
     "open_positions": [],
@@ -57,6 +59,13 @@ DEFAULT_STATE: Dict[str, Any] = {
     "last_error": None,
     "cooldown_until": {},
 }
+
+
+def is_weekend_market_closed(now_utc: Optional[datetime] = None) -> bool:
+    """Forex/Gold/Oil weekend closure: Fri 21:00 UTC (Sat 04:00 BKK) -> Sun 22:00 UTC (Mon 05:00 BKK)."""
+    dt = now_utc or datetime.now(timezone.utc)
+    wd = dt.weekday()  # Mon=0 .. Fri=4, Sat=5, Sun=6
+    return (wd == 4 and dt.hour >= 21) or (wd == 5) or (wd == 6 and dt.hour < 22)
 
 
 async def send_telegram_trading(text: str) -> Dict[str, Any]:
@@ -131,6 +140,8 @@ class MultiBotRunner:
         return {
             "auto_mode": self.state["auto_mode"],
             "enabled_bots": self.state["enabled_bots"],
+            "market_closed": bool(self.state.get("market_closed", False)),
+            "market_status": self.state.get("market_status", "OPEN"),
             "last_scan_ts": self.state["last_scan_ts"],
             "last_balance": self.state["last_balance"],
             "open_positions": self.state["open_positions"],
@@ -149,6 +160,31 @@ class MultiBotRunner:
             try:
                 mode = self.state.get("auto_mode", "SCAN_ONLY")
                 if mode in ("SCAN_ONLY", "AUTO_DEMO"):
+                    now_utc = datetime.now(timezone.utc)
+                    closed_now = is_weekend_market_closed(now_utc)
+                    was_closed = bool(self.state.get("market_closed", False))
+                    if closed_now:
+                        if not was_closed:
+                            self.state["market_closed"] = True
+                            self.state["market_status"] = "WEEKEND_SLEEP (พักสแกน เสาร์ 04:00 – จันทร์ 05:00 น.)"
+                            self._save_state()
+                            await send_telegram_trading(
+                                "🌙 <b>Weekend Auto-Sleep ทำงาน</b>\n"
+                                "• ตลาดปิดสุดสัปดาห์ บอทพักสแกนชั่วคราว (หน้าเว็บยังดูกราฟ/สถิติได้ปกติ)\n"
+                                "• จะตื่นอัตโนมัติเช้าวันจันทร์ <b>05:00 น.</b>"
+                            )
+                        await asyncio.sleep(300)  # Check every 5 min during weekend sleep
+                        continue
+                    else:
+                        self.state["market_closed"] = False
+                        self.state["market_status"] = "OPEN"
+                        if was_closed:
+                            self._save_state()
+                            await send_telegram_trading(
+                                f"☀️ <b>ตลาดเปิดแล้ว! (จันทร์ 05:00 น.)</b>\n"
+                                f"• OrbitPi Quant Bot ตื่นจาก Weekend Sleep แล้ว (โหมด <b>{mode}</b>)\n"
+                                f"• เริ่มสแกนแท่งเทียนสด <code>XAUUSD</code> + <code>USOIL</code> ทุก 60 วินาที"
+                            )
                     await self.run_scan_once(execute=(mode == "AUTO_DEMO"))
             except Exception as exc:
                 self.state["last_error"] = str(exc)

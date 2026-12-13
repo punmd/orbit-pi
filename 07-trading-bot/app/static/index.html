@@ -232,7 +232,7 @@
       <div class="glass kpi">
         <span class="kpi-label">อัปเดตสแกนล่าสุด</span>
         <span class="kpi-val mono" id="kpiScanTime" style="font-size:16px;">--:--</span>
-        <span class="kpi-sub">สแกนอัตโนมัติทุก 60 วินาที</span>
+        <span class="kpi-sub" id="kpiScanSub">สแกนอัตโนมัติทุก 60 วินาที</span>
       </div>
     </section>
 
@@ -425,6 +425,13 @@
 
       if (runner.last_balance != null) {
         document.getElementById('kpiBalance').textContent = '$' + Number(runner.last_balance).toFixed(2);
+      }
+      if (runner.market_closed) {
+        document.getElementById('kpiScanSub').textContent = '🌙 Weekend Sleep (เปิด จ. 05:00 น.)';
+        document.getElementById('kpiScanSub').style.color = 'var(--gold)';
+      } else {
+        document.getElementById('kpiScanSub').textContent = 'สแกนอัตโนมัติทุก 60 วินาที';
+        document.getElementById('kpiScanSub').style.color = 'var(--fg2)';
       }
       if (runner.last_scan_ts) {
         const dt = new Date(runner.last_scan_ts);
