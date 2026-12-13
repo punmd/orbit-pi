@@ -17,6 +17,7 @@ from app.broker import execute_order
 from app.ctrader_client import CTraderClient
 from app.quant_strategy import Candle, evaluate_candles
 from app.risk import RiskConfig, validate_signal
+from app.telegram_bot import TelegramCommandBot
 
 TRADING_MODE = os.getenv("TRADING_MODE", "PAPER").upper()
 DEFAULT_SYMBOL = os.getenv("SYMBOL", "XAUUSD")
@@ -90,12 +91,14 @@ def record_trade(item: Dict[str, Any]) -> int:
 
 
 runner = MultiBotRunner(record_trade_cb=record_trade, db_path=DB_PATH)
+tg_bot = TelegramCommandBot(runner=runner)
 
 
 @app.on_event("startup")
 def on_startup():
     init_db()
     runner.start()
+    tg_bot.start()
 
 
 class SignalPayload(BaseModel):
