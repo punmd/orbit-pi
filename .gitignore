@@ -14,6 +14,8 @@
 secrets/
 credentials.json
 token.json
+ctrader_tokens.json
+.local_cache/
 Data.txt
 cookies*.txt
 downloads/
