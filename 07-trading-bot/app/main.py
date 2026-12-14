@@ -397,7 +397,8 @@ async def api_chart_replay(symbol: str = "XAUUSD", tf: str = "M5", limit: int = 
     from datetime import datetime as _dt, timezone as _tz
 
     sym = "USOIL" if symbol.upper() in ("USOIL", "XTIUSD") else "XAUUSD"
-    tf_u = tf.upper() if tf.upper() in ("M5", "M15", "H1") else "M5"
+    allowed_tfs = ("M1", "M2", "M3", "M4", "M5", "M10", "M15", "M30", "H1", "H4", "H12", "D1", "W1")
+    tf_u = tf.upper() if tf.upper() in allowed_tfs else "M5"
     lim = max(80, min(int(limit), 400))
     ckey = f"{sym}:{tf_u}:{lim}"
     now_t = _time.time()

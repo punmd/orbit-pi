@@ -44,25 +44,39 @@ PT_GET_TRENDBARS_RES = 2138
 PT_ERROR_RES = 2142
 PT_ORDER_ERROR_EVENT = 2132
 
-# cTrader ProtoOATrendbarPeriod enum values
+# cTrader ProtoOATrendbarPeriod enum values (full MT5-grade granularity)
 TF_PERIOD_MAP: Dict[str, int] = {
     "M1": 1,
+    "M2": 2,
+    "M3": 3,
+    "M4": 4,
     "M5": 5,
+    "M10": 6,
     "M15": 7,
     "M30": 8,
     "H1": 9,
     "H4": 10,
+    "H12": 11,
     "D1": 12,
+    "W1": 13,
+    "MN1": 14,
 }
 
 TF_MINUTES_MAP: Dict[str, int] = {
     "M1": 1,
+    "M2": 2,
+    "M3": 3,
+    "M4": 4,
     "M5": 5,
+    "M10": 10,
     "M15": 15,
     "M30": 30,
     "H1": 60,
     "H4": 240,
+    "H12": 720,
     "D1": 1440,
+    "W1": 10080,
+    "MN1": 43200,
 }
 
 # Verified Spotware cTrader Demo/Live symbol defaults (overridable by symbol list discovery)

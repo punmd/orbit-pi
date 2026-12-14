@@ -200,22 +200,22 @@
           <button class="seg-btn active" id="view-tv" onclick="setChartView('tv')">📊 TradingView</button>
           <button class="seg-btn" id="view-mt5" onclick="setChartView('mt5')">🎯 MT5 Trade Replay</button>
         </div>
-        <div class="seg-group" role="group" aria-label="Symbol selector" style="flex-wrap:wrap;">
-          <button class="seg-btn active" data-sym="XAUUSD" id="sym-XAUUSD" onclick="setChartSymbol('OANDA:XAUUSD', 'XAUUSD')">XAUUSD</button>
-          <button class="seg-btn" data-sym="USOIL" id="sym-USOIL" onclick="setChartSymbol('TVC:USOIL', 'USOIL')">USOIL</button>
-          <button class="seg-btn" data-sym="NVDA" id="sym-NVDA" onclick="setChartSymbol('NASDAQ:NVDA', 'NVDA')">NVDA</button>
-          <button class="seg-btn" data-sym="MU" id="sym-MU" onclick="setChartSymbol('NASDAQ:MU', 'MU')">MU</button>
-          <button class="seg-btn" data-sym="TSM" id="sym-TSM" onclick="setChartSymbol('NYSE:TSM', 'TSM')">TSM</button>
-          <button class="seg-btn" data-sym="ASML" id="sym-ASML" onclick="setChartSymbol('NASDAQ:ASML', 'ASML')">ASML</button>
-          <button class="seg-btn" data-sym="META" id="sym-META" onclick="setChartSymbol('NASDAQ:META', 'META')">META</button>
+        <div class="seg-group" role="group" aria-label="Symbol selector">
+          <button class="seg-btn active" data-sym="XAUUSD" id="sym-XAUUSD" onclick="setChartSymbol('OANDA:XAUUSD', 'XAUUSD')">XAUUSD (ทองคำ)</button>
+          <button class="seg-btn" data-sym="USOIL" id="sym-USOIL" onclick="setChartSymbol('TVC:USOIL', 'USOIL')">USOIL (น้ำมัน WTI)</button>
         </div>
-        <div class="seg-group" role="group" aria-label="Timeframe selector">
+        <div class="seg-group" role="group" aria-label="Timeframe selector" style="flex-wrap:wrap;">
           <button class="seg-btn" data-tf="1" onclick="setChartTf('1')">M1</button>
+          <button class="seg-btn" data-tf="3" onclick="setChartTf('3')">M3</button>
           <button class="seg-btn" data-tf="5" onclick="setChartTf('5')">M5</button>
+          <button class="seg-btn" data-tf="10" onclick="setChartTf('10')">M10</button>
           <button class="seg-btn active" data-tf="15" onclick="setChartTf('15')">M15</button>
+          <button class="seg-btn" data-tf="30" onclick="setChartTf('30')">M30</button>
           <button class="seg-btn" data-tf="60" onclick="setChartTf('60')">H1</button>
           <button class="seg-btn" data-tf="240" onclick="setChartTf('240')">H4</button>
+          <button class="seg-btn" data-tf="720" onclick="setChartTf('720')">H12</button>
           <button class="seg-btn" data-tf="D" onclick="setChartTf('D')">D1</button>
+          <button class="seg-btn" data-tf="W" onclick="setChartTf('W')">W1</button>
         </div>
       </div>
       <div id="mt5LegendBar" style="display:none; padding:6px 12px; font-size:12px; color:var(--fg2); border-bottom:1px solid var(--border); justify-content:space-between; flex-wrap:wrap; gap:8px;">
@@ -411,8 +411,8 @@
         return;
       }
       const sym = chartShort === 'USOIL' ? 'USOIL' : 'XAUUSD';
-      const tfMap = { '1': 'M5', '5': 'M5', '15': 'M15', '60': 'H1', '240': 'H1', 'D': 'H1' };
-      const tf = tfMap[chartTf] || 'M5';
+      const tfMap = { '1': 'M1', '3': 'M3', '5': 'M5', '10': 'M10', '15': 'M15', '30': 'M30', '60': 'H1', '240': 'H4', '720': 'H12', 'D': 'D1', 'W': 'W1' };
+      const tf = tfMap[chartTf] || 'M15';
       if (legend) legend.textContent = `กำลังดึงแท่งเทียนจริง ${sym} (${tf}) + จุดเข้า-ออกจาก cTrader...`;
       try {
         const res = await fetch(`/api/chart/replay?symbol=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}&limit=260`);
