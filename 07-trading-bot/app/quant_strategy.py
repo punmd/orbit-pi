@@ -367,7 +367,7 @@ def evaluate_candles(
                 float(body_r), float(dt.hour), float(dt.weekday()), float(direction),
                 float(h4_dir == direction), float(d1_dir == direction), float(sr_room),
             ]
-            ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("meta_labeling_lgb", sniper_feats)
+            ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("meta_labeling_lgb", sniper_feats, threshold_override=0.55)
             metrics["ai_prob"] = round(ai_prob * 100.0, 1)
             if not ai_ok:
                 ai_reason = f"AI Gatekeeper สกัด ({ai_prob*100:.1f}% < {ai_thr*100:.0f}%)"
@@ -411,8 +411,9 @@ def evaluate_xau_london_scalper_m5(
 
     metrics = {"price": round(price, 2), "rsi": round(rsi, 2), "stoch": round(stoch, 1), "adx": round(adx, 1), "atr": round(atr, 2), "h1_dir": h1_dir}
 
-    if dt.hour not in (8, 9, 10, 11, 12):
-        return {"bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "รอช่วง London (15:00-19:59 น.)", "metrics": metrics}
+    # Phase 4 Pruned Golden London Window: 09-11 UTC (16:00-18:59 BKK), excludes 15:00 fakeout & 19:00 pre-US whipsaw
+    if dt.hour not in (9, 10, 11):
+        return {"bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "รอช่วงทอง London (16:00-18:59 น.)", "metrics": metrics}
     if atr <= 0 or (atr_ma > 0 and atr > 1.75 * atr_ma):
         return {"bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "ATR Spike > 1.75x (พักสเกลป์)", "metrics": metrics}
 
@@ -462,7 +463,8 @@ def evaluate_xau_ny_night_m5(
     metrics = {"price": round(price, 2), "rsi": round(rsi, 2), "adx": round(adx, 1), "zscore": round(z, 2), "atr": round(atr, 2), "h4_dir": h4_dir}
 
     # NY Overlap Follow-Trend (13-19 UTC = 20:00-02:59 BKK)
-    if dt.hour in (13, 14, 15, 16, 17, 18, 19):
+    # Phase 4 Pruned NY Overlap: excludes 14 UTC (21:00 BKK US Cash Open whipsaw)
+    if dt.hour in (13, 15, 16, 17, 18, 19):
         sl_dist = 1.3 * atr
         tp_dist = 2.0 * atr
         if atr <= 0 or sl_dist > 8.0:
@@ -507,8 +509,8 @@ def evaluate_xau_ny_night_m5(
             }
         return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "ช่วง NY Overlap — รอจังหวะ 3-EMA + ADX", "metrics": metrics}
 
-    # Night SD Mean-Reversion (20, 21, 23 UTC, excl Fri >= 21 UTC)
-    if dt.hour in (20, 21, 23) and not (dt.weekday() == 4 and dt.hour >= 21):
+    # Phase 4 Pruned Night SD: 20 UTC (03:00 BKK) only; excludes bleed hours 21 UTC (04:00) & 23 UTC (06:00)
+    if dt.hour in (20,):
         sl_dist = 1.6 * atr
         if atr <= 0 or sl_dist > 8.0:
             return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "Night SD: Risk เกิน $8", "metrics": metrics}

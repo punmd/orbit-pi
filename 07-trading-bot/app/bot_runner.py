@@ -49,7 +49,7 @@ DEFAULT_STATE: Dict[str, Any] = {
         "xau_sniper": True,
         "xau_scalper": True,
         "xau_ny_night": True,
-        "usoil_ft": True,
+        "usoil_ft": False,
     },
     "market_closed": False,
     "market_status": "OPEN",
@@ -60,6 +60,7 @@ DEFAULT_STATE: Dict[str, Any] = {
     "last_news": {},
     "last_error": None,
     "cooldown_until": {},
+    "sl_cooldown_until": {},
 }
 
 
@@ -262,6 +263,9 @@ class MultiBotRunner:
                 candles_for_shadow["USOIL"] = oil_m5
             resolved_shadows = self.shadow.evaluate_open_shadows(candles_for_shadow)
             for rs in resolved_shadows:
+                if float(rs.get("pnl_r") or 0.0) < 0:
+                    sl_key = f"{rs['bot']}:{rs['side']}"
+                    self.state.setdefault("sl_cooldown_until", {})[sl_key] = time.time() + 3600
                 icon = "🟢" if rs["pnl_r"] > 0 else "🔴"
                 await send_telegram_trading(
                     f"{icon} <b>SHADOW CLOSED • {html.escape(str(rs['bot']).upper())}</b>\n"
@@ -361,6 +365,17 @@ class MultiBotRunner:
                     cd_until = float(self.state.get("cooldown_until", {}).get(bot_key, 0))
                     if now_ts < cd_until:
                         sig["blocked_by"] = "ติด Cooldown 10 นาที"
+                        continue
+                    sl_cd_until = float(self.state.get("sl_cooldown_until", {}).get(f"{bot_key}:{sig['signal']}", 0))
+                    if now_ts < sl_cd_until:
+                        rem_m = int((sl_cd_until - now_ts) / 60) + 1
+                        sig["blocked_by"] = f"ติด Same-Side SL Cooldown 60m (เหลือ {rem_m} นาที)"
+                        self.shadow.record_candidate(
+                            bot=bot_key, symbol=sym, tf=sig.get("tf", "M5"), side=sig["signal"],
+                            entry_price=sig["price"], sl=sig["sl"], tp=sig["tp"], lot=sig.get("lot", 0.01),
+                            decision="BLOCKED_SL_COOLDOWN", reason=sig["blocked_by"], metrics=sig.get("metrics"),
+                            max_hold_min=sig.get("max_hold_min") or 1440,
+                        )
                         continue
                     if balance < 45.0:
                         sig["blocked_by"] = f"Balance/Margin ต่ำกว่า $45 (${balance:.2f})"

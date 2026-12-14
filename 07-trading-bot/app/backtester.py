@@ -214,13 +214,13 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
         "with_adaptive_guard": _apply_adaptive_replay("xau_sniper", b1_trades),
     }
 
-    # 2. Bot 2 — XAUUSD London Micro-Scalper (M5)
+    # 2. Bot 2 — XAUUSD London Micro-Scalper (M5, Phase 4: 09-11 UTC = 16:00-18:59 BKK)
     b2_trades: List[Dict[str, Any]] = []
     next_i = 65
     while next_i < len(xau_m5) - 2:
         bar = xau_m5[next_i]
         dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
-        if dt.hour in (8, 9, 10, 11, 12):
+        if dt.hour in (9, 10, 11):
             h1_sl = _causal_slice(xau_h1, x_h1_ts, bar.ts, 65)
             sig = evaluate_xau_london_scalper_m5(xau_m5[next_i - 64: next_i + 1], h1_candles=h1_sl, now_utc=dt)
             if sig.get("signal") in ("BUY", "SELL"):
@@ -238,13 +238,13 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
         "with_adaptive_guard": _apply_adaptive_replay("xau_scalper", b2_trades),
     }
 
-    # 3. Bot 2b — XAUUSD NY Trend & Night SD (M5)
+    # 3. Bot 2b — XAUUSD NY Trend & Night SD (M5, Phase 4 Pruned Hours)
     b2b_trades: List[Dict[str, Any]] = []
     next_i = 65
     while next_i < len(xau_m5) - 2:
         bar = xau_m5[next_i]
         dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
-        if dt.hour in (13, 14, 15, 16, 17, 18, 19, 20, 21, 23):
+        if dt.hour in (13, 15, 16, 17, 18, 19, 20):
             h4_sl = _causal_slice(xau_h4, x_h4_ts, bar.ts, 65)
             sig = evaluate_xau_ny_night_m5(xau_m5[next_i - 64: next_i + 1], h4_candles=h4_sl, now_utc=dt)
             if sig.get("signal") in ("BUY", "SELL"):
