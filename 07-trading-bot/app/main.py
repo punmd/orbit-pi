@@ -383,3 +383,138 @@ async def api_ai_coach():
     ah = st.get("adaptive_health") or {}
     coach = await runner.ai_coach.generate_coach_review(sh, ah, st["auto_mode"])
     return {"coach": coach, "circuit": runner.ai_coach.circuit_status()}
+
+
+_REPLAY_CACHE: Dict[str, Any] = {}
+
+
+@app.get("/api/chart/replay")
+async def api_chart_replay(symbol: str = "XAUUSD", tf: str = "M5", limit: int = 260):
+    """Return real cTrader candlesticks + MT5-style entry/exit markers & SL/TP lines from trades.sqlite."""
+    import bisect
+    import sqlite3
+    import time as _time
+    from datetime import datetime as _dt, timezone as _tz
+
+    sym = "USOIL" if symbol.upper() in ("USOIL", "XTIUSD") else "XAUUSD"
+    tf_u = tf.upper() if tf.upper() in ("M5", "M15", "H1") else "M5"
+    lim = max(80, min(int(limit), 400))
+    ckey = f"{sym}:{tf_u}:{lim}"
+    now_t = _time.time()
+    cached = _REPLAY_CACHE.get(ckey)
+    if cached and (now_t - cached["ts"]) < 30.0:
+        return cached["data"]
+
+    cli = CTraderClient()
+    res = await cli.fetch_candles_multi(sym, {tf_u: lim})
+    if not res.get("ok"):
+        return {"ok": False, "error": res.get("error", "cTrader fetch failed"), "candles": [], "markers": [], "trades": []}
+
+    raw_bars = res.get("candles", {}).get(tf_u, [])
+    seen_ts = set()
+    candles = []
+    for b in sorted(raw_bars, key=lambda x: int(x["ts"])):
+        t_sec = int(b["ts"])
+        if t_sec in seen_ts:
+            continue
+        seen_ts.add(t_sec)
+        candles.append({
+            "time": t_sec,
+            "open": float(b["open"]),
+            "high": float(b["high"]),
+            "low": float(b["low"]),
+            "close": float(b["close"]),
+        })
+
+    bar_times = [c["time"] for c in candles]
+    min_t = bar_times[0] if bar_times else 0
+    max_t = bar_times[-1] if bar_times else 0
+
+    def _snap_time(ts_val: int) -> Optional[int]:
+        if not bar_times or ts_val < min_t - 3600 or ts_val > max_t + 3600:
+            return None
+        idx = bisect.bisect_left(bar_times, ts_val)
+        if idx <= 0:
+            return bar_times[0]
+        if idx >= len(bar_times):
+            return bar_times[-1]
+        return bar_times[idx] if (bar_times[idx] - ts_val) < (ts_val - bar_times[idx - 1]) else bar_times[idx - 1]
+
+    markers = []
+    trades_out = []
+    active_lines = None
+
+    if DB_PATH.is_file() and bar_times:
+        with sqlite3.connect(DB_PATH) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                """
+                SELECT id, created_ts, bot, symbol, tf, side, entry_price, sl, tp, decision, status, exit_price, pnl_r, resolved_at
+                FROM shadow_trades
+                WHERE symbol = ?
+                ORDER BY created_ts DESC
+                LIMIT 40
+                """,
+                (sym,),
+            ).fetchall()
+
+        for row in reversed(rows):
+            d = dict(row)
+            t_in = _snap_time(int(d["created_ts"]))
+            if t_in is not None:
+                is_buy = str(d["side"]).upper() == "BUY"
+                bot_short = str(d["bot"]).replace("xau_", "").replace("_ft", "").upper()
+                markers.append({
+                    "time": t_in,
+                    "position": "belowBar" if is_buy else "aboveBar",
+                    "color": "#22C55E" if is_buy else "#EF4444",
+                    "shape": "arrowUp" if is_buy else "arrowDown",
+                    "text": f"{'BUY' if is_buy else 'SELL'} {bot_short}",
+                })
+                trades_out.append(d)
+
+                if d.get("status") != "OPEN" and d.get("resolved_at"):
+                    try:
+                        r_dt = _dt.fromisoformat(str(d["resolved_at"]).replace("Z", "+00:00"))
+                        if r_dt.tzinfo is None:
+                            r_dt = r_dt.replace(tzinfo=_tz.utc)
+                        t_out = _snap_time(int(r_dt.timestamp()))
+                        if t_out is not None:
+                            pr = float(d.get("pnl_r") or 0.0)
+                            markers.append({
+                                "time": t_out,
+                                "position": "aboveBar" if is_buy else "belowBar",
+                                "color": "#10B981" if pr >= 0 else "#F97316",
+                                "shape": "circle",
+                                "text": f"{'✓' if pr >= 0 else '✕'} {pr:+.1f}R",
+                            })
+                    except Exception:
+                        pass
+
+        # Pick latest OPEN trade, or most recent trade on chart for MT5 Entry/SL/TP price lines
+        open_tr = [t for t in trades_out if t.get("status") == "OPEN"]
+        pick = open_tr[-1] if open_tr else (trades_out[-1] if trades_out else (dict(rows[0]) if rows else None))
+        if pick:
+            active_lines = {
+                "id": pick["id"],
+                "bot": pick["bot"],
+                "side": pick["side"],
+                "status": pick["status"],
+                "entry": float(pick["entry_price"]),
+                "sl": float(pick["sl"]),
+                "tp": float(pick["tp"]),
+                "pnl_r": float(pick.get("pnl_r") or 0.0),
+            }
+
+    markers.sort(key=lambda m: m["time"])
+    payload = {
+        "ok": True,
+        "symbol": sym,
+        "tf": tf_u,
+        "candles": candles,
+        "markers": markers,
+        "trades_plotted": len(trades_out),
+        "active_lines": active_lines,
+    }
+    _REPLAY_CACHE[ckey] = {"ts": now_t, "data": payload}
+    return payload

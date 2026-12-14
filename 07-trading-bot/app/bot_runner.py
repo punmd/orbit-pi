@@ -46,10 +46,10 @@ TELEGRAM_TOPIC_ID = os.getenv("TELEGRAM_TOPIC_ID", "").strip()
 DEFAULT_STATE: Dict[str, Any] = {
     "auto_mode": "SCAN_ONLY",  # OFF | SCAN_ONLY | AUTO_DEMO
     "enabled_bots": {
-        "xau_sniper": True,
+        "xau_sniper": False,
         "xau_scalper": True,
         "xau_ny_night": True,
-        "usoil_ft": False,
+        "usoil_ft": True,
     },
     "market_closed": False,
     "market_status": "OPEN",

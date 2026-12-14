@@ -193,9 +193,13 @@
       </div>
     </header>
 
-    <!-- TRADINGVIEW ADVANCED CHART -->
+    <!-- TRADINGVIEW ADVANCED CHART + MT5 TRADE REPLAY -->
     <section class="glass chart-card">
       <div class="chart-toolbar">
+        <div class="seg-group" role="group" aria-label="Chart mode">
+          <button class="seg-btn active" id="view-tv" onclick="setChartView('tv')">📊 TradingView</button>
+          <button class="seg-btn" id="view-mt5" onclick="setChartView('mt5')">🎯 MT5 Trade Replay</button>
+        </div>
         <div class="seg-group" role="group" aria-label="Symbol selector" style="flex-wrap:wrap;">
           <button class="seg-btn active" data-sym="XAUUSD" id="sym-XAUUSD" onclick="setChartSymbol('OANDA:XAUUSD', 'XAUUSD')">XAUUSD</button>
           <button class="seg-btn" data-sym="USOIL" id="sym-USOIL" onclick="setChartSymbol('TVC:USOIL', 'USOIL')">USOIL</button>
@@ -214,8 +218,13 @@
           <button class="seg-btn" data-tf="D" onclick="setChartTf('D')">D1</button>
         </div>
       </div>
+      <div id="mt5LegendBar" style="display:none; padding:6px 12px; font-size:12px; color:var(--fg2); border-bottom:1px solid var(--border); justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <span id="mt5LegendText">กำลังโหลดกราฟแท่งเทียนจริงจาก cTrader + จุดเข้า-ออกออเดอร์...</span>
+        <span class="mono" style="color:var(--muted);">▲ BUY • ▼ SELL • เส้นประ Entry / SL / TP</span>
+      </div>
       <div class="tv-frame-wrap">
         <div id="tv_chart_container" style="width:100%;height:100%;"></div>
+        <div id="mt5_chart_container" style="width:100%;height:100%;display:none;"></div>
       </div>
     </section>
 
@@ -363,6 +372,7 @@
   </div>
 
   <script src="https://s3.tradingview.com/tv.js"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
   <script>
     const BOT_META = [
       { key: 'xau_sniper', title: 'Bot 1 — XAUUSD Trend Sniper', badge: 'M15 • v4.1 + H4/D1 + Ratchet' },
@@ -372,9 +382,94 @@
     ];
 
     let chartSymbol = 'OANDA:XAUUSD';
+    let chartShort = 'XAUUSD';
     let chartTf = '15';
+    let chartView = 'tv';
+    let mt5Chart = null;
     let currentTheme = 'dark';
     let lastRunnerState = null;
+
+    function setChartView(v) {
+      chartView = v === 'mt5' ? 'mt5' : 'tv';
+      document.getElementById('view-tv').classList.toggle('active', chartView === 'tv');
+      document.getElementById('view-mt5').classList.toggle('active', chartView === 'mt5');
+      document.getElementById('tv_chart_container').style.display = chartView === 'tv' ? 'block' : 'none';
+      document.getElementById('mt5_chart_container').style.display = chartView === 'mt5' ? 'block' : 'none';
+      document.getElementById('mt5LegendBar').style.display = chartView === 'mt5' ? 'flex' : 'none';
+      if (chartView === 'mt5') {
+        renderMt5Replay();
+      } else {
+        renderTradingView();
+      }
+    }
+
+    async function renderMt5Replay() {
+      const container = document.getElementById('mt5_chart_container');
+      const legend = document.getElementById('mt5LegendText');
+      if (!container || typeof LightweightCharts === 'undefined') {
+        if (legend) legend.textContent = 'ไม่สามารถโหลด LightweightCharts CDN ได้';
+        return;
+      }
+      const sym = chartShort === 'USOIL' ? 'USOIL' : 'XAUUSD';
+      const tfMap = { '1': 'M5', '5': 'M5', '15': 'M15', '60': 'H1', '240': 'H1', 'D': 'H1' };
+      const tf = tfMap[chartTf] || 'M5';
+      if (legend) legend.textContent = `กำลังดึงแท่งเทียนจริง ${sym} (${tf}) + จุดเข้า-ออกจาก cTrader...`;
+      try {
+        const res = await fetch(`/api/chart/replay?symbol=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}&limit=260`);
+        const data = await res.json();
+        if (!data.ok || !data.candles || !data.candles.length) {
+          if (legend) legend.textContent = `โหลดกราฟไม่สำเร็จ: ${data.error || 'ไม่มีข้อมูลแท่งเทียน'}`;
+          return;
+        }
+        container.innerHTML = '';
+        if (mt5Chart) { try { mt5Chart.remove(); } catch (_) {} mt5Chart = null; }
+        const isLight = currentTheme === 'light';
+        mt5Chart = LightweightCharts.createChart(container, {
+          width: container.clientWidth || 900,
+          height: container.clientHeight || 460,
+          layout: {
+            background: { type: 'solid', color: isLight ? '#F7F4EE' : '#181716' },
+            textColor: isLight ? '#2C2825' : '#D6D1C7',
+          },
+          grid: {
+            vertLines: { color: isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)' },
+            horzLines: { color: isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)' },
+          },
+          timeScale: { timeVisible: true, secondsVisible: false, borderColor: isLight ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.12)' },
+          rightPriceScale: { borderColor: isLight ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.12)' },
+        });
+        const series = mt5Chart.addCandlestickSeries({
+          upColor: '#22C55E', downColor: '#EF4444',
+          borderUpColor: '#22C55E', borderDownColor: '#EF4444',
+          wickUpColor: '#22C55E', wickDownColor: '#EF4444',
+        });
+        // Shift timestamps to Asia/Bangkok (+7h) for clean local axis display
+        const bkkOffset = 7 * 3600;
+        series.setData(data.candles.map(c => ({ ...c, time: c.time + bkkOffset })));
+        if (data.markers && data.markers.length) {
+          series.setMarkers(data.markers.map(m => ({ ...m, time: m.time + bkkOffset })));
+        }
+        if (data.active_lines) {
+          const al = data.active_lines;
+          series.createPriceLine({ price: al.entry, color: '#E88A6B', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `ENTRY ${al.side} (${al.bot})` });
+          series.createPriceLine({ price: al.sl, color: '#EF4444', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'SL' });
+          series.createPriceLine({ price: al.tp, color: '#22C55E', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'TP' });
+          if (legend) legend.textContent = `🎯 ${sym} (${tf}) • แสดง ${data.trades_plotted} ไม้บนกราฟ • เส้นล่าสุด: ${al.side} ${al.bot} [${al.status}] Entry ${al.entry} / SL ${al.sl} / TP ${al.tp}`;
+        } else if (legend) {
+          legend.textContent = `🎯 ${sym} (${tf}) • แสดง ${data.trades_plotted} ไม้บนกราฟ (เวลาไทย UTC+7)`;
+        }
+        mt5Chart.timeScale().fitContent();
+      } catch (err) {
+        if (legend) legend.textContent = `เกิดข้อผิดพลาดในการโหลดกราฟ: ${err}`;
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      if (mt5Chart && chartView === 'mt5') {
+        const c = document.getElementById('mt5_chart_container');
+        if (c) mt5Chart.applyOptions({ width: c.clientWidth, height: c.clientHeight });
+      }
+    });
 
     function renderTradingView() {
       const el = document.getElementById('tv_chart_container');
@@ -409,14 +504,17 @@
 
     function setChartSymbol(tvSym, shortName) {
       chartSymbol = tvSym;
+      chartShort = shortName;
       document.querySelectorAll('[data-sym]').forEach(b => b.classList.toggle('active', b.dataset.sym === shortName));
-      renderTradingView();
+      if (chartView === 'mt5') renderMt5Replay();
+      else renderTradingView();
     }
 
     function setChartTf(tf) {
       chartTf = tf;
       document.querySelectorAll('[data-tf]').forEach(b => b.classList.toggle('active', b.dataset.tf === tf));
-      renderTradingView();
+      if (chartView === 'mt5') renderMt5Replay();
+      else renderTradingView();
     }
 
     function applyTheme(t) {
@@ -425,7 +523,10 @@
       currentTheme = next;
       document.documentElement.setAttribute('data-theme', next);
       document.getElementById('themeBtn').textContent = next === 'dark' ? 'Light Glass' : 'Dark Glass';
-      if (changed) renderTradingView();
+      if (changed) {
+        if (chartView === 'mt5') renderMt5Replay();
+        else renderTradingView();
+      }
     }
 
     function toggleTheme() {
