@@ -524,7 +524,7 @@ async def api_chart_replay(symbol: str = "XAUUSD", tf: str = "M5", limit: int = 
             }
 
     # Compute EMA 20 / EMA 50 & Causal Swing Support/Resistance for TradingView-style overlays
-    def _ema_pts(bars_in: List[Dict[str, Any]], period: int) -> List[Dict[str, Any]]:
+    def _ema_pts(bars_in: list, period: int) -> list:
         if len(bars_in) < period:
             return []
         k = 2.0 / (period + 1)
