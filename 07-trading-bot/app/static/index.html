@@ -216,6 +216,8 @@
           <button class="seg-btn" data-tf="720" onclick="setChartTf('720')">H12</button>
           <button class="seg-btn" data-tf="D" onclick="setChartTf('D')">D1</button>
           <button class="seg-btn" data-tf="W" onclick="setChartTf('W')">W1</button>
+          <button class="seg-btn" data-tf="M" onclick="setChartTf('M')">MN1</button>
+          <button class="seg-btn" data-tf="12M" onclick="setChartTf('12M')">Y1</button>
         </div>
       </div>
       <div id="mt5LegendBar" style="display:none; padding:6px 12px; font-size:12px; color:var(--fg2); border-bottom:1px solid var(--border); justify-content:space-between; flex-wrap:wrap; gap:8px;">
@@ -411,7 +413,7 @@
         return;
       }
       const sym = chartShort === 'USOIL' ? 'USOIL' : 'XAUUSD';
-      const tfMap = { '1': 'M1', '3': 'M3', '5': 'M5', '10': 'M10', '15': 'M15', '30': 'M30', '60': 'H1', '240': 'H4', '720': 'H12', 'D': 'D1', 'W': 'W1' };
+      const tfMap = { '1': 'M1', '3': 'M3', '5': 'M5', '10': 'M10', '15': 'M15', '30': 'M30', '60': 'H1', '240': 'H4', '720': 'H12', 'D': 'D1', 'W': 'W1', 'M': 'MN1', '12M': 'Y1' };
       const tf = tfMap[chartTf] || 'M15';
       if (legend) legend.textContent = `กำลังดึงแท่งเทียนจริง ${sym} (${tf}) + จุดเข้า-ออกจาก cTrader...`;
       try {

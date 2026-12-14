@@ -303,8 +303,12 @@ class CTraderClient:
                         continue
                     # Pad lookback by 2.4x to safely span weekends/holidays
                     span_ms = int(count * mins * 60 * 1000 * 2.5) + 4 * 86400 * 1000
-                    # cTrader caps single request window for M5/M15 at ~35 days
-                    max_span = 30 * 86400 * 1000 if mins <= 15 else 365 * 86400 * 1000
+                    # cTrader caps single request window for M5/M15 at ~35 days; allow multi-year for W1/MN1
+                    max_span = (
+                        30 * 86400 * 1000
+                        if mins <= 15
+                        else (5 * 365 * 86400 * 1000 if mins >= 10080 else 365 * 86400 * 1000)
+                    )
                     from_ms = now_ms - min(span_ms, max_span)
                     r_tb = await self._send_recv(
                         ws,

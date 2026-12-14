@@ -397,7 +397,7 @@ async def api_chart_replay(symbol: str = "XAUUSD", tf: str = "M5", limit: int = 
     from datetime import datetime as _dt, timezone as _tz
 
     sym = "USOIL" if symbol.upper() in ("USOIL", "XTIUSD") else "XAUUSD"
-    allowed_tfs = ("M1", "M2", "M3", "M4", "M5", "M10", "M15", "M30", "H1", "H4", "H12", "D1", "W1")
+    allowed_tfs = ("M1", "M2", "M3", "M4", "M5", "M10", "M15", "M30", "H1", "H4", "H12", "D1", "W1", "MN1", "Y1")
     tf_u = tf.upper() if tf.upper() in allowed_tfs else "M5"
     lim = max(80, min(int(limit), 400))
     ckey = f"{sym}:{tf_u}:{lim}"
@@ -407,25 +407,41 @@ async def api_chart_replay(symbol: str = "XAUUSD", tf: str = "M5", limit: int = 
         return cached["data"]
 
     cli = CTraderClient()
-    res = await cli.fetch_candles_multi(sym, {tf_u: lim})
+    fetch_tf = "MN1" if tf_u == "Y1" else tf_u
+    fetch_lim = 120 if tf_u in ("MN1", "Y1") else lim
+    res = await cli.fetch_candles_multi(sym, {fetch_tf: fetch_lim})
     if not res.get("ok"):
         return {"ok": False, "error": res.get("error", "cTrader fetch failed"), "candles": [], "markers": [], "trades": []}
 
-    raw_bars = res.get("candles", {}).get(tf_u, [])
+    raw_bars = res.get("candles", {}).get(fetch_tf, [])
     seen_ts = set()
     candles = []
-    for b in sorted(raw_bars, key=lambda x: int(x["ts"])):
-        t_sec = int(b["ts"])
-        if t_sec in seen_ts:
-            continue
-        seen_ts.add(t_sec)
-        candles.append({
-            "time": t_sec,
-            "open": float(b["open"]),
-            "high": float(b["high"]),
-            "low": float(b["low"]),
-            "close": float(b["close"]),
-        })
+    if tf_u == "Y1":
+        by_year: Dict[int, Dict[str, Any]] = {}
+        for b in sorted(raw_bars, key=lambda x: int(x["ts"])):
+            t_sec = int(b["ts"])
+            yr = _dt.fromtimestamp(t_sec, tz=_tz.utc).year
+            o, h, l, c = float(b["open"]), float(b["high"]), float(b["low"]), float(b["close"])
+            if yr not in by_year:
+                by_year[yr] = {"time": int(_dt(yr, 1, 1, tzinfo=_tz.utc).timestamp()), "open": o, "high": h, "low": l, "close": c}
+            else:
+                by_year[yr]["high"] = max(by_year[yr]["high"], h)
+                by_year[yr]["low"] = min(by_year[yr]["low"], l)
+                by_year[yr]["close"] = c
+        candles = [by_year[y] for y in sorted(by_year.keys())]
+    else:
+        for b in sorted(raw_bars, key=lambda x: int(x["ts"])):
+            t_sec = int(b["ts"])
+            if t_sec in seen_ts:
+                continue
+            seen_ts.add(t_sec)
+            candles.append({
+                "time": t_sec,
+                "open": float(b["open"]),
+                "high": float(b["high"]),
+                "low": float(b["low"]),
+                "close": float(b["close"]),
+            })
 
     bar_times = [c["time"] for c in candles]
     min_t = bar_times[0] if bar_times else 0
