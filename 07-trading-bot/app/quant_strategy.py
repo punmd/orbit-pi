@@ -492,7 +492,7 @@ def evaluate_xau_ny_night_m5(
                 1.0 if h4_dir == sgn else 0.0, 1.0, 1.0, 3.0 if h4_dir == sgn else 1.0,
                 0.0, 0.5, 0.0, float(sr_room), float(sr_room),
             ]
-            ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("shadow_ny_m5_lgb", ny_feats)
+            ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("shadow_ny_m5_lgb", ny_feats, threshold_override=0.50)
             metrics["ai_prob"] = round(ai_prob * 100.0, 1)
             if not ai_ok:
                 ai_reason = f"NY AI Gatekeeper สกัด ({ai_prob*100:.1f}% < {ai_thr*100:.0f}%)"

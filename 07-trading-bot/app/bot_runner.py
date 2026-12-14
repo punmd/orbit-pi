@@ -268,8 +268,11 @@ class MultiBotRunner:
                     self.state.setdefault("sl_cooldown_until", {})[sl_key] = time.time() + 3600
                 # Shadow outcomes are persisted to trades.sqlite silently (Zero-Noise Telegram)
 
-            # Record any filter-blocked shadow candidates (HTF / S&R)
+            # Record shadow candidates ONLY for enabled bots, enforcing Max 1 OPEN + 60m SL Cooldown in SCAN_ONLY
+            scan_now_ts = time.time()
             for bot_key, sig in signals.items():
+                if not self.state["enabled_bots"].get(bot_key, False):
+                    continue
                 sc = sig.get("shadow_candidate")
                 if sc:
                     self.shadow.record_candidate(
@@ -287,6 +290,14 @@ class MultiBotRunner:
                         max_hold_min=sc.get("max_hold_min", 180),
                     )
                 elif sig.get("signal") in ("BUY", "SELL") and not execute:
+                    # Enforce identical trade discipline in SCAN_ONLY as AUTO_DEMO
+                    if self.shadow.has_open_trade(bot_key):
+                        sig["blocked_by"] = "มีไม้ Shadow เปิดอยู่แล้ว (Max 1)"
+                        continue
+                    sl_cd_until = float(self.state.get("sl_cooldown_until", {}).get(f"{bot_key}:{sig['signal']}", 0))
+                    if scan_now_ts < sl_cd_until:
+                        sig["blocked_by"] = "ติด Same-Side SL Cooldown 60m"
+                        continue
                     self.shadow.record_candidate(
                         bot=bot_key,
                         symbol=sig["symbol"],

@@ -468,7 +468,7 @@ async def api_chart_replay(symbol: str = "XAUUSD", tf: str = "M5", limit: int = 
                 """
                 SELECT id, created_ts, bot, symbol, tf, side, entry_price, sl, tp, decision, status, exit_price, pnl_r, resolved_at
                 FROM shadow_trades
-                WHERE symbol = ?
+                WHERE symbol = ? AND decision IN ('SCAN_ONLY', 'PASSED', 'EXECUTED')
                 ORDER BY created_ts DESC
                 LIMIT 40
                 """,

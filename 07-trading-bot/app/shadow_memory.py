@@ -207,9 +207,27 @@ class ShadowMemory:
                     })
         return resolved
 
+    REAL_DECISIONS = ("SCAN_ONLY", "PASSED", "EXECUTED")
+
+    def has_open_trade(self, bot: str) -> bool:
+        """Return True if this bot already has an OPEN qualifying trade (prevents 15m spam in SCAN_ONLY)."""
+        with self._conn() as conn:
+            row = conn.execute(
+                """
+                SELECT id FROM shadow_trades
+                WHERE bot = ? AND status = 'OPEN' AND decision IN ('SCAN_ONLY', 'PASSED', 'EXECUTED')
+                LIMIT 1
+                """,
+                (bot,),
+            ).fetchone()
+        return row is not None
+
     def get_stats(self, recent_limit: int = 25) -> Dict[str, Any]:
         with self._conn() as conn:
-            rows = conn.execute("SELECT * FROM shadow_trades ORDER BY id DESC").fetchall()
+            all_rows = conn.execute("SELECT * FROM shadow_trades ORDER BY id DESC").fetchall()
+
+        rows = [r for r in all_rows if r["decision"] in self.REAL_DECISIONS]
+        blocked_rows = [r for r in all_rows if r["decision"] not in self.REAL_DECISIONS]
 
         total = len(rows)
         open_cnt = wins = losses = expired = 0
@@ -254,6 +272,9 @@ class ShadowMemory:
             bc = b["wins"] + b["losses"]
             b["win_rate"] = round((b["wins"] / bc) * 100.0, 1) if bc > 0 else 0.0
 
+        saved_losses = sum(1 for r in blocked_rows if r["status"] != "OPEN" and float(r["pnl_r"] or 0.0) < 0)
+        blocked_net_r = round(sum(float(r["pnl_r"] or 0.0) for r in blocked_rows if r["status"] != "OPEN"), 2)
+
         recent = [dict(r) for r in rows[:recent_limit]]
         return {
             "total": total,
@@ -265,6 +286,11 @@ class ShadowMemory:
             "win_rate": win_rate,
             "profit_factor": pf,
             "net_r": round(net_r, 2),
+            "blocked_stats": {
+                "total": len(blocked_rows),
+                "saved_losses": saved_losses,
+                "net_r": blocked_net_r,
+            },
             "per_bot": list(per_bot.values()),
             "recent": recent,
         }
