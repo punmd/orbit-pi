@@ -184,7 +184,10 @@ class TelegramCommandBot:
                 "",
                 "<b>BOT MATRIX</b>",
             ]
+            enabled_map = st.get("enabled_bots") or {}
             for k, lbl in (("xau_sniper", "XAU Sniper M15"), ("xau_scalper", "XAU London M5"), ("xau_ny_night", "XAU NY/Night M5"), ("usoil_ft", "USOIL FT M5")):
+                if not enabled_map.get(k, True):
+                    continue
                 s = sigs.get(k) or {}
                 h = ah.get(k) or {}
                 b = "⏸" if h.get("paused") else "🟢"

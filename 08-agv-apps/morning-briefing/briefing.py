@@ -741,10 +741,10 @@ def send_telegram_briefing(payload: Dict[str, Any]) -> Dict[str, Any]:
     if takeaways:
         lines.extend(["", "<b>KEY TAKEAWAYS</b>", *takeaways])
 
-    audio_tag = f"🎧 Neural Voice {audio_sec}s" if audio_sec > 0 else "📰 Full Digest"
+    audio_tag = f"🎧 เสียงอ่านพร้อมฟัง ({audio_sec} วินาที)" if audio_sec > 0 else "📰 อ่านข่าวเต็มบน OrbitPi"
     lines.extend([
         "",
-        f"<code>{audio_tag} • {_html.escape(str(summary.get('model') or 'AI'))}</code>",
+        f"<i>{audio_tag}</i>",
     ])
 
     reply_markup = {

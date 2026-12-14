@@ -523,12 +523,48 @@ async def api_chart_replay(symbol: str = "XAUUSD", tf: str = "M5", limit: int = 
                 "pnl_r": float(pick.get("pnl_r") or 0.0),
             }
 
+    # Compute EMA 20 / EMA 50 & Causal Swing Support/Resistance for TradingView-style overlays
+    def _ema_pts(bars_in: List[Dict[str, Any]], period: int) -> List[Dict[str, Any]]:
+        if len(bars_in) < period:
+            return []
+        k = 2.0 / (period + 1)
+        val = sum(b["close"] for b in bars_in[:period]) / period
+        pts = [{"time": bars_in[period - 1]["time"], "value": round(val, 2)}]
+        for b in bars_in[period:]:
+            val = b["close"] * k + val * (1.0 - k)
+            pts.append({"time": b["time"], "value": round(val, 2)})
+        return pts
+
+    ema20_pts = _ema_pts(candles, 20)
+    ema50_pts = _ema_pts(candles, 50)
+
+    sr_levels = {"resistance": None, "support": None}
+    if len(candles) >= 20:
+        last_close = candles[-1]["close"]
+        piv_hi, piv_lo = [], []
+        for idx in range(3, len(candles) - 3):
+            h = candles[idx]["high"]
+            l = candles[idx]["low"]
+            if all(h >= candles[j]["high"] for j in range(idx - 3, idx + 4)):
+                piv_hi.append(h)
+            if all(l <= candles[j]["low"] for j in range(idx - 3, idx + 4)):
+                piv_lo.append(l)
+        above = [p for p in piv_hi if p > last_close]
+        below = [p for p in piv_lo if p < last_close]
+        if above:
+            sr_levels["resistance"] = round(min(above), 2)
+        if below:
+            sr_levels["support"] = round(max(below), 2)
+
     markers.sort(key=lambda m: m["time"])
     payload = {
         "ok": True,
         "symbol": sym,
         "tf": tf_u,
         "candles": candles,
+        "ema20": ema20_pts,
+        "ema50": ema50_pts,
+        "sr_levels": sr_levels,
         "markers": markers,
         "trades_plotted": len(trades_out),
         "active_lines": active_lines,

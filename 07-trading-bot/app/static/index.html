@@ -220,13 +220,18 @@
           <button class="seg-btn" data-tf="12M" onclick="setChartTf('12M')">Y1</button>
         </div>
       </div>
-      <div id="mt5LegendBar" style="display:none; padding:6px 12px; font-size:12px; color:var(--fg2); border-bottom:1px solid var(--border); justify-content:space-between; flex-wrap:wrap; gap:8px;">
-        <span id="mt5LegendText">กำลังโหลดกราฟแท่งเทียนจริงจาก cTrader + จุดเข้า-ออกออเดอร์...</span>
-        <span class="mono" style="color:var(--muted);">▲ BUY • ▼ SELL • เส้นประ Entry / SL / TP</span>
+      <div id="mt5LegendBar" style="display:none; padding:6px 12px; font-size:12px; color:var(--fg2); border-bottom:1px solid var(--border); justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <span id="mt5LegendText">กำลังโหลดกราฟแท่งเทียนจริงจาก cTrader...</span>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="seg-btn active" id="tog-ema" onclick="toggleReplayOverlay('ema')" style="padding:3px 9px;font-size:11px;">EMA 20/50</button>
+          <button type="button" class="seg-btn active" id="tog-sr" onclick="toggleReplayOverlay('sr')" style="padding:3px 9px;font-size:11px;">S/R แนวรับ-ต้าน</button>
+          <button type="button" class="seg-btn" onclick="if(mt5Chart) mt5Chart.timeScale().fitContent()" style="padding:3px 9px;font-size:11px;">รีเซ็ตมุมมอง</button>
+        </div>
       </div>
-      <div class="tv-frame-wrap">
+      <div class="tv-frame-wrap" style="position:relative;">
         <div id="tv_chart_container" style="width:100%;height:100%;"></div>
         <div id="mt5_chart_container" style="width:100%;height:100%;display:none;"></div>
+        <div id="tvOhlcHud" class="mono" style="display:none; position:absolute; top:10px; left:12px; z-index:8; pointer-events:none; font-size:11.5px; line-height:1.5; padding:6px 10px; border-radius:8px; background:rgba(19,23,34,0.78); backdrop-filter:blur(8px); color:#D1D4DC; border:1px solid rgba(255,255,255,0.08);"></div>
       </div>
     </section>
 
@@ -254,12 +259,12 @@
       </div>
     </section>
 
-    <!-- MULTI-BOT CONTROL & LIVE SIGNALS (4 STRATEGIES) -->
+    <!-- MULTI-BOT CONTROL & LIVE SIGNALS -->
     <section class="glass panel">
       <div class="panel-head">
         <div>
-          <div class="panel-title">ระบบบอททั้ง 4 กลยุทธ์ (ยกมาจากโปรเจกต์ Trading เดิมครบชุด)</div>
-          <div class="bot-meta">ดึงแท่งเทียนสดจาก cTrader Open API • กรอง H4/D1 + Causal S/R + News Shield + Ratchet Trail</div>
+          <div class="panel-title">ระบบบอทเทรดอัตโนมัติ (สูตร B: Top-3 M5)</div>
+          <div class="bot-meta">H1/H4/D1 Trend • Causal S/R • News Shield • 5 LightGBM Models • 60m SL Cooldown</div>
         </div>
         <div class="seg-group">
           <button class="seg-btn" id="mode-OFF" onclick="setAutoMode('OFF')">OFF (หยุด)</button>
@@ -271,66 +276,14 @@
       <div class="bots-grid" id="botsGrid"></div>
     </section>
 
-    <!-- PHASE 1 BACKTEST BASELINE REPORT -->
-    <section class="glass panel">
-      <div class="panel-head">
-        <div>
-          <div class="panel-title">ผล Backtest ระยะยาวบนข้อมูลจริง cTrader (Phase 1 Baseline)</div>
-          <div class="bot-meta" id="btMeta">เทียบ Raw Rule-Based กับ Phase 1 (+ Adaptive Auto-Pause Guard)</div>
-        </div>
-        <button class="btn" id="btRunBtn" onclick="runBacktestNow()">รัน Backtest ใหม่ (120 วัน M15 / 45 วัน M5)</button>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>บอท</th><th>แท่งเทียน</th><th>Raw Trades</th><th>Raw WR / PF / Net R / MaxDD</th><th>+ Adaptive Guard WR / PF / Net R / MaxDD</th><th>กันไม้แพ้ (Skip)</th>
-            </tr>
-          </thead>
-          <tbody id="backtestBody">
-            <tr><td colspan="6" style="text-align:center;padding:16px;color:var(--muted);">ยังไม่มีผล Backtest — กดปุ่ม "รัน Backtest ใหม่" ด้านขวาบน</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- SHADOW TRADE ANALYTICS & LIVE FEED -->
-    <section class="glass panel">
-      <div class="panel-head">
-        <div>
-          <div class="panel-title">Shadow Trade Memory & สถิติ Win Rate ย้อนหลัง</div>
-          <div class="bot-meta">บันทึกทุกสัญญาณ (รวมไม้ที่โดนกรอง News / S/R / H4 และโหมด SCAN_ONLY) แล้วตรวจชน TP/SL กับแท่งเทียนจริงอัตโนมัติ</div>
-        </div>
-        <div class="actions mono" style="font-size:12px;">
-          <span class="pill" id="shTotalPill">ทั้งหมด 0</span>
-          <span class="pill live" id="shWinRatePill">Win Rate 0%</span>
-          <span class="pill paper" id="shPfPill">PF 0.00</span>
-          <span class="pill" id="shNetRPill">Net +0.00R</span>
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th><th>เวลา</th><th>บอท</th><th>คู่เงิน</th><th>ฝั่ง</th><th>การกรอง</th><th>เข้า</th><th>SL / TP</th><th>ผลลัพธ์</th><th>PnL (R)</th>
-            </tr>
-          </thead>
-          <tbody id="shadowBody">
-            <tr><td colspan="10" style="text-align:center;padding:16px;color:var(--muted);">ยังไม่มีบันทึก Shadow Trade — ระบบจะบันทึกอัตโนมัติเมื่อเกิดสัญญาณ</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
     <!-- LIVE OPEN POSITIONS ON CTRADER -->
     <section class="glass panel">
       <div class="panel-head">
         <div>
           <div class="panel-title">ออเดอร์ที่เปิดอยู่จริงบน cTrader</div>
-          <div class="bot-meta">ซิงก์ตรงจาก `PT_RECONCILE_REQ` • กดปิดออเดอร์ได้ทันที</div>
+          <div class="bot-meta">ซิงก์สดจากบัญชี cTrader • กดปิดออเดอร์ได้ทันที</div>
         </div>
         <div class="actions">
-          <button class="btn btn-green" onclick="testDemoOrder('XAUUSD', 'BUY')">+ ทดสอบ BUY XAUUSD 0.01 (Demo)</button>
           <button class="btn" onclick="testCTrader()">รีเฟรชยอด cTrader</button>
         </div>
       </div>
@@ -349,28 +302,82 @@
       </div>
     </section>
 
-    <!-- TRADE JOURNAL -->
+    <!-- SHADOW TRADE ANALYTICS & LIVE FEED -->
     <section class="glass panel">
       <div class="panel-head">
         <div>
-          <div class="panel-title">ประวัติสัญญาณและออเดอร์ (Trade Journal)</div>
-          <div class="bot-meta">บันทึกทุกออเดอร์จากบอทและ Webhook ลง SQLite</div>
+          <div class="panel-title">Shadow Trade Memory &amp; สถิติ Win Rate</div>
+          <div class="bot-meta">ตรวจชน TP/SL กับแท่งเทียนจริงอัตโนมัติ</div>
         </div>
-        <button class="btn" onclick="runSelfTest()">ทดสอบคณิตศาสตร์กลยุทธ์ (Self-Test)</button>
+        <div class="actions mono" style="font-size:12px;">
+          <span class="pill" id="shTotalPill">ทั้งหมด 0</span>
+          <span class="pill live" id="shWinRatePill">Win Rate 0%</span>
+          <span class="pill paper" id="shPfPill">PF 0.00</span>
+          <span class="pill" id="shNetRPill">Net +0.00R</span>
+        </div>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>#</th><th>เวลา</th><th>โหมด</th><th>คู่เงิน</th><th>ฝั่ง</th><th>Lot</th><th>ราคา</th><th>SL / TP</th><th>สถานะ</th><th>หมายเหตุ</th>
+              <th>#</th><th>เวลา</th><th>บอท</th><th>คู่เงิน</th><th>ฝั่ง</th><th>การกรอง</th><th>เข้า</th><th>SL / TP</th><th>ผลลัพธ์</th><th>PnL (R)</th>
             </tr>
           </thead>
-          <tbody id="tradesBody">
-            <tr><td colspan="10" style="text-align:center;padding:18px;color:var(--muted);">ยังไม่มีประวัติออเดอร์</td></tr>
+          <tbody id="shadowBody">
+            <tr><td colspan="10" style="text-align:center;padding:16px;color:var(--muted);">ยังไม่มีบันทึก Shadow Trade</td></tr>
           </tbody>
         </table>
       </div>
     </section>
+
+    <!-- COLLAPSED ARCHIVE: BACKTEST BASELINE & TRADE JOURNAL -->
+    <details class="glass panel" style="cursor:pointer;">
+      <summary style="font-size:13.5px; font-weight:600; color:var(--fg2); list-style:none; display:flex; align-items:center; justify-content:space-between;">
+        <span>⚙️ ข้อมูลย้อนหลัง &amp; บันทึกออเดอร์ (Backtest Baseline + Trade Journal)</span>
+        <span style="font-size:11.5px; color:var(--muted);">คลิกเพื่อเปิดดู ▾</span>
+      </summary>
+      <div style="margin-top:14px; display:flex; flex-direction:column; gap:16px; cursor:default;">
+        <div>
+          <div class="panel-head">
+            <div>
+              <div class="panel-title" style="font-size:14px;">ผล Backtest ระยะยาวบนข้อมูลจริง cTrader</div>
+              <div class="bot-meta" id="btMeta">เทียบ Raw Rule-Based กับ Adaptive Auto-Pause Guard</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>บอท</th><th>แท่งเทียน</th><th>Raw Trades</th><th>Raw WR / PF / Net R / MaxDD</th><th>+ Adaptive Guard WR / PF / Net R / MaxDD</th><th>กันไม้แพ้ (Skip)</th>
+                </tr>
+              </thead>
+              <tbody id="backtestBody">
+                <tr><td colspan="6" style="text-align:center;padding:16px;color:var(--muted);">ยังไม่มีผล Backtest</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <div class="panel-head">
+            <div>
+              <div class="panel-title" style="font-size:14px;">ประวัติออเดอร์จริง (Trade Journal)</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th><th>เวลา</th><th>โหมด</th><th>คู่เงิน</th><th>ฝั่ง</th><th>Lot</th><th>ราคา</th><th>SL / TP</th><th>สถานะ</th><th>หมายเหตุ</th>
+                </tr>
+              </thead>
+              <tbody id="tradesBody">
+                <tr><td colspan="10" style="text-align:center;padding:18px;color:var(--muted);">ยังไม่มีประวัติออเดอร์จริง</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </details>
   </div>
 
   <script src="https://s3.tradingview.com/tv.js"></script>
@@ -388,8 +395,21 @@
     let chartTf = '15';
     let chartView = 'tv';
     let mt5Chart = null;
+    let showReplayEma = true;
+    let showReplaySr = true;
     let currentTheme = 'dark';
     let lastRunnerState = null;
+
+    function toggleReplayOverlay(kind) {
+      if (kind === 'ema') {
+        showReplayEma = !showReplayEma;
+        document.getElementById('tog-ema')?.classList.toggle('active', showReplayEma);
+      } else if (kind === 'sr') {
+        showReplaySr = !showReplaySr;
+        document.getElementById('tog-sr')?.classList.toggle('active', showReplaySr);
+      }
+      if (chartView === 'mt5') renderMt5Replay();
+    }
 
     function setChartView(v) {
       chartView = v === 'mt5' ? 'mt5' : 'tv';
@@ -398,6 +418,8 @@
       document.getElementById('tv_chart_container').style.display = chartView === 'tv' ? 'block' : 'none';
       document.getElementById('mt5_chart_container').style.display = chartView === 'mt5' ? 'block' : 'none';
       document.getElementById('mt5LegendBar').style.display = chartView === 'mt5' ? 'flex' : 'none';
+      const hud = document.getElementById('tvOhlcHud');
+      if (hud) hud.style.display = chartView === 'mt5' ? 'block' : 'none';
       if (chartView === 'mt5') {
         renderMt5Replay();
       } else {
@@ -408,6 +430,7 @@
     async function renderMt5Replay() {
       const container = document.getElementById('mt5_chart_container');
       const legend = document.getElementById('mt5LegendText');
+      const hud = document.getElementById('tvOhlcHud');
       if (!container || typeof LightweightCharts === 'undefined') {
         if (legend) legend.textContent = 'ไม่สามารถโหลด LightweightCharts CDN ได้';
         return;
@@ -415,7 +438,7 @@
       const sym = chartShort === 'USOIL' ? 'USOIL' : 'XAUUSD';
       const tfMap = { '1': 'M1', '3': 'M3', '5': 'M5', '10': 'M10', '15': 'M15', '30': 'M30', '60': 'H1', '240': 'H4', '720': 'H12', 'D': 'D1', 'W': 'W1', 'M': 'MN1', '12M': 'Y1' };
       const tf = tfMap[chartTf] || 'M15';
-      if (legend) legend.textContent = `กำลังดึงแท่งเทียนจริง ${sym} (${tf}) + จุดเข้า-ออกจาก cTrader...`;
+      if (legend) legend.textContent = `กำลังดึงแท่งเทียนจริง ${sym} (${tf}) จาก cTrader...`;
       try {
         const res = await fetch(`/api/chart/replay?symbol=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}&limit=260`);
         const data = await res.json();
@@ -426,40 +449,100 @@
         container.innerHTML = '';
         if (mt5Chart) { try { mt5Chart.remove(); } catch (_) {} mt5Chart = null; }
         const isLight = currentTheme === 'light';
+        if (hud) {
+          hud.style.background = isLight ? 'rgba(255,255,255,0.86)' : 'rgba(19,23,34,0.82)';
+          hud.style.color = isLight ? '#131722' : '#D1D4DC';
+          hud.style.borderColor = isLight ? 'rgba(19,23,34,0.12)' : 'rgba(255,255,255,0.08)';
+        }
         mt5Chart = LightweightCharts.createChart(container, {
           width: container.clientWidth || 900,
           height: container.clientHeight || 460,
           layout: {
-            background: { type: 'solid', color: isLight ? '#F7F4EE' : '#181716' },
-            textColor: isLight ? '#2C2825' : '#D6D1C7',
+            background: { type: 'solid', color: isLight ? '#FFFFFF' : '#131722' },
+            textColor: isLight ? '#131722' : '#D1D4DC',
+            fontFamily: "'Inter', 'JetBrains Mono', sans-serif",
           },
           grid: {
-            vertLines: { color: isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)' },
-            horzLines: { color: isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)' },
+            vertLines: { color: isLight ? 'rgba(42,46,57,0.06)' : 'rgba(42,46,57,0.55)' },
+            horzLines: { color: isLight ? 'rgba(42,46,57,0.06)' : 'rgba(42,46,57,0.55)' },
           },
-          timeScale: { timeVisible: true, secondsVisible: false, borderColor: isLight ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.12)' },
-          rightPriceScale: { borderColor: isLight ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.12)' },
+          crosshair: {
+            mode: LightweightCharts.CrosshairMode.Normal,
+            vertLine: { color: isLight ? '#787B86' : '#758696', width: 1, style: 2, labelBackgroundColor: isLight ? '#131722' : '#2A2E39' },
+            horzLine: { color: isLight ? '#787B86' : '#758696', width: 1, style: 2, labelBackgroundColor: isLight ? '#131722' : '#2A2E39' },
+          },
+          timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 8, borderColor: isLight ? '#E0E3EB' : '#2A2E39' },
+          rightPriceScale: { borderColor: isLight ? '#E0E3EB' : '#2A2E39', scaleMargins: { top: 0.12, bottom: 0.12 } },
         });
         const series = mt5Chart.addCandlestickSeries({
-          upColor: '#22C55E', downColor: '#EF4444',
-          borderUpColor: '#22C55E', borderDownColor: '#EF4444',
-          wickUpColor: '#22C55E', wickDownColor: '#EF4444',
+          upColor: '#26A69A', downColor: '#EF5350',
+          borderUpColor: '#26A69A', borderDownColor: '#EF5350',
+          wickUpColor: '#26A69A', wickDownColor: '#EF5350',
         });
-        // Shift timestamps to Asia/Bangkok (+7h) for clean local axis display
         const bkkOffset = 7 * 3600;
-        series.setData(data.candles.map(c => ({ ...c, time: c.time + bkkOffset })));
+        const shiftedBars = data.candles.map(c => ({ ...c, time: c.time + bkkOffset }));
+        series.setData(shiftedBars);
+
+        let ema20Series = null;
+        let ema50Series = null;
+        if (showReplayEma && data.ema20 && data.ema20.length) {
+          ema20Series = mt5Chart.addLineSeries({ color: '#F59E0B', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+          ema20Series.setData(data.ema20.map(p => ({ time: p.time + bkkOffset, value: p.value })));
+        }
+        if (showReplayEma && data.ema50 && data.ema50.length) {
+          ema50Series = mt5Chart.addLineSeries({ color: '#38BDF8', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+          ema50Series.setData(data.ema50.map(p => ({ time: p.time + bkkOffset, value: p.value })));
+        }
+        if (showReplaySr && data.sr_levels) {
+          if (data.sr_levels.resistance != null) {
+            series.createPriceLine({ price: data.sr_levels.resistance, color: 'rgba(239,83,80,0.65)', lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: 'R (แนวต้าน)' });
+          }
+          if (data.sr_levels.support != null) {
+            series.createPriceLine({ price: data.sr_levels.support, color: 'rgba(38,166,154,0.65)', lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: 'S (แนวรับ)' });
+          }
+        }
         if (data.markers && data.markers.length) {
           series.setMarkers(data.markers.map(m => ({ ...m, time: m.time + bkkOffset })));
         }
         if (data.active_lines) {
           const al = data.active_lines;
           series.createPriceLine({ price: al.entry, color: '#E88A6B', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `ENTRY ${al.side} (${al.bot})` });
-          series.createPriceLine({ price: al.sl, color: '#EF4444', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'SL' });
-          series.createPriceLine({ price: al.tp, color: '#22C55E', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'TP' });
-          if (legend) legend.textContent = `🎯 ${sym} (${tf}) • แสดง ${data.trades_plotted} ไม้บนกราฟ • เส้นล่าสุด: ${al.side} ${al.bot} [${al.status}] Entry ${al.entry} / SL ${al.sl} / TP ${al.tp}`;
+          series.createPriceLine({ price: al.sl, color: '#EF5350', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'SL' });
+          series.createPriceLine({ price: al.tp, color: '#26A69A', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'TP' });
+          if (legend) legend.textContent = `🎯 ${sym} (${tf}) • ${data.trades_plotted} ไม้บนกราฟ • ล่าสุด: ${al.side} ${al.bot} [${al.status}] Entry ${al.entry} / SL ${al.sl} / TP ${al.tp}`;
         } else if (legend) {
-          legend.textContent = `🎯 ${sym} (${tf}) • แสดง ${data.trades_plotted} ไม้บนกราฟ (เวลาไทย UTC+7)`;
+          legend.textContent = `🎯 ${sym} (${tf}) • ${data.trades_plotted} ไม้บนกราฟ (เวลาไทย UTC+7)`;
         }
+
+        const updateHud = (bar, e20, e50) => {
+          if (!hud || !bar) return;
+          const chg = bar.close - bar.open;
+          const pct = bar.open ? (chg / bar.open * 100) : 0;
+          const clr = chg >= 0 ? '#26A69A' : '#EF5350';
+          const e20Txt = e20 != null ? `<span style="color:#F59E0B;margin-left:10px;">EMA20 ${Number(e20).toFixed(2)}</span>` : '';
+          const e50Txt = e50 != null ? `<span style="color:#38BDF8;margin-left:8px;">EMA50 ${Number(e50).toFixed(2)}</span>` : '';
+          hud.innerHTML =
+            `<b>${sym} • ${tf}</b> &nbsp; ` +
+            `O <span style="color:${clr}">${bar.open.toFixed(2)}</span> ` +
+            `H <span style="color:${clr}">${bar.high.toFixed(2)}</span> ` +
+            `L <span style="color:${clr}">${bar.low.toFixed(2)}</span> ` +
+            `C <span style="color:${clr}">${bar.close.toFixed(2)} (${chg >= 0 ? '+' : ''}${pct.toFixed(2)}%)</span>` +
+            e20Txt + e50Txt;
+        };
+        const lastBar = shiftedBars[shiftedBars.length - 1];
+        const lastE20 = data.ema20 && data.ema20.length ? data.ema20[data.ema20.length - 1].value : null;
+        const lastE50 = data.ema50 && data.ema50.length ? data.ema50[data.ema50.length - 1].value : null;
+        updateHud(lastBar, showReplayEma ? lastE20 : null, showReplayEma ? lastE50 : null);
+        mt5Chart.subscribeCrosshairMove(param => {
+          if (!param || !param.time) {
+            updateHud(lastBar, showReplayEma ? lastE20 : null, showReplayEma ? lastE50 : null);
+            return;
+          }
+          const b = param.seriesData.get(series);
+          const v20 = ema20Series ? param.seriesData.get(ema20Series)?.value : null;
+          const v50 = ema50Series ? param.seriesData.get(ema50Series)?.value : null;
+          if (b) updateHud(b, v20, v50);
+        });
         mt5Chart.timeScale().fitContent();
       } catch (err) {
         if (legend) legend.textContent = `เกิดข้อผิดพลาดในการโหลดกราฟ: ${err}`;

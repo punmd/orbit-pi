@@ -266,13 +266,7 @@ class MultiBotRunner:
                 if float(rs.get("pnl_r") or 0.0) < 0:
                     sl_key = f"{rs['bot']}:{rs['side']}"
                     self.state.setdefault("sl_cooldown_until", {})[sl_key] = time.time() + 3600
-                icon = "🟢" if rs["pnl_r"] > 0 else "🔴"
-                await send_telegram_trading(
-                    f"{icon} <b>SHADOW CLOSED • {html.escape(str(rs['bot']).upper())}</b>\n"
-                    f"<blockquote><b>Pair:</b> {rs['side']} <b>{rs['symbol']}</b> [<code>{rs['decision']}</code>]\n"
-                    f"<b>Fill:</b> <code>{rs['entry_price']}</code> → <code>{rs['exit_price']}</code>\n"
-                    f"<b>Result:</b> <b>{rs['status']} ({rs['pnl_r']:+.2f}R)</b></blockquote>"
-                )
+                # Shadow outcomes are persisted to trades.sqlite silently (Zero-Noise Telegram)
 
             # Record any filter-blocked shadow candidates (HTF / S&R)
             for bot_key, sig in signals.items():
@@ -490,12 +484,15 @@ class MultiBotRunner:
             "",
             "<b>BOT MATRIX (4 STRATEGIES)</b>",
         ]
+        enabled_map = st.get("enabled_bots") or {}
         for k, label in (
             ("xau_sniper", "XAU Sniper M15"),
             ("xau_scalper", "XAU London M5"),
             ("xau_ny_night", "XAU NY/Night M5"),
             ("usoil_ft", "USOIL FT M5"),
         ):
+            if not enabled_map.get(k, True):
+                continue
             s = sigs.get(k) or {}
             h = ah.get(k) or {}
             dot = "⏸" if h.get("paused") else "🟢"

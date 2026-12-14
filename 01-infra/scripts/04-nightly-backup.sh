@@ -47,24 +47,25 @@ find "${BACKUP_ROOT}" -maxdepth 1 -name 'orbitpi-backup-*.tar.gz' -mtime +7 -del
 SIZE_KB="$(du -k "${ARCHIVE}" | awk '{print $1}')"
 CLOUD_STATUS="Local เท่านั้น (ยังไม่ผูก Rclone gdrive:)"
 
+CLOUD_FAILED=0
 if command -v rclone >/dev/null 2>&1 && rclone listremotes 2>/dev/null | grep -q '^gdrive:'; then
   if rclone copy "${ARCHIVE}" "gdrive:OrbitPi-Backups/" --transfers 1 --quiet; then
     CLOUD_STATUS="ซิงก์ขึ้น Google Drive สำเร็จ ✅"
   else
     CLOUD_STATUS="ซิงก์ Google Drive ล้มเหลว ⚠️ (เก็บ Local ไว้แล้ว)"
+    CLOUD_FAILED=1
   fi
 fi
 
 echo "BACKUP_OK file=$(basename "${ARCHIVE}") size_kb=${SIZE_KB} cloud=${CLOUD_STATUS}"
 
-# Notify Telegram System / Health Topic (Topic 4 — clean BetterStack Ops card)
-if [ -n "${TG_TOKEN}" ] && [ -n "${TG_CHAT}" ]; then
-  MSG="🟢 <b>ORBITPI OPS • NIGHTLY BACKUP</b>
+# Zero-Noise Ops: notify Telegram System Topic (Topic 4) ONLY if cloud sync fails or archive is unexpectedly tiny
+if [ -n "${TG_TOKEN}" ] && [ -n "${TG_CHAT}" ] && { [ "${CLOUD_FAILED}" -eq 1 ] || [ "${SIZE_KB}" -lt 5 ]; }; then
+  MSG="🟡 <b>ORBITPI OPS • BACKUP WARNING</b>
 <i>${DATE_TAG} • 02:00 ICT</i>
 
 <blockquote><b>Archive:</b> <code>$(basename "${ARCHIVE}")</code> (${SIZE_KB} KB)
-<b>Cloud:</b> ${CLOUD_STATUS}
-<b>Retention:</b> 7 days local rolling</blockquote>"
+<b>Status:</b> ${CLOUD_STATUS}</blockquote>"
   curl -sS -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
     --data-urlencode "chat_id=${TG_CHAT}" \
     --data-urlencode "message_thread_id=4" \
