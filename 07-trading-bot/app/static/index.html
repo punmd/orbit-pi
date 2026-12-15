@@ -223,9 +223,7 @@
       <div id="mt5LegendBar" style="display:none; padding:6px 12px; font-size:12px; color:var(--fg2); border-bottom:1px solid var(--border); justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <span id="mt5LegendText">กำลังโหลดกราฟแท่งเทียนจริงจาก cTrader...</span>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="seg-btn active" id="tog-ema" onclick="toggleReplayOverlay('ema')" style="padding:3px 9px;font-size:11px;">EMA 20/50</button>
-          <button type="button" class="seg-btn active" id="tog-sr" onclick="toggleReplayOverlay('sr')" style="padding:3px 9px;font-size:11px;">S/R แนวรับ-ต้าน</button>
-          <button type="button" class="seg-btn" onclick="if(mt5Chart) mt5Chart.timeScale().fitContent()" style="padding:3px 9px;font-size:11px;">รีเซ็ตมุมมอง</button>
+          <button type="button" class="seg-btn" onclick="resetMt5Scale()" style="padding:3px 9px;font-size:11px;">รีเซ็ตสเกล (TradingView)</button>
         </div>
       </div>
       <div class="tv-frame-wrap" style="position:relative;">
@@ -400,10 +398,19 @@
     let mt5Ema50Series = null;
     let mt5RefreshTimer = null;
     let mt5CurrentKey = '';
-    let showReplayEma = true;
-    let showReplaySr = true;
+    let mt5BarCount = 0;
+    let showReplayEma = false;
+    let showReplaySr = false;
     let currentTheme = 'dark';
     let lastRunnerState = null;
+
+    function resetMt5Scale() {
+      if (!mt5Chart || !mt5BarCount) return;
+      // Match TradingView's default ~95 visible bars + right margin
+      const fromIdx = Math.max(0, mt5BarCount - 95);
+      mt5Chart.timeScale().setVisibleLogicalRange({ from: fromIdx, to: mt5BarCount + 8 });
+      mt5Chart.priceScale('right').applyOptions({ autoScale: true });
+    }
 
     function stopMt5AutoRefresh() {
       if (mt5RefreshTimer) {
@@ -518,8 +525,8 @@
             vertLine: { color: isLight ? '#787B86' : '#758696', width: 1, style: 2, labelBackgroundColor: isLight ? '#131722' : '#2A2E39' },
             horzLine: { color: isLight ? '#787B86' : '#758696', width: 1, style: 2, labelBackgroundColor: isLight ? '#131722' : '#2A2E39' },
           },
-          timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 8, borderColor: isLight ? '#E0E3EB' : '#2A2E39' },
-          rightPriceScale: { borderColor: isLight ? '#E0E3EB' : '#2A2E39', scaleMargins: { top: 0.12, bottom: 0.12 } },
+          timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 10, barSpacing: 9, borderColor: isLight ? '#E0E3EB' : '#2A2E39' },
+          rightPriceScale: { borderColor: isLight ? '#E0E3EB' : '#2A2E39', autoScale: true, scaleMargins: { top: 0.08, bottom: 0.08 } },
         });
         const series = mt5Chart.addCandlestickSeries({
           upColor: '#26A69A', downColor: '#EF5350',
@@ -591,7 +598,8 @@
           const v50 = ema50Series ? param.seriesData.get(ema50Series)?.value : null;
           if (b) updateHud(b, v20, v50);
         });
-        mt5Chart.timeScale().fitContent();
+        mt5BarCount = shiftedBars.length;
+        resetMt5Scale();
       } catch (err) {
         if (legend) legend.textContent = `เกิดข้อผิดพลาดในการโหลดกราฟ: ${err}`;
       }
