@@ -616,6 +616,8 @@ def evaluate_usoil_ft_m5(
         return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": "USOIL ATR Spike > 2.0x", "metrics": metrics}
     if m15_adx < 25.0:
         return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": f"M15 ADX {m15_adx:.1f} < 25.0", "metrics": metrics}
+    if adx < 20.0:
+        return {"bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD", "reason": f"M5 ADX {adx:.1f} < 20.0 (แรงส่ง M5 อ่อน)", "metrics": metrics}
 
     sl_dist = 1.3 * atr
     tp_dist = 2.0 * atr
