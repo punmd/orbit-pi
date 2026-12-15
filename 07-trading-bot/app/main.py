@@ -403,7 +403,7 @@ async def api_chart_replay(symbol: str = "XAUUSD", tf: str = "M5", limit: int = 
     ckey = f"{sym}:{tf_u}:{lim}"
     now_t = _time.time()
     cached = _REPLAY_CACHE.get(ckey)
-    if cached and (now_t - cached["ts"]) < 30.0:
+    if cached and (now_t - cached["ts"]) < 10.0:
         return cached["data"]
 
     cli = CTraderClient()
@@ -508,9 +508,9 @@ async def api_chart_replay(symbol: str = "XAUUSD", tf: str = "M5", limit: int = 
                     except Exception:
                         pass
 
-        # Pick latest OPEN trade, or most recent trade on chart for MT5 Entry/SL/TP price lines
+        # Show MT5 Entry/SL/TP horizontal lines ONLY when a trade is actively OPEN (like real MT5)
         open_tr = [t for t in trades_out if t.get("status") == "OPEN"]
-        pick = open_tr[-1] if open_tr else (trades_out[-1] if trades_out else (dict(rows[0]) if rows else None))
+        pick = open_tr[-1] if open_tr else None
         if pick:
             active_lines = {
                 "id": pick["id"],

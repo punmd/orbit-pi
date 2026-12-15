@@ -395,10 +395,31 @@
     let chartTf = '15';
     let chartView = 'tv';
     let mt5Chart = null;
+    let mt5CandleSeries = null;
+    let mt5Ema20Series = null;
+    let mt5Ema50Series = null;
+    let mt5RefreshTimer = null;
+    let mt5CurrentKey = '';
     let showReplayEma = true;
     let showReplaySr = true;
     let currentTheme = 'dark';
     let lastRunnerState = null;
+
+    function stopMt5AutoRefresh() {
+      if (mt5RefreshTimer) {
+        clearInterval(mt5RefreshTimer);
+        mt5RefreshTimer = null;
+      }
+    }
+
+    function startMt5AutoRefresh() {
+      stopMt5AutoRefresh();
+      mt5RefreshTimer = setInterval(() => {
+        if (chartView === 'mt5' && document.visibilityState === 'visible') {
+          renderMt5Replay(true);
+        }
+      }, 15000);
+    }
 
     function toggleReplayOverlay(kind) {
       if (kind === 'ema') {
@@ -421,13 +442,15 @@
       const hud = document.getElementById('tvOhlcHud');
       if (hud) hud.style.display = chartView === 'mt5' ? 'block' : 'none';
       if (chartView === 'mt5') {
-        renderMt5Replay();
+        renderMt5Replay(false);
+        startMt5AutoRefresh();
       } else {
+        stopMt5AutoRefresh();
         renderTradingView();
       }
     }
 
-    async function renderMt5Replay() {
+    async function renderMt5Replay(isSilentTick = false) {
       const container = document.getElementById('mt5_chart_container');
       const legend = document.getElementById('mt5LegendText');
       const hud = document.getElementById('tvOhlcHud');
@@ -438,16 +461,40 @@
       const sym = chartShort === 'USOIL' ? 'USOIL' : 'XAUUSD';
       const tfMap = { '1': 'M1', '3': 'M3', '5': 'M5', '10': 'M10', '15': 'M15', '30': 'M30', '60': 'H1', '240': 'H4', '720': 'H12', 'D': 'D1', 'W': 'W1', 'M': 'MN1', '12M': 'Y1' };
       const tf = tfMap[chartTf] || 'M15';
-      if (legend) legend.textContent = `กำลังดึงแท่งเทียนจริง ${sym} (${tf}) จาก cTrader...`;
+      const reqKey = `${sym}:${tf}:${currentTheme}:${showReplayEma}:${showReplaySr}`;
+      if (!isSilentTick && legend) legend.textContent = `กำลังดึงแท่งเทียนจริง ${sym} (${tf}) จาก cTrader...`;
       try {
         const res = await fetch(`/api/chart/replay?symbol=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}&limit=260`);
         const data = await res.json();
         if (!data.ok || !data.candles || !data.candles.length) {
-          if (legend) legend.textContent = `โหลดกราฟไม่สำเร็จ: ${data.error || 'ไม่มีข้อมูลแท่งเทียน'}`;
+          if (!isSilentTick && legend) legend.textContent = `โหลดกราฟไม่สำเร็จ: ${data.error || 'ไม่มีข้อมูลแท่งเทียน'}`;
           return;
         }
+        const bkkOffset = 7 * 3600;
+        const shiftedBars = data.candles.map(c => ({ ...c, time: c.time + bkkOffset }));
+        const nowStr = new Date().toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+        // Seamless in-place live update (preserves user zoom/pan with zero flicker)
+        if (isSilentTick && mt5Chart && mt5CandleSeries && mt5CurrentKey === reqKey) {
+          mt5CandleSeries.setData(shiftedBars);
+          if (mt5Ema20Series && data.ema20) mt5Ema20Series.setData(data.ema20.map(p => ({ time: p.time + bkkOffset, value: p.value })));
+          if (mt5Ema50Series && data.ema50) mt5Ema50Series.setData(data.ema50.map(p => ({ time: p.time + bkkOffset, value: p.value })));
+          if (data.markers) mt5CandleSeries.setMarkers(data.markers.map(m => ({ ...m, time: m.time + bkkOffset })));
+          if (legend) {
+            if (data.active_lines) {
+              const al = data.active_lines;
+              legend.textContent = `🟢 LIVE ${nowStr} • ${sym} (${tf}) • ${data.trades_plotted} ไม้ • OPEN: ${al.side} ${al.bot} Entry ${al.entry} / SL ${al.sl} / TP ${al.tp}`;
+            } else {
+              legend.textContent = `🟢 LIVE ${nowStr} • ${sym} (${tf}) • ${data.trades_plotted} ไม้บนกราฟ • ไม่มีออเดอร์เปิดอยู่`;
+            }
+          }
+          return;
+        }
+
+        mt5CurrentKey = reqKey;
         container.innerHTML = '';
         if (mt5Chart) { try { mt5Chart.remove(); } catch (_) {} mt5Chart = null; }
+        mt5CandleSeries = null; mt5Ema20Series = null; mt5Ema50Series = null;
         const isLight = currentTheme === 'light';
         if (hud) {
           hud.style.background = isLight ? 'rgba(255,255,255,0.86)' : 'rgba(19,23,34,0.82)';
@@ -479,8 +526,7 @@
           borderUpColor: '#26A69A', borderDownColor: '#EF5350',
           wickUpColor: '#26A69A', wickDownColor: '#EF5350',
         });
-        const bkkOffset = 7 * 3600;
-        const shiftedBars = data.candles.map(c => ({ ...c, time: c.time + bkkOffset }));
+        mt5CandleSeries = series;
         series.setData(shiftedBars);
 
         let ema20Series = null;
@@ -488,10 +534,12 @@
         if (showReplayEma && data.ema20 && data.ema20.length) {
           ema20Series = mt5Chart.addLineSeries({ color: '#F59E0B', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
           ema20Series.setData(data.ema20.map(p => ({ time: p.time + bkkOffset, value: p.value })));
+          mt5Ema20Series = ema20Series;
         }
         if (showReplayEma && data.ema50 && data.ema50.length) {
           ema50Series = mt5Chart.addLineSeries({ color: '#38BDF8', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
           ema50Series.setData(data.ema50.map(p => ({ time: p.time + bkkOffset, value: p.value })));
+          mt5Ema50Series = ema50Series;
         }
         if (showReplaySr && data.sr_levels) {
           if (data.sr_levels.resistance != null) {
@@ -509,9 +557,9 @@
           series.createPriceLine({ price: al.entry, color: '#E88A6B', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `ENTRY ${al.side} (${al.bot})` });
           series.createPriceLine({ price: al.sl, color: '#EF5350', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'SL' });
           series.createPriceLine({ price: al.tp, color: '#26A69A', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'TP' });
-          if (legend) legend.textContent = `🎯 ${sym} (${tf}) • ${data.trades_plotted} ไม้บนกราฟ • ล่าสุด: ${al.side} ${al.bot} [${al.status}] Entry ${al.entry} / SL ${al.sl} / TP ${al.tp}`;
+          if (legend) legend.textContent = `🟢 LIVE ${nowStr} • ${sym} (${tf}) • ${data.trades_plotted} ไม้ • OPEN: ${al.side} ${al.bot} Entry ${al.entry} / SL ${al.sl} / TP ${al.tp}`;
         } else if (legend) {
-          legend.textContent = `🎯 ${sym} (${tf}) • ${data.trades_plotted} ไม้บนกราฟ (เวลาไทย UTC+7)`;
+          legend.textContent = `🟢 LIVE ${nowStr} • ${sym} (${tf}) • ${data.trades_plotted} ไม้บนกราฟ • ไม่มีออเดอร์เปิดอยู่`;
         }
 
         const updateHud = (bar, e20, e50) => {
