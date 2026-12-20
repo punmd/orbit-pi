@@ -181,7 +181,7 @@
     <header class="glass topbar">
       <div>
         <div class="kicker">OrbitPi Quant Engine • ARM64 Native + cTrader Open API</div>
-        <h1 class="serif">Gold & Oil Trading Bot (XAUUSD • USOIL)</h1>
+        <h1 class="serif">Gold Trading Bot (XAUUSD)</h1>
       </div>
       <div class="actions">
         <span class="pill live" id="ctStatusPill">cTrader กำลังตรวจสอบ...</span>
@@ -198,7 +198,6 @@
       <div class="chart-toolbar">
         <div class="seg-group" role="group" aria-label="Symbol selector">
           <button class="seg-btn active" data-sym="XAUUSD" id="sym-XAUUSD" onclick="setChartSymbol('OANDA:XAUUSD', 'XAUUSD')">XAUUSD (ทองคำ)</button>
-          <button class="seg-btn" data-sym="USOIL" id="sym-USOIL" onclick="setChartSymbol('TVC:USOIL', 'USOIL')">USOIL (น้ำมัน WTI)</button>
         </div>
         <div class="seg-group" role="group" aria-label="Timeframe selector" style="flex-wrap:wrap;">
           <button class="seg-btn" data-tf="1" onclick="setChartTf('1')">M1</button>
@@ -378,9 +377,8 @@
   <script>
     const BOT_META = [
       { key: 'xau_sniper', title: 'Bot 1 — XAUUSD Trend Sniper', badge: 'M15 • v4.1 + H4/D1 + Ratchet' },
-      { key: 'xau_scalper', title: 'Bot 2 — XAUUSD London Micro-Scalper', badge: 'M5 • 15:00-19:59 น.' },
-      { key: 'xau_ny_night', title: 'Bot 2b — XAUUSD NY Trend & Night SD', badge: 'M5 • 20:00-06:59 น.' },
-      { key: 'usoil_ft', title: 'Bot 3 — USOIL Follow-Trend (XTIUSD)', badge: 'M5 • M15+H1+H4+D1 + S/R' },
+      { key: 'xau_scalper', title: 'Bot 2 — XAUUSD London Micro-Scalper', badge: 'M5 • 16:00-18:59 น. (BB+M15+H1)' },
+      { key: 'xau_ny_night', title: 'Bot 2b — XAUUSD NY Trend & Night SD', badge: 'M5 • 20:00-06:59 น. (D1+ADX)' },
     ];
 
     let chartSymbol = 'OANDA:XAUUSD';
@@ -706,15 +704,14 @@
         }
       }
       const newsXau = runner.last_news?.XAUUSD;
-      const newsOil = runner.last_news?.USOIL;
-      if (newsXau?.blocked || newsOil?.blocked) {
+      if (newsXau?.blocked) {
         document.getElementById('kpiNews').textContent = 'BLOCKED';
         document.getElementById('kpiNews').style.color = 'var(--red)';
-        document.getElementById('kpiNewsNext').textContent = newsXau?.blocked ? newsXau.reason : newsOil.reason;
+        document.getElementById('kpiNewsNext').textContent = newsXau.reason;
       } else {
         document.getElementById('kpiNews').textContent = 'Clear';
         document.getElementById('kpiNews').style.color = 'var(--green)';
-        const nxt = newsXau?.next_event || newsOil?.next_event;
+        const nxt = newsXau?.next_event;
         document.getElementById('kpiNewsNext').textContent = nxt ? `ข่าวถัดไป: ${nxt.title} (~${nxt.in_min} นาที)` : 'ไม่มีข่าวแรงใกล้เวลาเทรด';
       }
 

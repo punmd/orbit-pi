@@ -170,22 +170,21 @@ class TelegramCommandBot:
             ah = st.get("adaptive_health") or {}
             sigs = st.get("last_signals") or {}
             xau_px = sigs.get("xau_sniper", {}).get("metrics", {}).get("price", "-")
-            oil_px = sigs.get("usoil_ft", {}).get("metrics", {}).get("price", "-")
             bal = f"${float(st['last_balance']):.2f}" if st.get("last_balance") is not None else "-"
             mode_dot = "🟢" if st["auto_mode"] == "AUTO_DEMO" else ("🟡" if st["auto_mode"] == "SCAN_ONLY" else "⚪")
             lines = [
-                f"📊 <b>ORBITPI QUANT SUMMARY</b>",
+                f"📊 <b>ORBITPI GOLD SUMMARY</b>",
                 f"<i>cTrader {cli.host_type.upper()} #{cli.account_id} • {mode_dot} {st['auto_mode']} • {'🌙 SLEEP' if st.get('market_closed') else '☀️ OPEN'}</i>",
                 "",
                 "<blockquote>"
-                f"<b>Balance:</b> <code>{bal}</code>  |  <b>Prices:</b> XAU <code>{xau_px}</code> • OIL <code>{oil_px}</code>\n"
+                f"<b>Balance:</b> <code>{bal}</code>  |  <b>XAUUSD:</b> <code>{xau_px}</code>\n"
                 f"<b>Shadow:</b> <code>{sh['total']}</code> trades • WR <b>{sh['win_rate']}%</b> ({sh['wins']}W/{sh['losses']}L) • PF <b>{sh['profit_factor']}</b> • Net <b>{sh['net_r']:+.2f}R</b>"
                 "</blockquote>",
                 "",
-                "<b>BOT MATRIX</b>",
+                "<b>BOT MATRIX (GOLD ONLY)</b>",
             ]
             enabled_map = st.get("enabled_bots") or {}
-            for k, lbl in (("xau_sniper", "XAU Sniper M15"), ("xau_scalper", "XAU London M5"), ("xau_ny_night", "XAU NY/Night M5"), ("usoil_ft", "USOIL FT M5")):
+            for k, lbl in (("xau_sniper", "XAU Sniper M15"), ("xau_scalper", "XAU London M5"), ("xau_ny_night", "XAU NY/Night M5")):
                 if not enabled_map.get(k, True):
                     continue
                 s = sigs.get(k) or {}
@@ -201,11 +200,11 @@ class TelegramCommandBot:
             return
 
         if cmd == "/scan":
-            await self._reply(chat_id, thread_id, "🔄 กำลังสแกนแท่งเทียนสดจาก cTrader (XAUUSD + USOIL)...")
+            await self._reply(chat_id, thread_id, "🔄 กำลังสแกนแท่งเทียนสดจาก cTrader (XAUUSD)...")
             snap = await self.runner.run_scan_once(execute=False)
             sigs = snap.get("last_signals") or {}
             lines = [f"✅ <b>สแกนตลาดสดเสร็จแล้ว</b> (Balance: <b>${float(snap.get('last_balance') or 0):.2f}</b>)"]
-            for k, lbl in (("xau_sniper", "XAU Sniper"), ("xau_scalper", "XAU London"), ("xau_ny_night", "XAU NY/Night"), ("usoil_ft", "USOIL FT")):
+            for k, lbl in (("xau_sniper", "XAU Sniper"), ("xau_scalper", "XAU London"), ("xau_ny_night", "XAU NY/Night")):
                 s = sigs.get(k) or {}
                 lines.append(f"• {lbl}: <b>{html.escape(str(s.get('signal', 'HOLD')))}</b> — {html.escape(str(s.get('reason', '-')))}")
             await self._reply(chat_id, thread_id, "\n".join(lines))

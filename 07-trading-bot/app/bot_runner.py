@@ -32,7 +32,6 @@ from app.shadow_memory import ShadowMemory
 from app.quant_strategy import (
     compute_ratchet_sl,
     evaluate_candles,
-    evaluate_usoil_ft_m5,
     evaluate_xau_london_scalper_m5,
     evaluate_xau_ny_night_m5,
     to_candles,
@@ -49,7 +48,6 @@ DEFAULT_STATE: Dict[str, Any] = {
         "xau_sniper": True,
         "xau_scalper": True,
         "xau_ny_night": True,
-        "usoil_ft": True,
     },
     "market_closed": False,
     "market_status": "OPEN",
@@ -149,7 +147,7 @@ class MultiBotRunner:
             "enabled_bots": self.state["enabled_bots"],
             "market_closed": bool(self.state.get("market_closed", False)),
             "market_status": self.state.get("market_status", "OPEN"),
-            "adaptive_health": self.adaptive.evaluate_all(["xau_sniper", "xau_scalper", "xau_ny_night", "usoil_ft"]),
+            "adaptive_health": self.adaptive.evaluate_all(["xau_sniper", "xau_scalper", "xau_ny_night"]),
             "last_scan_ts": self.state["last_scan_ts"],
             "last_balance": self.state["last_balance"],
             "open_positions": self.state["open_positions"],
@@ -189,7 +187,7 @@ class MultiBotRunner:
                             await send_telegram_trading(
                                 f"☀️ <b>ตลาดเปิดแล้ว! (จันทร์ 05:00 น.)</b>\n"
                                 f"• OrbitPi Quant Bot ตื่นจาก Weekend Sleep แล้ว (โหมด <b>{mode}</b>)\n"
-                                f"• เริ่มสแกนแท่งเทียนสด <code>XAUUSD</code> + <code>USOIL</code> ทุก 60 วินาที"
+                                f"• เริ่มสแกนแท่งเทียนสด <code>XAUUSD</code> ทุก 60 วินาที"
                             )
                     await self.run_scan_once(execute=(mode == "AUTO_DEMO"))
             except Exception as exc:
@@ -212,16 +210,13 @@ class MultiBotRunner:
             await self.news.sync()
             now_utc = datetime.now(timezone.utc)
             news_xau = self.news.check_blocked("XAUUSD", now_utc)
-            news_oil = self.news.check_blocked("USOIL", now_utc)
-            self.state["last_news"] = {"XAUUSD": news_xau, "USOIL": news_oil}
+            self.state["last_news"] = {"XAUUSD": news_xau}
 
             xau_data = await cli.fetch_candles_multi("XAUUSD", {"M5": 100, "M15": 100, "H1": 70, "H4": 65, "D1": 65})
             if not xau_data.get("ok"):
                 self.state["last_error"] = f"XAUUSD fetch error: {xau_data.get('error')}"
                 self._save_state()
                 return self.snapshot()
-
-            oil_data = await cli.fetch_candles_multi("USOIL", {"M5": 100, "M15": 80, "H1": 70, "H4": 65, "D1": 65})
 
             balance = float(xau_data.get("balance") or 100.0)
             positions: List[Dict[str, Any]] = xau_data.get("positions", [])
@@ -246,25 +241,8 @@ class MultiBotRunner:
                 xau_m5, h4_candles=xau_h4, d1_candles=xau_d1, now_utc=now_utc
             )
 
-            if oil_data.get("ok"):
-                oil_m5 = to_candles(oil_data["candles"].get("M5", []))
-                oil_m15 = to_candles(oil_data["candles"].get("M15", []))
-                oil_h1 = to_candles(oil_data["candles"].get("H1", []))
-                oil_h4 = to_candles(oil_data["candles"].get("H4", []))
-                oil_d1 = to_candles(oil_data["candles"].get("D1", []))
-                signals["usoil_ft"] = evaluate_usoil_ft_m5(
-                    oil_m5, m15_candles=oil_m15, h1_candles=oil_h1, h4_candles=oil_h4, d1_candles=oil_d1, now_utc=now_utc
-                )
-            else:
-                signals["usoil_ft"] = {
-                    "bot": "usoil_ft", "symbol": "USOIL", "tf": "M5", "signal": "HOLD",
-                    "reason": f"USOIL fetch unavailable: {oil_data.get('error')}",
-                }
-
             # Evaluate OPEN Shadow Trades against latest live M5 candles
             candles_for_shadow: Dict[str, List[Any]] = {"XAUUSD": xau_m5}
-            if oil_data.get("ok"):
-                candles_for_shadow["USOIL"] = oil_m5
             resolved_shadows = self.shadow.evaluate_open_shadows(candles_for_shadow)
             for rs in resolved_shadows:
                 if float(rs.get("pnl_r") or 0.0) < 0:
@@ -330,8 +308,8 @@ class MultiBotRunner:
                         new_sl = compute_ratchet_sl(pos["side"], pos["entry_price"], xau_px, pos.get("sl"), xau_atr)
                         if new_sl is not None:
                             await cli.amend_position_sltp(pos["position_id"], stop_loss=new_sl, take_profit=pos.get("tp"))
-                    # Max-Hold 180 min for M5 scalpers & USOIL
-                    if any(k in lbl for k in ("scalper", "ny_night", "usoil")) and pos.get("open_ts"):
+                    # Max-Hold 180 min for M5 scalpers
+                    if any(k in lbl for k in ("scalper", "ny_night")) and pos.get("open_ts"):
                         age_min = (now_ts - int(pos["open_ts"])) / 60.0
                         if age_min >= 180:
                             await cli.close_position(pos["position_id"], pos["volume"])
@@ -350,7 +328,7 @@ class MultiBotRunner:
                     if sig.get("signal") not in ("BUY", "SELL"):
                         continue
                     sym = sig["symbol"]
-                    news_blk = news_oil if sym == "USOIL" else news_xau
+                    news_blk = news_xau
                     if news_blk.get("blocked"):
                         sig["blocked_by"] = news_blk["reason"]
                         self.shadow.record_candidate(
@@ -479,33 +457,30 @@ class MultiBotRunner:
         ah = st.get("adaptive_health") or {}
         sigs = st.get("last_signals") or {}
         xau_px = sigs.get("xau_sniper", {}).get("metrics", {}).get("price", "-")
-        oil_px = sigs.get("usoil_ft", {}).get("metrics", {}).get("price", "-")
         news_xau = (st.get("last_news") or {}).get("XAUUSD", {})
         news_txt = "BLOCKED" if news_xau.get("blocked") else "Clear"
         bal = f"${float(st['last_balance']):.2f}" if st.get("last_balance") is not None else "-"
         mode_dot = "🟢" if st["auto_mode"] == "AUTO_DEMO" else ("🟡" if st["auto_mode"] == "SCAN_ONLY" else "⚪")
-        title = header_override or "📊 <b>ORBITPI QUANT DESK</b>"
+        title = header_override or "📊 <b>ORBITPI GOLD DESK</b>"
         lines = [
             title,
             f"<i>cTrader {cli.host_type.upper()} #{cli.account_id} • {mode_dot} {st['auto_mode']}</i>",
             "",
             "<blockquote>"
             f"<b>Balance:</b> <code>{bal}</code>  |  <b>Open:</b> <code>{len(st.get('open_positions') or [])}</code>\n"
-            f"<b>Prices:</b> XAU <code>{xau_px}</code>  •  USOIL <code>{oil_px}</code>\n"
-            f"<b>News Shield:</b> <b>{news_txt}</b>"
+            f"<b>XAUUSD:</b> <code>{xau_px}</code>  |  <b>News Shield:</b> <b>{news_txt}</b>"
             "</blockquote>",
             "",
             f"<b>SHADOW PERFORMANCE</b> (<code>{sh['total']}</code> total • <code>{sh['closed']}</code> closed)",
             f"<code>WR {sh['win_rate']}% ({sh['wins']}W/{sh['losses']}L)  |  PF {sh['profit_factor']}  |  Net {sh['net_r']:+.2f}R</code>",
             "",
-            "<b>BOT MATRIX (4 STRATEGIES)</b>",
+            "<b>BOT MATRIX (3 GOLD STRATEGIES)</b>",
         ]
         enabled_map = st.get("enabled_bots") or {}
         for k, label in (
             ("xau_sniper", "XAU Sniper M15"),
             ("xau_scalper", "XAU London M5"),
             ("xau_ny_night", "XAU NY/Night M5"),
-            ("usoil_ft", "USOIL FT M5"),
         ):
             if not enabled_map.get(k, True):
                 continue

@@ -79,7 +79,6 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
     from app.ctrader_client import CTraderClient
     from app.quant_strategy import (
         evaluate_candles,
-        evaluate_usoil_ft_m5,
         evaluate_xau_london_scalper_m5,
         evaluate_xau_ny_night_m5,
         to_candles,
@@ -92,23 +91,13 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
     xau_m5  = to_candles(await fetch_or_load_candles(cli, "XAUUSD", "M5",  days_m5, refresh))
     xau_h1  = to_candles(await fetch_or_load_candles(cli, "XAUUSD", "H1",  max(days_m15, 140), refresh))
     xau_h4  = to_candles(await fetch_or_load_candles(cli, "XAUUSD", "H4",  max(days_m15 + 40, 180), refresh))
-    xau_d1  = to_candles(await fetch_or_load_candles(cli, "XAUUSD", "D1",  320, refresh))
-
-    oil_m5  = to_candles(await fetch_or_load_candles(cli, "USOIL", "M5",  days_m5, refresh))
-    oil_m15 = to_candles(await fetch_or_load_candles(cli, "USOIL", "M15", days_m5 + 15, refresh))
-    oil_h1  = to_candles(await fetch_or_load_candles(cli, "USOIL", "H1",  days_m5 + 40, refresh))
-    oil_h4  = to_candles(await fetch_or_load_candles(cli, "USOIL", "H4",  days_m5 + 90, refresh))
-    oil_d1  = to_candles(await fetch_or_load_candles(cli, "USOIL", "D1",  240, refresh))
+    xau_d1  = to_candles(await fetch_or_load_candles(cli, "XAUUSD", "D1",  max(days_m15 + 120, 320), refresh))
 
     t_sim = time.time()
     x_m15_ts = [c.ts + 900 for c in xau_m15]
     x_h1_ts = [c.ts + 3600 for c in xau_h1]
     x_h4_ts = [c.ts + 14400 for c in xau_h4]
     x_d1_ts = [c.ts + 86400 for c in xau_d1]
-    o_m15_ts = [c.ts + 900 for c in oil_m15]
-    o_h1_ts = [c.ts + 3600 for c in oil_h1]
-    o_h4_ts = [c.ts + 14400 for c in oil_h4]
-    o_d1_ts = [c.ts + 86400 for c in oil_d1]
 
     results: Dict[str, Any] = {}
     all_raw: List[Dict[str, Any]] = []
@@ -185,33 +174,6 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
         i += 1
     results["xau_ny_night"] = {"raw": _summarize_trades(b2b), "with_adaptive_guard": _apply_adaptive_replay("xau_ny_night", b2b)}
     all_raw.extend(b2b)
-
-    # 4. USOIL FT M5
-    b3: List[Dict[str, Any]] = []
-    i = 65
-    while i < len(oil_m5) - 2:
-        bar = oil_m5[i]
-        dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
-        if dt.hour in range(7, 21):
-            sig = evaluate_usoil_ft_m5(
-                oil_m5[i - 64: i + 1],
-                m15_candles=_causal_slice(oil_m15, o_m15_ts, bar.ts, 65),
-                h1_candles=_causal_slice(oil_h1, o_h1_ts, bar.ts, 65),
-                h4_candles=_causal_slice(oil_h4, o_h4_ts, bar.ts, 65),
-                d1_candles=_causal_slice(oil_d1, o_d1_ts, bar.ts, 65),
-                now_utc=dt,
-            )
-            if sig.get("signal") in ("BUY", "SELL"):
-                ex_i, st, _, pr = _simulate_trade(
-                    oil_m5, i, sig["signal"], sig["price"], sig["sl"], sig["tp"],
-                    float(sig["metrics"]["atr"]), spread_cost=0.05, max_hold_bars=36, use_ratchet=False,
-                )
-                b3.append({"ts": bar.ts, "side": sig["signal"], "status": st, "pnl_r": pr})
-                i = ex_i + 2
-                continue
-        i += 1
-    results["usoil_ft"] = {"raw": _summarize_trades(b3), "with_adaptive_guard": _apply_adaptive_replay("usoil_ft", b3)}
-    all_raw.extend(b3)
 
     all_raw.sort(key=lambda x: x["ts"])
     report = {

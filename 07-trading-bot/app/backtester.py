@@ -23,7 +23,6 @@ from app.quant_strategy import (
     Candle,
     compute_ratchet_sl,
     evaluate_candles,
-    evaluate_usoil_ft_m5,
     evaluate_xau_london_scalper_m5,
     evaluate_xau_ny_night_m5,
     to_candles,
@@ -157,14 +156,7 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
     xau_m5_r = await cli.fetch_history_chunked("XAUUSD", "M5", days_back=days_m5)
     xau_h1_r = await cli.fetch_history_chunked("XAUUSD", "H1", days_back=max(days_m15, 140))
     xau_h4_r = await cli.fetch_history_chunked("XAUUSD", "H4", days_back=max(days_m15 + 40, 180))
-    xau_d1_r = await cli.fetch_history_chunked("XAUUSD", "D1", days_back=320)
-
-    # Fetch USOIL history
-    oil_m5_r = await cli.fetch_history_chunked("USOIL", "M5", days_back=days_m5)
-    oil_m15_r = await cli.fetch_history_chunked("USOIL", "M15", days_back=days_m5 + 15)
-    oil_h1_r = await cli.fetch_history_chunked("USOIL", "H1", days_back=days_m5 + 40)
-    oil_h4_r = await cli.fetch_history_chunked("USOIL", "H4", days_back=days_m5 + 90)
-    oil_d1_r = await cli.fetch_history_chunked("USOIL", "D1", days_back=240)
+    xau_d1_r = await cli.fetch_history_chunked("XAUUSD", "D1", days_back=max(days_m15 + 120, 320))
 
     xau_m15 = to_candles(xau_m15_r.get("candles", []))
     xau_m5 = to_candles(xau_m5_r.get("candles", []))
@@ -172,22 +164,11 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
     xau_h4 = to_candles(xau_h4_r.get("candles", []))
     xau_d1 = to_candles(xau_d1_r.get("candles", []))
 
-    oil_m5 = to_candles(oil_m5_r.get("candles", []))
-    oil_m15 = to_candles(oil_m15_r.get("candles", []))
-    oil_h1 = to_candles(oil_h1_r.get("candles", []))
-    oil_h4 = to_candles(oil_h4_r.get("candles", []))
-    oil_d1 = to_candles(oil_d1_r.get("candles", []))
-
     # Precompute close timestamps for strictly causal HTF slicing
     x_m15_ts = [c.ts + 900 for c in xau_m15]
     x_h1_ts = [c.ts + 3600 for c in xau_h1]
     x_h4_ts = [c.ts + 14400 for c in xau_h4]
     x_d1_ts = [c.ts + 86400 for c in xau_d1]
-
-    o_m15_ts = [c.ts + 900 for c in oil_m15]
-    o_h1_ts = [c.ts + 3600 for c in oil_h1]
-    o_h4_ts = [c.ts + 14400 for c in oil_h4]
-    o_d1_ts = [c.ts + 86400 for c in oil_d1]
 
     results: Dict[str, Any] = {}
 
@@ -269,37 +250,7 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
         "with_adaptive_guard": _apply_adaptive_replay("xau_ny_night", b2b_trades),
     }
 
-    # 4. Bot 3 — USOIL Follow-Trend (M5)
-    b3_trades: List[Dict[str, Any]] = []
-    next_i = 65
-    while next_i < len(oil_m5) - 2:
-        bar = oil_m5[next_i]
-        dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
-        if dt.hour in range(7, 21):
-            m15_sl = _causal_slice(oil_m15, o_m15_ts, bar.ts, 65)
-            h1_sl = _causal_slice(oil_h1, o_h1_ts, bar.ts, 65)
-            h4_sl = _causal_slice(oil_h4, o_h4_ts, bar.ts, 65)
-            d1_sl = _causal_slice(oil_d1, o_d1_ts, bar.ts, 65)
-            sig = evaluate_usoil_ft_m5(
-                oil_m5[next_i - 64: next_i + 1],
-                m15_candles=m15_sl, h1_candles=h1_sl, h4_candles=h4_sl, d1_candles=d1_sl, now_utc=dt,
-            )
-            if sig.get("signal") in ("BUY", "SELL"):
-                ex_i, st, ex_p, pr = _simulate_trade(
-                    oil_m5, next_i, sig["signal"], sig["price"], sig["sl"], sig["tp"],
-                    float(sig["metrics"]["atr"]), spread_cost=0.04, max_hold_bars=36, use_ratchet=False,
-                )
-                b3_trades.append({"ts": bar.ts, "side": sig["signal"], "status": st, "pnl_r": pr})
-                next_i = ex_i + 2
-                continue
-        next_i += 1
-    results["usoil_ft"] = {
-        "symbol": "USOIL", "tf": "M5", "bars": len(oil_m5),
-        "raw": _summarize_trades(b3_trades),
-        "with_adaptive_guard": _apply_adaptive_replay("usoil_ft", b3_trades),
-    }
-
-    all_raw = b1_trades + b2_trades + b2b_trades + b3_trades
+    all_raw = b1_trades + b2_trades + b2b_trades
     all_raw.sort(key=lambda x: x["ts"])
 
     report = {
