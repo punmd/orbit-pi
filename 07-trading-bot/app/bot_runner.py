@@ -288,6 +288,7 @@ class MultiBotRunner:
                         reason=sc["reason"],
                         metrics=sig.get("metrics"),
                         max_hold_min=sc.get("max_hold_min", 180),
+                        dedup_minutes=60,
                     )
                 elif sig.get("signal") in ("BUY", "SELL") and not execute:
                     # Enforce identical trade discipline in SCAN_ONLY as AUTO_DEMO
