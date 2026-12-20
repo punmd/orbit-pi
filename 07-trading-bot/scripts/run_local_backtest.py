@@ -74,6 +74,73 @@ async def fetch_or_load_candles(cli: Any, symbol: str, tf: str, days_back: int, 
     return bars
 
 
+def _build_scorecard(
+    trades: List[Dict[str, Any]],
+    oos_start_ts: int,
+    summarize_fn: Any,
+    stress_trades: List[Dict[str, Any]] | None = None,
+) -> Dict[str, Any]:
+    """Anti-overfitting quant validation scorecard (EV, RF, MaxConsecL, Half-Year, OOS30, Spread+50%)."""
+    full = summarize_fn(trades)
+    oos = summarize_fn([t for t in trades if t["ts"] >= oos_start_ts])
+    stress = summarize_fn(stress_trades) if stress_trades is not None else full
+
+    n = int(full["trades"])
+    ev_r = round(float(full["net_r"]) / n, 3) if n > 0 else 0.0
+    oos_ev_r = round(float(oos["net_r"]) / int(oos["trades"]), 3) if int(oos["trades"]) > 0 else 0.0
+    stress_ev_r = round(float(stress["net_r"]) / int(stress["trades"]), 3) if int(stress["trades"]) > 0 else 0.0
+    max_dd = float(full["max_dd_r"])
+    rf = round(float(full["net_r"]) / max_dd, 2) if max_dd > 0 else (99.0 if float(full["net_r"]) > 0 else 0.0)
+
+    max_cl = cur_cl = 0
+    hy_buckets: Dict[str, float] = {}
+    for t in sorted(trades, key=lambda x: x["ts"]):
+        pr = float(t["pnl_r"])
+        if pr < 0:
+            cur_cl += 1
+            if cur_cl > max_cl:
+                max_cl = cur_cl
+        elif pr > 0:
+            cur_cl = 0
+        dt = datetime.fromtimestamp(t["ts"], tz=timezone.utc)
+        hy = f"{dt.year}-H{1 if dt.month <= 6 else 2}"
+        hy_buckets[hy] = round(hy_buckets.get(hy, 0.0) + pr, 2)
+
+    hy_pos = sum(1 for v in hy_buckets.values() if v > 0)
+    hy_tot = len(hy_buckets)
+    hy_ratio = (hy_pos / hy_tot) if hy_tot > 0 else 0.0
+    passed = (ev_r > 0) and (oos_ev_r > 0) and (stress_ev_r > 0) and (hy_ratio >= 0.60) and (n >= 50)
+
+    return {
+        "ev_r": ev_r,
+        "recovery_factor": rf,
+        "max_consec_losses": max_cl,
+        "half_year_positive": f"{hy_pos}/{hy_tot}",
+        "half_year_net_r": hy_buckets,
+        "oos30": {**oos, "ev_r": oos_ev_r},
+        "spread_stress_50pct": {**stress, "ev_r": stress_ev_r},
+        "gate_pass": passed,
+    }
+
+
+def _simulate_stress_list(
+    bars: List[Any],
+    entries: List[Dict[str, Any]],
+    simulate_fn: Any,
+    spread_cost: float,
+    max_hold_bars: int,
+    use_ratchet: bool,
+) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for e in entries:
+        _, st, _, pr = simulate_fn(
+            bars, e["entry_i"], e["side"], e["price"], e["sl"], e["tp"],
+            e["atr"], spread_cost=spread_cost, max_hold_bars=max_hold_bars, use_ratchet=use_ratchet,
+        )
+        out.append({"ts": e["ts"], "side": e["side"], "status": st, "pnl_r": pr})
+    return out
+
+
 async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
     from app.backtester import _apply_adaptive_replay, _causal_slice, _simulate_trade, _summarize_trades
     from app.ctrader_client import CTraderClient
@@ -101,9 +168,13 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
 
     results: Dict[str, Any] = {}
     all_raw: List[Dict[str, Any]] = []
+    all_stress: List[Dict[str, Any]] = []
+    m15_oos_ts = xau_m15[int(len(xau_m15) * 0.7)].ts if xau_m15 else 0
+    m5_oos_ts = xau_m5[int(len(xau_m5) * 0.7)].ts if xau_m5 else 0
 
     # 1. XAU Sniper M15
     b1: List[Dict[str, Any]] = []
+    b1_ent: List[Dict[str, Any]] = []
     i = 65
     while i < len(xau_m15) - 2:
         bar = xau_m15[i]
@@ -119,14 +190,22 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
                 float(sig["metrics"]["atr"]), spread_cost=0.25, max_hold_bars=96, use_ratchet=True,
             )
             b1.append({"ts": bar.ts, "side": sig["signal"], "status": st, "pnl_r": pr})
+            b1_ent.append({"entry_i": i, "ts": bar.ts, "side": sig["signal"], "price": sig["price"], "sl": sig["sl"], "tp": sig["tp"], "atr": float(sig["metrics"]["atr"])})
             i = ex_i + 2
         else:
             i += 1
-    results["xau_sniper"] = {"raw": _summarize_trades(b1), "with_adaptive_guard": _apply_adaptive_replay("xau_sniper", b1)}
+    b1_stress = _simulate_stress_list(xau_m15, b1_ent, _simulate_trade, 0.375, 96, True)
+    results["xau_sniper"] = {
+        "raw": _summarize_trades(b1),
+        "with_adaptive_guard": _apply_adaptive_replay("xau_sniper", b1),
+        "scorecard": _build_scorecard(b1, m15_oos_ts, _summarize_trades, b1_stress),
+    }
     all_raw.extend(b1)
+    all_stress.extend(b1_stress)
 
     # 2. XAU London Scalper M5 (Phase 4: 09-11 UTC)
     b2: List[Dict[str, Any]] = []
+    b2_ent: List[Dict[str, Any]] = []
     i = 65
     while i < len(xau_m5) - 2:
         bar = xau_m5[i]
@@ -144,14 +223,22 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
                     float(sig["metrics"]["atr"]), spread_cost=0.25, max_hold_bars=36, use_ratchet=False,
                 )
                 b2.append({"ts": bar.ts, "side": sig["signal"], "status": st, "pnl_r": pr})
+                b2_ent.append({"entry_i": i, "ts": bar.ts, "side": sig["signal"], "price": sig["price"], "sl": sig["sl"], "tp": sig["tp"], "atr": float(sig["metrics"]["atr"])})
                 i = ex_i + 2
                 continue
         i += 1
-    results["xau_scalper"] = {"raw": _summarize_trades(b2), "with_adaptive_guard": _apply_adaptive_replay("xau_scalper", b2)}
+    b2_stress = _simulate_stress_list(xau_m5, b2_ent, _simulate_trade, 0.375, 36, False)
+    results["xau_scalper"] = {
+        "raw": _summarize_trades(b2),
+        "with_adaptive_guard": _apply_adaptive_replay("xau_scalper", b2),
+        "scorecard": _build_scorecard(b2, m5_oos_ts, _summarize_trades, b2_stress),
+    }
     all_raw.extend(b2)
+    all_stress.extend(b2_stress)
 
-    # 3. XAU NY/Night M5 (Phase 4 Pruned Hours)
+    # 3. XAU NY/Night M5 (Phase 4 Pruned Hours + Upgraded Night SD 20/21/23 UTC)
     b2b: List[Dict[str, Any]] = []
+    b2b_ent: List[Dict[str, Any]] = []
     i = 65
     while i < len(xau_m5) - 2:
         bar = xau_m5[i]
@@ -169,19 +256,28 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
                     float(sig["metrics"]["atr"]), spread_cost=0.25, max_hold_bars=36, use_ratchet=False,
                 )
                 b2b.append({"ts": bar.ts, "side": sig["signal"], "status": st, "pnl_r": pr})
+                b2b_ent.append({"entry_i": i, "ts": bar.ts, "side": sig["signal"], "price": sig["price"], "sl": sig["sl"], "tp": sig["tp"], "atr": float(sig["metrics"]["atr"])})
                 i = ex_i + 2
                 continue
         i += 1
-    results["xau_ny_night"] = {"raw": _summarize_trades(b2b), "with_adaptive_guard": _apply_adaptive_replay("xau_ny_night", b2b)}
+    b2b_stress = _simulate_stress_list(xau_m5, b2b_ent, _simulate_trade, 0.375, 36, False)
+    results["xau_ny_night"] = {
+        "raw": _summarize_trades(b2b),
+        "with_adaptive_guard": _apply_adaptive_replay("xau_ny_night", b2b),
+        "scorecard": _build_scorecard(b2b, m5_oos_ts, _summarize_trades, b2b_stress),
+    }
     all_raw.extend(b2b)
+    all_stress.extend(b2b_stress)
 
     all_raw.sort(key=lambda x: x["ts"])
+    all_stress.sort(key=lambda x: x["ts"])
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "total_sec": round(time.time() - t0, 2),
         "sim_only_sec": round(time.time() - t_sim, 2),
         "window_days": {"M15": days_m15, "M5": days_m5},
         "portfolio_raw": _summarize_trades(all_raw),
+        "portfolio_scorecard": _build_scorecard(all_raw, m5_oos_ts, _summarize_trades, all_stress),
         "bots": results,
     }
     (CACHE_DIR / "backtest_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -201,10 +297,22 @@ def main() -> None:
     print("\n=== ORBITPI LAPTOP BACKTEST LAB RESULT ===")
     print(f"Total: {rep['total_sec']}s | Simulation-only: {rep['sim_only_sec']}s | Window: M15={args.days_m15}d, M5={args.days_m5}d")
     p = rep["portfolio_raw"]
-    print(f"PORTFOLIO: {p['trades']} trades | WR {p['win_rate']}% | PF {p['profit_factor']} | Net {p['net_r']:+.2f}R | MaxDD {p['max_dd_r']}R")
+    ps = rep["portfolio_scorecard"]
+    print(
+        f"PORTFOLIO: {p['trades']}t | WR {p['win_rate']}% | PF {p['profit_factor']} | Net {p['net_r']:+.2f}R "
+        f"| MaxDD {p['max_dd_r']}R | EV {ps['ev_r']:+.3f}R/t | RF {ps['recovery_factor']} | MaxCL {ps['max_consec_losses']} "
+        f"| HY {ps['half_year_positive']} | OOS30 {ps['oos30']['net_r']:+.2f}R (EV {ps['oos30']['ev_r']:+.3f}) "
+        f"| Sp+50% {ps['spread_stress_50pct']['net_r']:+.2f}R | [{'PASS' if ps['gate_pass'] else 'FAIL'}]"
+    )
     for k, v in rep["bots"].items():
         r = v["raw"]
-        print(f"  - {k:13s}: {r['trades']:3d} trades | WR {r['win_rate']:5.1f}% | PF {r['profit_factor']:4.2f} | Net {r['net_r']:+7.2f}R | MaxDD {r['max_dd_r']:5.2f}R")
+        sc = v["scorecard"]
+        print(
+            f"  - {k:13s}: {r['trades']:3d}t | WR {r['win_rate']:5.1f}% | PF {r['profit_factor']:4.2f} | Net {r['net_r']:+7.2f}R "
+            f"| DD {r['max_dd_r']:5.2f}R | EV {sc['ev_r']:+.3f} | RF {sc['recovery_factor']:4.2f} | CL {sc['max_consec_losses']:2d} "
+            f"| HY {sc['half_year_positive']} | OOS {sc['oos30']['net_r']:+6.2f}R | Sp+50% {sc['spread_stress_50pct']['net_r']:+6.2f}R "
+            f"| [{'PASS' if sc['gate_pass'] else 'FAIL'}]"
+        )
 
 
 if __name__ == "__main__":
