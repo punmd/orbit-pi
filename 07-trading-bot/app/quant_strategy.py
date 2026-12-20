@@ -455,18 +455,54 @@ def evaluate_xau_london_scalper_m5(
 
     htf_bull = (h1_dir > 0) and (m15_dir > 0)
     htf_bear = (h1_dir < 0) and (m15_dir < 0)
+    sgn = 0
+    side_s = ""
     if htf_bull and (bar.low <= bb_lo or rsi <= 36.0) and sk < 30.0 and sk > sd and bar.close > bar.open:
+        sgn, side_s = 1, "BUY"
+    elif htf_bear and (bar.high >= bb_up or rsi >= 64.0) and sk > 70.0 and sk < sd and bar.close < bar.open:
+        sgn, side_s = -1, "SELL"
+
+    if sgn != 0:
+        sl_p = round(price - sgn * sl_dist, 2)
+        tp_p = round(price + sgn * tp_dist, 2)
+        # Walk-Forward Stump AI Gatekeeper v2 (depth=1, leaves=2, 12-feat, verified Strict Rolling OOS)
+        rng = max(0.01, bar.high - bar.low)
+        body_r = abs(bar.close - bar.open) / rng
+        lw = (min(bar.open, bar.close) - bar.low) / rng
+        uw = (bar.high - max(bar.open, bar.close)) / rng
+        wick_r = lw if sgn > 0 else uw
+        h1_c = [c.close for c in h1_candles] if h1_candles else [bar.close]
+        m15_c = [c.close for c in m15_candles] if m15_candles else [bar.close]
+        h1_gap = (_ema_series(h1_c, 20)[-1] - _ema_series(h1_c, 50)[-1]) * sgn / max(atr, 1e-6)
+        m15_gap = (_ema_series(m15_c, 20)[-1] - _ema_series(m15_c, 50)[-1]) * sgn / max(atr, 1e-6)
+        sc_feats = [
+            float(adx),
+            float(rsi if sgn > 0 else 100.0 - rsi),
+            float(sk if sgn > 0 else 100.0 - sk),
+            float((sk - sd) * sgn),
+            float(atr / max(atr_ma, 1e-6)),
+            float(body_r),
+            float(wick_r),
+            float(dt.hour),
+            float(dt.weekday()),
+            float(sgn),
+            float(h1_gap),
+            float(m15_gap),
+        ]
+        ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("scalper_gatekeeper_v2", sc_feats, threshold_override=0.46)
+        metrics["ai_prob"] = round(ai_prob * 100.0, 1)
+        if not ai_ok:
+            ai_reason = f"Scalper AI v2 สกัด ({ai_prob*100:.1f}% < {ai_thr*100:.0f}%)"
+            return {
+                "bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD",
+                "reason": ai_reason, "metrics": metrics,
+                "shadow_candidate": {"side": side_s, "price": round(price, 2), "sl": sl_p, "tp": tp_p, "lot": 0.01, "decision": "BLOCKED_AI", "reason": ai_reason, "max_hold_min": 180},
+            }
+        cmp_op = ">" if sgn > 0 else "<"
         return {
-            "bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "BUY",
-            "reason": f"London Micro-Pullback BUY (RSI {rsi:.1f}, Stoch {sk:.0f}>{sd:.0f}, BB/M15+H1)",
-            "price": round(price, 2), "sl": round(price - sl_dist, 2), "tp": round(price + tp_dist, 2),
-            "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
-        }
-    if htf_bear and (bar.high >= bb_up or rsi >= 64.0) and sk > 70.0 and sk < sd and bar.close < bar.open:
-        return {
-            "bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "SELL",
-            "reason": f"London Micro-Pullback SELL (RSI {rsi:.1f}, Stoch {sk:.0f}<{sd:.0f}, BB/M15+H1)",
-            "price": round(price, 2), "sl": round(price + sl_dist, 2), "tp": round(price - tp_dist, 2),
+            "bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": side_s,
+            "reason": f"London Micro-Pullback {side_s} (RSI {rsi:.1f}, Stoch {sk:.0f}{cmp_op}{sd:.0f}, AI {ai_prob*100:.0f}%)",
+            "price": round(price, 2), "sl": sl_p, "tp": tp_p,
             "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
         }
     return {"bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "รอจังหวะย่อตัว (Pullback) ช่วง London", "metrics": metrics}
