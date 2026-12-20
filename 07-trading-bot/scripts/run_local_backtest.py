@@ -101,6 +101,7 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
     oil_d1  = to_candles(await fetch_or_load_candles(cli, "USOIL", "D1",  240, refresh))
 
     t_sim = time.time()
+    x_m15_ts = [c.ts + 900 for c in xau_m15]
     x_h1_ts = [c.ts + 3600 for c in xau_h1]
     x_h4_ts = [c.ts + 14400 for c in xau_h4]
     x_d1_ts = [c.ts + 86400 for c in xau_d1]
@@ -143,7 +144,10 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
         dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
         if dt.hour in (9, 10, 11):
             sig = evaluate_xau_london_scalper_m5(
-                xau_m5[i - 64: i + 1], h1_candles=_causal_slice(xau_h1, x_h1_ts, bar.ts, 65), now_utc=dt
+                xau_m5[i - 64: i + 1],
+                h1_candles=_causal_slice(xau_h1, x_h1_ts, bar.ts, 65),
+                m15_candles=_causal_slice(xau_m15, x_m15_ts, bar.ts, 65),
+                now_utc=dt,
             )
             if sig.get("signal") in ("BUY", "SELL"):
                 ex_i, st, _, pr = _simulate_trade(
@@ -163,9 +167,12 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
     while i < len(xau_m5) - 2:
         bar = xau_m5[i]
         dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
-        if dt.hour in (13, 15, 16, 17, 18, 19, 20):
+        if dt.hour in (13, 15, 16, 17, 18, 19, 20, 21, 23):
             sig = evaluate_xau_ny_night_m5(
-                xau_m5[i - 64: i + 1], h4_candles=_causal_slice(xau_h4, x_h4_ts, bar.ts, 65), now_utc=dt
+                xau_m5[i - 64: i + 1],
+                h4_candles=_causal_slice(xau_h4, x_h4_ts, bar.ts, 65),
+                d1_candles=_causal_slice(xau_d1, x_d1_ts, bar.ts, 65),
+                now_utc=dt,
             )
             if sig.get("signal") in ("BUY", "SELL"):
                 ex_i, st, _, pr = _simulate_trade(

@@ -179,6 +179,7 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
     oil_d1 = to_candles(oil_d1_r.get("candles", []))
 
     # Precompute close timestamps for strictly causal HTF slicing
+    x_m15_ts = [c.ts + 900 for c in xau_m15]
     x_h1_ts = [c.ts + 3600 for c in xau_h1]
     x_h4_ts = [c.ts + 14400 for c in xau_h4]
     x_d1_ts = [c.ts + 86400 for c in xau_d1]
@@ -222,7 +223,10 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
         dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
         if dt.hour in (9, 10, 11):
             h1_sl = _causal_slice(xau_h1, x_h1_ts, bar.ts, 65)
-            sig = evaluate_xau_london_scalper_m5(xau_m5[next_i - 64: next_i + 1], h1_candles=h1_sl, now_utc=dt)
+            m15_sl = _causal_slice(xau_m15, x_m15_ts, bar.ts, 65)
+            sig = evaluate_xau_london_scalper_m5(
+                xau_m5[next_i - 64: next_i + 1], h1_candles=h1_sl, m15_candles=m15_sl, now_utc=dt
+            )
             if sig.get("signal") in ("BUY", "SELL"):
                 ex_i, st, ex_p, pr = _simulate_trade(
                     xau_m5, next_i, sig["signal"], sig["price"], sig["sl"], sig["tp"],
@@ -244,9 +248,12 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
     while next_i < len(xau_m5) - 2:
         bar = xau_m5[next_i]
         dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
-        if dt.hour in (13, 15, 16, 17, 18, 19, 20):
+        if dt.hour in (13, 15, 16, 17, 18, 19, 20, 21, 23):
             h4_sl = _causal_slice(xau_h4, x_h4_ts, bar.ts, 65)
-            sig = evaluate_xau_ny_night_m5(xau_m5[next_i - 64: next_i + 1], h4_candles=h4_sl, now_utc=dt)
+            d1_sl = _causal_slice(xau_d1, x_d1_ts, bar.ts, 65)
+            sig = evaluate_xau_ny_night_m5(
+                xau_m5[next_i - 64: next_i + 1], h4_candles=h4_sl, d1_candles=d1_sl, now_utc=dt
+            )
             if sig.get("signal") in ("BUY", "SELL"):
                 ex_i, st, ex_p, pr = _simulate_trade(
                     xau_m5, next_i, sig["signal"], sig["price"], sig["sl"], sig["tp"],

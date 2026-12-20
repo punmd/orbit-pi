@@ -239,8 +239,12 @@ class MultiBotRunner:
             signals["xau_sniper"] = evaluate_candles(
                 xau_m15, equity_usd=balance, max_lot=0.10, now_utc=now_utc, h4_candles=xau_h4, d1_candles=xau_d1
             )
-            signals["xau_scalper"] = evaluate_xau_london_scalper_m5(xau_m5, h1_candles=xau_h1, now_utc=now_utc)
-            signals["xau_ny_night"] = evaluate_xau_ny_night_m5(xau_m5, h4_candles=xau_h4, now_utc=now_utc)
+            signals["xau_scalper"] = evaluate_xau_london_scalper_m5(
+                xau_m5, h1_candles=xau_h1, m15_candles=xau_m15, now_utc=now_utc
+            )
+            signals["xau_ny_night"] = evaluate_xau_ny_night_m5(
+                xau_m5, h4_candles=xau_h4, d1_candles=xau_d1, now_utc=now_utc
+            )
 
             if oil_data.get("ok"):
                 oil_m5 = to_candles(oil_data["candles"].get("M5", []))

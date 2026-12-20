@@ -16,6 +16,7 @@ credentials.json
 token.json
 ctrader_tokens.json
 .local_cache/
+_legacy_trading_backup/
 Data.txt
 cookies*.txt
 downloads/
