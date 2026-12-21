@@ -1448,12 +1448,43 @@ async function copyDownloadsPath() {
   }
 }
 
+function detectClientPlatform(rawUrl) {
+  const s = (rawUrl || '').trim().toLowerCase();
+  if (!/^https?:\/\//i.test(s)) return null;
+  if (/\.(?:m3u8|mpd)(?:[?#]|$)/i.test(s)) return 'other';
+  let host = s;
+  try {
+    host = new URL(rawUrl).hostname.toLowerCase();
+  } catch (_) {
+    // Fallback to raw string match
+  }
+  if (host.includes('youtube.com') || host.includes('youtu.be')) return 'youtube';
+  if (host.includes('tiktok.com') || host.includes('tiktokcdn') || host.includes('tiktokv.com') || host.includes('tikwm.com')) return 'tiktok';
+  if (host.includes('instagram.com') || host.includes('instagr.am') || host.includes('cdninstagram.com') || host.includes('instagram.')) return 'instagram';
+  if (host.includes('facebook.com') || host.includes('fb.watch') || host.includes('fb.com')) return 'facebook';
+  return 'other';
+}
+
+function autoSelectPlatformFromUrl(rawUrl) {
+  const detected = detectClientPlatform(rawUrl);
+  if (detected && detected !== selectedSourcePlatform) {
+    selectSourcePlatform(detected, false);
+    const labelMap = {
+      youtube: 'YouTube',
+      tiktok: 'TikTok',
+      instagram: 'Instagram',
+      facebook: 'Facebook',
+      other: 'เว็บทั่วไป (Other)',
+    };
+    showToast(`ตรวจพบลิงก์ ${labelMap[detected] || detected} — สลับแพลตฟอร์มให้อัตโนมัติแล้ว`);
+  }
+  return detected;
+}
+
 function handleSinglePastedUrl(rawUrl) {
   if (!/^https?:\/\//i.test(rawUrl)) return;
+  autoSelectPlatformFromUrl(rawUrl);
   if (/\.(?:m3u8|mpd)(?:[?#]|$)/i.test(rawUrl)) {
-    if (selectedSourcePlatform !== 'other') {
-      selectSourcePlatform('other', false);
-    }
     showToast('วางลิงก์สตรีม .m3u8 แล้ว — กด "โหลดตรง (.m3u8)" (หรือใส่ Referer ต้นทางก่อนโหลด) ได้เลยครับ');
     return;
   }
@@ -2507,6 +2538,18 @@ document.addEventListener('DOMContentLoaded', () => {
           handleSinglePastedUrl(lines[0]);
         }
       }, 60);
+    });
+
+    // Auto-detect platform when typing or editing a single URL
+    let autoDetectTimer = null;
+    urlInput.addEventListener('input', () => {
+      clearTimeout(autoDetectTimer);
+      autoDetectTimer = setTimeout(() => {
+        const lines = urlInput.value.trim().split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
+        if (lines.length === 1 && /^https?:\/\//i.test(lines[0])) {
+          autoSelectPlatformFromUrl(lines[0]);
+        }
+      }, 220);
     });
 
     // Pressing Enter (without Shift) triggers Search & Preview
