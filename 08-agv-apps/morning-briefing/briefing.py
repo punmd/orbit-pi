@@ -628,14 +628,97 @@ _SILENT_MP3_FRAME = bytes.fromhex("fff364c4") + b"\x00" * 140
 _MP3_BYTES_PER_SEC = 6000.0
 
 
+def _synthesize_gemini_tts(
+    chapters: List[Dict[str, Any]],
+    wav_path: Path,
+) -> tuple[bool, float, List[Dict[str, Any]]]:
+    """Primary TTS: Gemini 2.5 Flash Preview TTS (natural human-like Thai news anchor, 1 call)."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key or not chapters:
+        return False, 0.0, chapters
+
+    import base64
+    import io
+    import wave
+
+    model = os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts").strip() or "gemini-2.5-flash-preview-tts"
+    voice = os.getenv("GEMINI_TTS_VOICE", "Charon").strip() or "Charon"
+    style = (
+        "อ่านข่าวต่อไปนี้เป็นภาษาไทยแบบผู้ประกาศข่าวทีวีมืออาชีพ "
+        "น้ำเสียงธรรมชาติ ชัดถ้อยชัดคำ เป็นกันเอง มีจังหวะหยุดหายใจระหว่างหัวข้ออย่างพอดี "
+        "ห้ามอ่านเครื่องหมายหรือข้อความกำกับ ให้อ่านเฉพาะเนื้อหาข่าว:\n\n"
+    )
+    texts = [(ch.get("text") or "").strip() for ch in chapters if (ch.get("text") or "").strip()]
+    if not texts:
+        return False, 0.0, chapters
+    full_prompt = style + "\n\n".join(texts)
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    payload = {
+        "contents": [{"parts": [{"text": full_prompt}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
+        },
+    }
+    try:
+        r = requests.post(url, json=payload, timeout=90)
+        if not r.ok:
+            print(f"[WARN] Gemini TTS HTTP {r.status_code}: {r.text[:180]}")
+            return False, 0.0, chapters
+        part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
+        pcm = base64.b64decode(part["data"])
+        if len(pcm) < 4800:
+            return False, 0.0, chapters
+
+        sample_rate = 24000
+        mime = str(part.get("mimeType") or "")
+        m_rate = re.search(r"rate=(\d+)", mime)
+        if m_rate:
+            sample_rate = int(m_rate.group(1))
+
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sample_rate)
+            wf.writeframes(pcm)
+
+        tmp = wav_path.with_suffix(".wav.tmp")
+        tmp.write_bytes(buf.getvalue())
+        tmp.replace(wav_path)
+        total_sec = round(len(pcm) / float(sample_rate * 2), 1)
+
+        # Estimate chapter start/end proportionally by text length for seamless chapter jump pills
+        lens = [max(1, len((ch.get("text") or "").strip())) for ch in chapters]
+        total_chars = float(sum(lens))
+        cur = 0.0
+        timed: List[Dict[str, Any]] = []
+        for ch, ln in zip(chapters, lens):
+            dur_ch = total_sec * (ln / total_chars)
+            timed.append({**ch, "start_sec": round(cur, 2), "end_sec": round(cur + dur_ch, 2)})
+            cur += dur_ch
+        print(f"[OK] Synthesized Gemini TTS Broadcast: {wav_path} ({model}/{voice}, {total_sec}s, {len(timed)} chapters)")
+        return True, total_sec, timed
+    except Exception as exc:
+        print(f"[WARN] Gemini TTS failed (falling back to edge-tts): {exc}")
+        return False, 0.0, chapters
+
+
 def synthesize_audio_chapters(
     chapters: List[Dict[str, Any]],
     out_path: Path,
 ) -> tuple[bool, float, List[Dict[str, Any]]]:
-    """Synthesize natural paced Thai broadcast MP3 with 650ms breath pauses & chapter timings."""
+    """Synthesize natural Thai broadcast audio: Gemini TTS primary -> edge-tts PremwadeeNeural fallback."""
     if not chapters:
         return False, 0.0, chapters
-    voice = os.getenv("TTS_VOICE", "th-TH-NiwatNeural").strip() or "th-TH-NiwatNeural"
+    if os.getenv("GEMINI_TTS_ENABLED", "true").lower() in ("true", "1", "yes"):
+        wav_path = out_path.with_suffix(".wav")
+        ok_g, dur_g, timed_g = _synthesize_gemini_tts(chapters, wav_path)
+        if ok_g:
+            return True, dur_g, timed_g
+
+    voice = os.getenv("TTS_VOICE", "th-TH-PremwadeeNeural").strip() or "th-TH-PremwadeeNeural"
     pause_frames = _SILENT_MP3_FRAME * 27  # 27 * 24ms = 648ms natural breath pause
 
     try:
@@ -871,6 +954,14 @@ def main() -> None:
     has_audio, audio_dur, timed_chapters = synthesize_audio_chapters(
         summary.get("voice_chapters", []), out_dir / "briefing.mp3"
     )
+    wav_file = out_dir / "briefing.wav"
+    mp3_file = out_dir / "briefing.mp3"
+    if has_audio and wav_file.is_file() and (not mp3_file.is_file() or wav_file.stat().st_mtime >= mp3_file.stat().st_mtime):
+        summary["audio_file"] = "briefing.wav"
+        summary["audio_provider"] = "gemini-tts"
+    else:
+        summary["audio_file"] = "briefing.mp3"
+        summary["audio_provider"] = "edge-tts"
     summary["has_audio"] = has_audio
     summary["audio_duration_sec"] = audio_dur
     summary["voice_chapters"] = timed_chapters

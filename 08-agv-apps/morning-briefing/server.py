@@ -156,10 +156,10 @@ def index_page():
 
 @app.get("/{file_name}")
 def static_asset(file_name: str):
-    if file_name not in ("briefing.mp3", "data.json", "watchlist.json", "indices.json"):
+    if file_name not in ("briefing.mp3", "briefing.wav", "data.json", "watchlist.json", "indices.json"):
         raise HTTPException(status_code=404, detail="Not found")
     fp = OUT_DIR / file_name
     if not fp.is_file():
         raise HTTPException(status_code=404, detail="Not found")
-    media = "audio/mpeg" if file_name.endswith(".mp3") else "application/json"
+    media = "audio/wav" if file_name.endswith(".wav") else ("audio/mpeg" if file_name.endswith(".mp3") else "application/json")
     return FileResponse(fp, media_type=media, headers={"Cache-Control": "no-cache"})

@@ -1403,7 +1403,7 @@
   <div id="toast" class="glass toast"></div>
 
   <script id="wlStateData" type="application/json">{{ {"indices": markets.indices, "watchlist": markets.watchlist, "catalog": watchlist_catalog | default([])} | tojson }}</script>
-  <script id="voiceData" type="application/json">{{ {"has_audio": summary.has_audio | default(false), "duration": summary.audio_duration_sec | default(0), "chapters": summary.voice_chapters | default([]), "script": summary.voice_script | default(""), "ver": generated_at} | tojson }}</script>
+  <script id="voiceData" type="application/json">{{ {"has_audio": summary.has_audio | default(false), "audio_file": summary.audio_file | default("briefing.mp3"), "audio_provider": summary.audio_provider | default("edge-tts"), "duration": summary.audio_duration_sec | default(0), "chapters": summary.voice_chapters | default([]), "script": summary.voice_script | default(""), "ver": generated_at} | tojson }}</script>
   <script>
     function applyTheme(t) {
       const next = t === 'light' ? 'light' : 'dark';
@@ -1718,7 +1718,8 @@
         return;
       }
       if (!audioEl) {
-        audioEl = new Audio('./briefing.mp3?v=' + encodeURIComponent(voiceCfg.ver || Date.now()));
+        const afile = voiceCfg.audio_file || 'briefing.mp3';
+        audioEl = new Audio('./' + afile + '?v=' + encodeURIComponent(voiceCfg.ver || Date.now()));
         audioEl.ontimeupdate = updateProgressUI;
         audioEl.onloadedmetadata = updateProgressUI;
         audioEl.onended = () => stopSpeak();
