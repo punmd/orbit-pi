@@ -718,142 +718,446 @@
       .reader-card { padding: 16px 14px 18px; }
       .trends-grid { grid-template-columns: 1fr; }
     }
+
+    /* =====================================================================
+       X / TWITTER-STYLE 3-COLUMN CATEGORY FEED & READER
+       ===================================================================== */
+    .x-shell {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 14px 72px;
+      display: grid;
+      grid-template-columns: 230px minmax(0, 640px) 320px;
+      justify-content: center;
+      gap: 20px;
+      align-items: start;
+    }
+    .x-left {
+      position: sticky;
+      top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 8px;
+      max-height: calc(100vh - 28px);
+      overflow-y: auto;
+    }
+    .x-brand {
+      padding: 8px 12px 12px;
+    }
+    .x-brand h1 {
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.2;
+      margin-top: 2px;
+    }
+    .x-nav-btn {
+      cursor: pointer;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      text-align: left;
+      transition: background 140ms ease, color 140ms ease;
+    }
+    .x-nav-btn:hover { background: var(--glass-chip); color: var(--text-primary); }
+    .x-nav-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+      border-color: rgba(232, 138, 107, 0.25);
+    }
+    .x-nav-left { display: inline-flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .x-nav-count {
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--glass-chip);
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .x-nav-btn.active .x-nav-count { background: var(--glass-solid); color: var(--accent); }
+    .x-nav-divider { height: 1px; background: var(--divider); margin: 6px 12px; }
+    .x-left-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 6px 4px 0;
+    }
+    .x-left-actions .btn { width: 100%; justify-content: center; }
+
+    /* Center Timeline Column */
+    .x-center {
+      min-height: 100vh;
+      border-left: 1px solid var(--divider);
+      border-right: 1px solid var(--divider);
+      background: rgba(0, 0, 0, 0.08);
+    }
+    [data-theme="light"] .x-center { background: rgba(255, 255, 255, 0.42); }
+    .x-sticky-head {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--glass-solid);
+      backdrop-filter: blur(22px) saturate(170%);
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      border-bottom: 1px solid var(--divider);
+    }
+    .x-head-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px 8px;
+    }
+    .x-head-title {
+      font-size: 18px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    .x-head-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .x-mobile-tabs {
+      display: none;
+      gap: 6px;
+      padding: 0 12px 10px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .x-mobile-tabs::-webkit-scrollbar { display: none; }
+    .x-mpill {
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-chip);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .x-mpill.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    .x-subtabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .x-subtab {
+      cursor: pointer;
+      position: relative;
+      padding: 11px 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: background 140ms ease, color 140ms ease;
+    }
+    .x-subtab:hover { background: var(--glass-chip); color: var(--text-primary); }
+    .x-subtab.active { color: var(--text-primary); font-weight: 600; }
+    .x-subtab.active::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 28%;
+      right: 28%;
+      height: 3px;
+      border-radius: 99px;
+      background: var(--accent);
+    }
+
+    /* Pinned AI Digest Card inside Feed */
+    .x-digest-pin {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--divider);
+      background: linear-gradient(180deg, rgba(232,138,107,0.08) 0%, transparent 100%);
+    }
+    .x-pin-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .x-pin-headline {
+      font-size: 17px;
+      font-weight: 500;
+      line-height: 1.45;
+      margin-bottom: 10px;
+    }
+    .x-digest-pin .digest-bullets { margin-top: 6px; }
+    .x-digest-pin .digest-bullets li { font-size: 13.5px; margin-bottom: 5px; }
+
+    /* X-style Post / News Card */
+    .x-post {
+      display: flex;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--divider);
+      transition: background 140ms ease;
+    }
+    .x-post:hover { background: rgba(255, 255, 255, 0.035); }
+    [data-theme="light"] .x-post:hover { background: rgba(20, 20, 19, 0.025); }
+    .x-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #fff;
+      background: var(--av-bg, #C96442);
+      border: 1px solid rgba(255,255,255,0.16);
+    }
+    .x-post-main { flex: 1; min-width: 0; }
+    .x-post-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      line-height: 1.3;
+    }
+    .x-author { font-weight: 600; color: var(--text-primary); }
+    .x-handle { color: var(--text-muted); font-size: 12px; }
+    .x-cat-chip {
+      cursor: pointer;
+      margin-left: auto;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 1px 8px;
+      border-radius: 999px;
+      border: none;
+      font-family: inherit;
+    }
+    .x-post-title {
+      display: block;
+      margin-top: 6px;
+      font-size: 15.5px;
+      font-weight: 400;
+      line-height: 1.55;
+      color: var(--text-primary);
+      text-decoration: none;
+      overflow-wrap: break-word;
+    }
+    .x-post-title:hover { color: var(--accent); }
+    .x-actions {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-top: 10px;
+    }
+    .x-act {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      margin-left: -8px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      text-decoration: none;
+      transition: background 140ms ease, color 140ms ease;
+    }
+    .x-act:hover { background: var(--glass-chip); color: var(--accent); }
+    .x-act.saved { color: var(--accent); font-weight: 600; }
+
+    .x-empty {
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    /* Right Rail */
+    .x-right {
+      position: sticky;
+      top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding-top: 8px;
+      max-height: calc(100vh - 28px);
+      overflow-y: auto;
+    }
+    .x-rail-card {
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular);
+    }
+    .x-rail-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+    .x-right .news-search-wrap { margin-left: 0; width: 100%; }
+    .x-right .news-search, .x-right .news-search:focus { width: 100%; height: 38px; padding: 0 14px; font-size: 13px; }
+    .x-right .broadcast-bar { margin-bottom: 0; padding: 12px; }
+    .x-right .market-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .x-right .m-chip { min-width: 0; padding: 7px 9px; flex-direction: column; align-items: flex-start; gap: 1px; }
+    .x-right .wl-strip { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--divider); flex-direction: column; align-items: flex-start; gap: 8px; }
+    .x-right .wl-actions { margin-left: 0; flex-wrap: wrap; }
+    .x-trend-item {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      padding: 8px 6px;
+      border-radius: 10px;
+      text-decoration: none;
+      color: inherit;
+      transition: background 140ms ease;
+    }
+    .x-trend-item:hover { background: var(--glass-chip); }
+    .x-trend-kicker { font-size: 11px; color: var(--text-muted); }
+    .x-trend-name { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
+
+    @media (max-width: 1080px) {
+      .x-shell {
+        grid-template-columns: minmax(0, 680px);
+        padding: 0 0 80px;
+        gap: 0;
+      }
+      .x-left { display: none; }
+      .x-right {
+        position: static;
+        max-height: none;
+        padding: 12px 14px 0;
+        order: -1;
+      }
+      .x-center { border-left: none; border-right: none; }
+      .x-mobile-tabs { display: flex; }
+      .x-right .market-row { display: flex; flex-wrap: nowrap; overflow-x: auto; }
+      .x-right .m-chip { flex-shrink: 0; min-width: 112px; }
+    }
   </style>
 </head>
 <body>
-  <main class="container">
-    <!-- Top Header -->
-    <header class="glass topbar">
-      <div>
-        <div class="brand-kicker">{{ edition.kicker if edition is defined and edition else 'OrbitPi • Morning Digest' }}</div>
-        <h1 class="font-serif">{{ edition.title if edition is defined and edition else 'สรุปข่าวและตลาดเช้านี้' }}</h1>
+  <div class="x-shell">
+    <!-- LEFT SIDEBAR (X / Twitter Navigation) -->
+    <aside class="x-left" aria-label="หมวดหมู่ข่าว">
+      <div class="x-brand">
+        <div class="brand-kicker">{{ edition.kicker if edition is defined and edition else 'OrbitPi • Digest' }}</div>
+        <h1 class="font-serif">{{ edition.title if edition is defined and edition else 'ฟีดข่าว &amp; ตลาด' }}</h1>
+        <div class="font-mono" style="font-size:11px; color:var(--text-muted); margin-top:4px;">{{ generated_at }}</div>
       </div>
-      <div class="top-actions">
-        {% if summary.is_ai %}
-        <span class="pill ai font-mono">{{ summary.model }}</span>
-        {% else %}
-        <span class="pill font-mono">Fallback</span>
-        {% endif %}
-        <span class="pill font-mono">{{ generated_at }}</span>
-        <button id="topPlayBtn" type="button" class="btn" onclick="toggleSpeak()" aria-label="ฟังข่าวเช้า">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-          </svg>
+
+      <button type="button" class="x-nav-btn active" data-xcat="all" onclick="selectCategory('all')">
+        <span class="x-nav-left"><span>✨</span><span>หน้าหลัก (ทั้งหมด)</span></span>
+        <span class="x-nav-count font-mono" id="cnt-all">0</span>
+      </button>
+      {% for cat in categories %}
+      <button type="button" class="x-nav-btn" data-xcat="{{ cat.id }}" onclick="selectCategory('{{ cat.id }}')">
+        <span class="x-nav-left"><span>{{ cat.title }}</span></span>
+        <span class="x-nav-count font-mono">{{ cat['items']|length }}</span>
+      </button>
+      {% endfor %}
+
+      <div class="x-nav-divider"></div>
+      <button type="button" class="x-nav-btn" data-xcat="trends" onclick="selectCategory('trends')">
+        <span class="x-nav-left"><span>🔥</span><span>เทรนด์ X &amp; Google</span></span>
+      </button>
+      <button type="button" class="x-nav-btn" data-xcat="bookmarks" onclick="selectCategory('bookmarks')">
+        <span class="x-nav-left"><span>🔖</span><span>ที่บันทึกไว้</span></span>
+        <span class="x-nav-count font-mono" id="cnt-bookmarks">0</span>
+      </button>
+
+      <div class="x-left-actions">
+        <button id="topPlayBtn" type="button" class="btn" style="background:var(--accent);color:#fff;border-color:transparent;" onclick="toggleSpeak()">
           <span id="topPlayText">ฟังข่าวเช้า</span>
         </button>
         <button id="themeBtn" type="button" class="btn" onclick="toggleTheme()">
           <span id="themeText">Light Glass</span>
         </button>
       </div>
-    </header>
+    </aside>
 
-    <!-- Compact Market Ribbon (Editable Top Benchmarks + Watchlist in 1 sleek card) -->
-    <section class="glass market-ribbon" aria-label="ภาพรวมตลาดการเงิน">
-      <div class="market-head">
-        <span class="wl-tag">ตลาดหลัก &amp; ดัชนี (<span id="idxCount">{{ markets.indices|length }}</span>)</span>
-        <div class="wl-actions" style="margin-left:0;">
-          <button id="idxRefreshBtn" type="button" class="wl-action-btn" onclick="refreshMarketGroup('indices')">รีเฟรช</button>
-          <button type="button" class="wl-action-btn accent" onclick="openMarketModal('indices')">เลือก / สลับตัว</button>
+    <!-- CENTER TIMELINE COLUMN (X / Twitter Scrollable Feed) -->
+    <main id="newsReader" class="x-center" aria-label="ฟีดข่าวตามหมวดหมู่">
+      <div class="x-sticky-head">
+        <div class="x-head-top">
+          <div>
+            <div id="xFeedTitle" class="x-head-title font-serif">หน้าหลัก (ทั้งหมด)</div>
+            <div id="xFeedSub" class="x-head-sub font-mono">{{ generated_at }} • {% if summary.is_ai %}AI Digest{% else %}Fallback{% endif %}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="xListenCatBtn" type="button" class="mini-listen" style="padding:5px 11px;font-size:12px;" onclick="listenActiveCategory()">▶ ฟังเสียง</button>
+          </div>
         </div>
-      </div>
-      <div id="indicesRow" class="market-row">
-        {% for m in markets.indices %}
-        <div class="m-chip {% if m.ok %}{{ 'is-up' if m.change_pct >= 0 else 'is-down' }}{% endif %}">
-          <span class="m-label">{{ m.label }}</span>
-          <span class="font-mono m-val">{% if m.ok %}{{ ("{:,.4f}" if m.price < 1 else "{:,.2f}").format(m.price) }}{% else %}N/A{% endif %}</span>
-          {% if m.ok %}
-            {% if m.change_pct >= 0 %}
-            <span class="delta-up font-mono">▲ +{{ "%.2f"|format(m.change_pct) }}%</span>
-            {% else %}
-            <span class="delta-down font-mono">▼ {{ "%.2f"|format(m.change_pct) }}%</span>
-            {% endif %}
-          {% endif %}
-        </div>
-        {% else %}
-        <span style="font-size:12px; color:var(--text-muted);">ยังไม่ได้เลือกตลาดหลัก — กดปุ่ม เลือก / สลับตัว เพื่อเพิ่มได้เลย</span>
-        {% endfor %}
-      </div>
-      <div class="wl-strip">
-        <span class="wl-tag">Watchlist (<span id="wlCount">{{ markets.watchlist|length }}</span>)</span>
-        <div id="wlChips" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; flex:1;">
-          {% for w in markets.watchlist %}
-          <span class="wl-pill">
-            <strong>{{ w.label }}</strong>
-            {% if w.ok %}
-              <span class="font-mono">{{ ("{:,.4f}" if w.price < 1 else "{:,.2f}").format(w.price) }}</span>
-              <span class="font-mono" style="color:{{ 'var(--green)' if w.change_pct >= 0 else 'var(--red)' }}; font-weight:600;">
-                {{ '+' if w.change_pct >= 0 else '' }}{{ "%.2f"|format(w.change_pct) }}%
-              </span>
-            {% else %}
-              <span class="font-mono">N/A</span>
-            {% endif %}
-          </span>
-          {% else %}
-          <span style="font-size:12px; color:var(--text-muted);">ยังไม่ได้เลือก Watchlist — กดปุ่มทางขวาเพื่อเลือกได้เลย</span>
+
+        <!-- Mobile Horizontal Swipe Category Pills -->
+        <div class="x-mobile-tabs" role="tablist" aria-label="เลือกหมวดข่าว">
+          <button type="button" class="x-mpill active" data-xcat="all" onclick="selectCategory('all')">✨ ทั้งหมด</button>
+          {% for cat in categories %}
+          <button type="button" class="x-mpill" data-xcat="{{ cat.id }}" onclick="selectCategory('{{ cat.id }}')">{{ cat.title }}</button>
           {% endfor %}
+          <button type="button" class="x-mpill" data-xcat="trends" onclick="selectCategory('trends')">🔥 เทรนด์</button>
+          <button type="button" class="x-mpill" data-xcat="bookmarks" onclick="selectCategory('bookmarks')">🔖 บันทึกไว้</button>
         </div>
-        <div class="wl-actions">
-          <a href="https://finviz.com/map.ashx?t=sec" target="_blank" rel="noopener noreferrer" class="wl-action-btn" style="text-decoration:none;">Finviz Map ↗</a>
-          <a href="https://th.investing.com/economic-calendar/" target="_blank" rel="noopener noreferrer" class="wl-action-btn" style="text-decoration:none;">ปฏิทินข่าว ↗</a>
-          <button id="wlRefreshBtn" type="button" class="wl-action-btn" onclick="refreshMarketGroup('watchlist')">รีเฟรชราคา</button>
-          <button type="button" class="wl-action-btn accent" onclick="openMarketModal('watchlist')">+ เลือกทั้งหมด / แก้ไข</button>
+
+        <!-- Sub-tabs: Focus reading per category -->
+        <div id="xSubtabs" class="x-subtabs" role="tablist">
+          <button type="button" class="x-subtab active" data-xmode="all" onclick="selectFeedMode('all')">ทั้งหมด</button>
+          <button type="button" class="x-subtab" data-xmode="digest" onclick="selectFeedMode('digest')">สรุป AI</button>
+          <button type="button" class="x-subtab" data-xmode="feed" onclick="selectFeedMode('feed')">ฟีดข่าว</button>
         </div>
       </div>
-    </section>
 
-    <!-- Hero Executive Digest + Natural Podcast Broadcast Player -->
-    <article id="digestArticle" class="glass digest-card">
-      <div class="digest-head">
-        <span class="read-badge">{{ edition.badge if edition is defined and edition else 'สรุปข่าวเช้า & เสียงอ่าน' }}</span>
-        <span class="font-mono" style="font-size:12px; color:var(--text-muted);">
-          {% if summary.has_audio %}Neural Voice • {{ "%.0f"|format(summary.audio_duration_sec or 0) }} วินาที{% else %}Browser Voice{% endif %}
-        </span>
-      </div>
-      <h2 class="font-serif digest-headline">{{ summary.headline }}</h2>
-
-      <!-- Audio Broadcast Player Strip -->
-      <div class="broadcast-bar" role="region" aria-label="เครื่องเล่นข่าวเสียงธรรมชาติ">
-        <div class="bc-top">
-          <div class="bc-play-group">
-            <button type="button" class="vol-btn" onclick="jumpRelativeChapter(-1)" title="หัวข้อก่อนหน้า" aria-label="หัวข้อก่อนหน้า">«</button>
-            <button id="ttsBtn" type="button" class="btn" style="min-height:32px; padding:5px 14px;" onclick="toggleSpeak()">
-              <span id="ttsText">▶ ฟังข่าวเช้า</span>
-            </button>
-            <button id="ttsStopBtn" type="button" class="vol-btn" style="display:none; font-size:10px;" onclick="stopSpeak()" title="หยุดเสียง" aria-label="หยุดเสียง">■</button>
-            <button type="button" class="vol-btn" onclick="jumpRelativeChapter(1)" title="หัวข้อถัดไป" aria-label="หัวข้อถัดไป">»</button>
+      <!-- Pinned AI Digest Section (filtered by active category) -->
+      <section id="xDigestArea">
+        <div id="xGlobalHeadline" class="x-digest-pin">
+          <div class="x-pin-label">
+            <span>📌 {{ edition.badge if edition is defined and edition else 'สรุปข่าวเด่นประจำรอบ' }}</span>
+            <span class="font-mono" style="color:var(--text-muted);">{% if summary.has_audio %}Neural Voice • {{ "%.0f"|format(summary.audio_duration_sec or 0) }}s{% else %}Browser Voice{% endif %}</span>
           </div>
-
-          <div class="bc-seek-wrap">
-            <input id="audioSeek" class="bc-seek" type="range" min="0" max="100" step="0.5" value="0" aria-label="ตำแหน่งเวลาเสียงข่าว" oninput="seekAudio(this.value)" />
-            <span id="audioTime" class="bc-time font-mono">0:00 / {{ "%d:%02d"|format(((summary.audio_duration_sec or 0)|int) // 60, ((summary.audio_duration_sec or 0)|int) % 60) }}</span>
-          </div>
-
-          <div class="vol-group" role="group" aria-label="ควบคุมระดับเสียง">
-            <button id="volDownBtn" type="button" class="vol-btn" onclick="stepVolume(-10)" title="ลดเสียง" aria-label="ลดระดับเสียง">-</button>
-            <input id="volSlider" class="vol-slider" type="range" min="0" max="100" step="5" value="85" aria-label="ระดับเสียง" oninput="setVolume(this.value)" />
-            <button id="volUpBtn" type="button" class="vol-btn" onclick="stepVolume(10)" title="เพิ่มเสียง" aria-label="เพิ่มระดับเสียง">+</button>
-            <span id="volLabel" class="vol-val font-mono">85%</span>
-            <button id="speedBtn" type="button" class="speed-btn font-mono" onclick="cycleSpeed()" title="ความเร็วเสียง">1.0x</button>
-          </div>
+          <div class="font-serif x-pin-headline">{{ summary.headline }}</div>
         </div>
 
-        <div id="bcChapters" class="bc-chapters">
-          {% for ch in summary.voice_chapters | default([]) %}
-          <button type="button" class="ch-pill" data-ch-idx="{{ loop.index0 }}" data-ch-id="{{ ch.id }}" onclick="playChapter({{ loop.index0 }})">{{ ch.title }}</button>
-          {% endfor %}
-        </div>
-        <div id="bcCaption" class="bc-caption"></div>
-      </div>
-
-      <div class="digest-sections">
         {% for section in summary.sections %}
-        <div class="digest-group" data-sec-id="{{ section.id or '' }}" onclick="jumpToCategory('{{ section.id or '' }}')">
-          <div class="digest-cat-row">
-            <span class="digest-cat"><span class="cat-dot"></span>{{ section.category }}</span>
-            <div style="display:inline-flex; align-items:center; gap:6px;">
-              {% if section.id %}<button type="button" class="mini-listen" onclick="event.stopPropagation(); playChapterById('{{ section.id }}')">▶ ฟัง</button>{% endif %}
-              {% if section.id %}<span class="digest-jump">ดูข่าวเต็ม ↓</span>{% endif %}
+        <div class="x-digest-pin digest-group" data-sec-id="{{ section.id or '' }}">
+          <div class="x-pin-label">
+            <span><span class="cat-dot" style="margin-right:6px;"></span>{{ section.category }} (สรุป AI)</span>
+            <div style="display:inline-flex;gap:6px;align-items:center;">
+              {% if section.id %}<button type="button" class="mini-listen" onclick="playChapterById('{{ section.id }}')">▶ ฟังหมวดนี้</button>{% endif %}
+              {% if section.id %}<button type="button" class="mini-listen" onclick="selectCategory('{{ section.id }}')">เจาะหมวด →</button>{% endif %}
             </div>
           </div>
           <ul class="digest-bullets">
@@ -863,59 +1167,36 @@
           </ul>
         </div>
         {% endfor %}
-      </div>
-    </article>
+      </section>
 
-    <!-- Tabbed News & Trends Reader -->
-    <section id="newsReader" class="glass reader-card" aria-label="อ่านข่าวตามหมวดหมู่และเทรนด์">
-      <div class="tabs-bar">
-        <div class="tabs" role="tablist">
-          {% for cat in categories %}
-          <button type="button" role="tab"
-                  class="tab-btn {% if loop.first %}active{% endif %}"
-                  data-tab="{{ cat.id }}"
-                  onclick="selectTab('{{ cat.id }}')">
-            {{ cat.title }} <span class="font-mono" style="font-size:11px; opacity:0.75;">({{ cat['items']|length }})</span>
-          </button>
-          {% endfor %}
-          <button type="button" role="tab"
-                  class="tab-btn"
-                  data-tab="trends"
-                  onclick="selectTab('trends')">
-            เทรนด์ X &amp; Google
-          </button>
-        </div>
-        <div class="news-search-wrap">
-          <input id="newsSearchInput" type="search" class="news-search" placeholder="ค้นหาข่าวด่วน..." oninput="filterNewsRows(this.value)" aria-label="ค้นหาข่าว" />
-        </div>
-      </div>
-
-      {% for cat in categories %}
-      <div id="panel-{{ cat.id }}" class="tab-panel {% if loop.first %}active{% endif %}">
-        <div class="news-rows">
+      <!-- Scrollable X-style News Feed -->
+      <section id="xFeedList" aria-label="รายการข่าว">
+        {% for cat in categories %}
           {% for item in cat['items'] %}
-          <a class="news-row" href="{{ item.link }}" target="_blank" rel="noopener noreferrer">
-            <span class="font-mono news-num">{{ "%02d"|format(loop.index) }}</span>
-            <div class="news-body">
-              <div class="news-title">{{ item.title }}</div>
-              <div class="news-meta">
-                <span class="src-badge">{{ item.source }}</span>
+          <article class="x-post news-row" data-cat="{{ cat.id }}" data-link="{{ item.link }}" data-title="{{ item.title | e }}" data-source="{{ item.source | e }}" data-cat-title="{{ cat.title | e }}">
+            <div class="x-avatar" data-src="{{ item.source | e }}">{{ (item.source or 'N')[:2] | upper }}</div>
+            <div class="x-post-main">
+              <div class="x-post-meta">
+                <span class="x-author">{{ item.source }}</span>
+                <span class="x-handle font-mono">@{{ cat.id }} · #{{ loop.index }}</span>
+                <button type="button" class="x-cat-chip" onclick="selectCategory('{{ cat.id }}')">{{ cat.title }}</button>
+              </div>
+              <a class="x-post-title" href="{{ item.link }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+              <div class="x-actions">
+                <a class="x-act" href="{{ item.link }}" target="_blank" rel="noopener noreferrer">↗ เปิดอ่านเต็ม</a>
+                <button type="button" class="x-act x-bm-btn" onclick="toggleBookmark(this)">🔖 บันทึก</button>
+                <button type="button" class="x-act" onclick="copyNewsLink('{{ item.link | e }}')">🔗 คัดลอก</button>
               </div>
             </div>
-            <svg class="ext-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M7 17L17 7"></path>
-              <path d="M7 7h10v10"></path>
-            </svg>
-          </a>
-          {% else %}
-          <div style="padding:18px 8px; color:var(--text-muted); font-size:14px;">ไม่มีรายการข่าวในหมวดนี้</div>
+          </article>
           {% endfor %}
-        </div>
-      </div>
-      {% endfor %}
+        {% endfor %}
+        <div id="xEmptyState" class="x-empty" style="display:none;">ไม่มีข่าวที่ตรงกับหมวดหรือคำค้นหานี้</div>
+      </section>
 
-      <div id="panel-trends" class="tab-panel">
-        <div class="trends-grid">
+      <!-- Full Trends Panel (when selecting Trends tab) -->
+      <section id="xTrendsPanel" style="display:none; padding:16px;">
+        <div class="trends-grid" style="grid-template-columns:1fr;">
           <div class="trend-box">
             <div class="trend-head">
               <span class="brand-kicker">X Trends Thailand</span>
@@ -939,20 +1220,120 @@
             </div>
             <div class="trend-tags">
               {% for kw in trends.google_thailand %}
-              <a class="trend-chip" href="https://www.google.com/search?q={{ kw | urlencode }}" target="_blank" rel="noopener noreferrer">
-                {{ kw }}
-              </a>
+              <a class="trend-chip" href="https://www.google.com/search?q={{ kw | urlencode }}" target="_blank" rel="noopener noreferrer">{{ kw }}</a>
               {% else %}
               <span style="font-size:13px; color:var(--text-muted);">ไม่สามารถดึง Google Trends TH ได้ในขณะนี้</span>
               {% endfor %}
             </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <footer class="font-mono">OrbitPi • Editorial Morning Digest • 100% Self-Hosted</footer>
-  </main>
+      <footer class="font-mono" style="padding:18px 0 8px;">OrbitPi • X-Style News Desk • 100% Self-Hosted</footer>
+    </main>
+
+    <!-- RIGHT RAIL (Search + Audio + Markets + Trending) -->
+    <aside class="x-right" aria-label="ค้นหา ตลาด และเครื่องเล่นเสียง">
+      <div class="news-search-wrap">
+        <input id="newsSearchInput" type="search" class="news-search" placeholder="🔍 ค้นหาข่าวในหมวดที่เปิดอยู่..." oninput="applyFeedView()" aria-label="ค้นหาข่าว" />
+      </div>
+
+      <!-- Compact Audio Broadcast Player -->
+      <div class="broadcast-bar" role="region" aria-label="เครื่องเล่นข่าวเสียงธรรมชาติ">
+        <div class="bc-top">
+          <div class="bc-play-group">
+            <button type="button" class="vol-btn" onclick="jumpRelativeChapter(-1)" title="หัวข้อก่อนหน้า" aria-label="หัวข้อก่อนหน้า">«</button>
+            <button id="ttsBtn" type="button" class="btn" style="min-height:32px; padding:5px 14px;" onclick="toggleSpeak()">
+              <span id="ttsText">▶ ฟังข่าวเช้า</span>
+            </button>
+            <button id="ttsStopBtn" type="button" class="vol-btn" style="display:none; font-size:10px;" onclick="stopSpeak()" title="หยุดเสียง" aria-label="หยุดเสียง">■</button>
+            <button type="button" class="vol-btn" onclick="jumpRelativeChapter(1)" title="หัวข้อถัดไป" aria-label="หัวข้อถัดไป">»</button>
+          </div>
+          <span id="audioTime" class="bc-time font-mono" style="min-width:auto;margin-left:auto;">0:00 / {{ "%d:%02d"|format(((summary.audio_duration_sec or 0)|int) // 60, ((summary.audio_duration_sec or 0)|int) % 60) }}</span>
+        </div>
+        <input id="audioSeek" class="bc-seek" type="range" min="0" max="100" step="0.5" value="0" aria-label="ตำแหน่งเวลาเสียงข่าว" oninput="seekAudio(this.value)" style="width:100%;" />
+        <div class="vol-group" role="group" aria-label="ควบคุมระดับเสียง" style="border-left:none;padding-left:0;justify-content:space-between;">
+          <div style="display:inline-flex;align-items:center;gap:5px;">
+            <button id="volDownBtn" type="button" class="vol-btn" onclick="stepVolume(-10)" title="ลดเสียง">-</button>
+            <input id="volSlider" class="vol-slider" type="range" min="0" max="100" step="5" value="85" aria-label="ระดับเสียง" oninput="setVolume(this.value)" />
+            <button id="volUpBtn" type="button" class="vol-btn" onclick="stepVolume(10)" title="เพิ่มเสียง">+</button>
+            <span id="volLabel" class="vol-val font-mono">85%</span>
+          </div>
+          <button id="speedBtn" type="button" class="speed-btn font-mono" onclick="cycleSpeed()" title="ความเร็วเสียง">1.0x</button>
+        </div>
+        <div id="bcChapters" class="bc-chapters">
+          {% for ch in summary.voice_chapters | default([]) %}
+          <button type="button" class="ch-pill" data-ch-idx="{{ loop.index0 }}" data-ch-id="{{ ch.id }}" onclick="playChapter({{ loop.index0 }})">{{ ch.title }}</button>
+          {% endfor %}
+        </div>
+        <div id="bcCaption" class="bc-caption"></div>
+      </div>
+
+      <!-- Compact Markets & Watchlist -->
+      <section class="x-rail-card" aria-label="ภาพรวมตลาดการเงิน">
+        <div class="x-rail-title">
+          <span>ตลาดหลัก (<span id="idxCount">{{ markets.indices|length }}</span>)</span>
+          <div style="display:flex;gap:5px;">
+            <button id="idxRefreshBtn" type="button" class="wl-action-btn" onclick="refreshMarketGroup('indices')">รีเฟรช</button>
+            <button type="button" class="wl-action-btn accent" onclick="openMarketModal('indices')">แก้ไข</button>
+          </div>
+        </div>
+        <div id="indicesRow" class="market-row">
+          {% for m in markets.indices %}
+          <div class="m-chip {% if m.ok %}{{ 'is-up' if m.change_pct >= 0 else 'is-down' }}{% endif %}">
+            <span class="m-label">{{ m.label }}</span>
+            <span class="font-mono m-val">{% if m.ok %}{{ ("{:,.4f}" if m.price < 1 else "{:,.2f}").format(m.price) }}{% else %}N/A{% endif %}</span>
+            {% if m.ok %}
+              {% if m.change_pct >= 0 %}
+              <span class="delta-up font-mono">▲ +{{ "%.2f"|format(m.change_pct) }}%</span>
+              {% else %}
+              <span class="delta-down font-mono">▼ {{ "%.2f"|format(m.change_pct) }}%</span>
+              {% endif %}
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        <div class="wl-strip">
+          <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+            <span class="wl-tag">Watchlist (<span id="wlCount">{{ markets.watchlist|length }}</span>)</span>
+            <button id="wlRefreshBtn" type="button" class="wl-action-btn" onclick="refreshMarketGroup('watchlist')">รีเฟรชราคา</button>
+          </div>
+          <div id="wlChips" style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; width:100%;">
+            {% for w in markets.watchlist %}
+            <span class="wl-pill">
+              <strong>{{ w.label }}</strong>
+              {% if w.ok %}
+                <span class="font-mono">{{ ("{:,.4f}" if w.price < 1 else "{:,.2f}").format(w.price) }}</span>
+                <span class="font-mono" style="color:{{ 'var(--green)' if w.change_pct >= 0 else 'var(--red)' }}; font-weight:600;">{{ '+' if w.change_pct >= 0 else '' }}{{ "%.2f"|format(w.change_pct) }}%</span>
+              {% else %}
+                <span class="font-mono">N/A</span>
+              {% endif %}
+            </span>
+            {% endfor %}
+          </div>
+          <div class="wl-actions">
+            <a href="https://finviz.com/map.ashx?t=sec" target="_blank" rel="noopener noreferrer" class="wl-action-btn" style="text-decoration:none;">Finviz ↗</a>
+            <a href="https://th.investing.com/economic-calendar/" target="_blank" rel="noopener noreferrer" class="wl-action-btn" style="text-decoration:none;">ปฏิทิน ↗</a>
+            <button type="button" class="wl-action-btn accent" onclick="openMarketModal('watchlist')">+ แก้ไข</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Trending Card (Right Rail like X) -->
+      <section class="x-rail-card" aria-label="กำลังมาแรง">
+        <div class="x-rail-title">
+          <span>กำลังมาแรงในไทย</span>
+          <button type="button" class="wl-action-btn" onclick="selectCategory('trends')">ดูทั้งหมด</button>
+        </div>
+        {% for tag in trends.x_thailand[:5] %}
+        <a class="x-trend-item" href="https://x.com/search?q={{ tag | urlencode }}" target="_blank" rel="noopener noreferrer">
+          <span class="x-trend-kicker font-mono">#{{ loop.index }} • X Thailand</span>
+          <span class="x-trend-name">{{ tag }}</span>
+        </a>
+        {% endfor %}
+      </section>
+    </aside>
+  </div>
 
   <!-- Unified Market & Watchlist Selector Modal (with Reorder Swap) -->
   <div id="wlModal" class="modal-bg" onclick="if(event.target===this) closeWlModal()">
@@ -1029,23 +1410,153 @@
       applyTheme(next);
     }
 
-    function selectTab(id) {
-      document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tab === id);
-      });
-      document.querySelectorAll('.tab-panel').forEach(p => {
-        p.classList.toggle('active', p.id === 'panel-' + id);
+    let activeCategory = 'all';
+    let activeFeedMode = 'all';
+    const BM_KEY = 'orbitpi-news-bookmarks';
+    const AV_COLORS = ['#C96442', '#2E6F95', '#5C6F68', '#8A5A9E', '#B56E2D', '#3E7C59', '#9E4747'];
+    function hashColor(s) {
+      let h = 0;
+      for (let i = 0; i < (s || '').length; i++) h = ((h << 5) - h) + s.charCodeAt(i);
+      return AV_COLORS[Math.abs(h) % AV_COLORS.length];
+    }
+    function loadBookmarks() {
+      try { return new Set(JSON.parse(localStorage.getItem(BM_KEY) || '[]')); }
+      catch (_) { return new Set(); }
+    }
+    function saveBookmarks(set) {
+      localStorage.setItem(BM_KEY, JSON.stringify(Array.from(set)));
+    }
+    function syncBookmarkUI() {
+      const bms = loadBookmarks();
+      const cnt = document.getElementById('cnt-bookmarks');
+      if (cnt) cnt.textContent = String(bms.size);
+      document.querySelectorAll('.x-post').forEach(card => {
+        const btn = card.querySelector('.x-bm-btn');
+        if (!btn) return;
+        const saved = bms.has(card.dataset.link || '');
+        btn.classList.toggle('saved', saved);
+        btn.textContent = saved ? '🔖 บันทึกแล้ว' : '🔖 บันทึก';
       });
     }
-
-    function jumpToCategory(catId) {
-      if (!catId) return;
-      const targetPanel = document.getElementById('panel-' + catId);
-      if (targetPanel) {
-        selectTab(catId);
-        document.getElementById('newsReader').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    function toggleBookmark(btn) {
+      const card = btn.closest('.x-post');
+      const link = card?.dataset.link || '';
+      if (!link) return;
+      const bms = loadBookmarks();
+      if (bms.has(link)) {
+        bms.delete(link);
+        showToast('นำออกจากรายการที่บันทึกแล้ว');
+      } else {
+        bms.add(link);
+        showToast('บันทึกข่าวไว้ในแท็บ "ที่บันทึกไว้" แล้ว');
+      }
+      saveBookmarks(bms);
+      syncBookmarkUI();
+      if (activeCategory === 'bookmarks') applyFeedView();
+    }
+    async function copyNewsLink(url) {
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('คัดลอกลิงก์ข่าวแล้ว');
+      } catch (_) {
+        showToast('คัดลอกไม่สำเร็จ');
       }
     }
+    function selectCategory(catId) {
+      activeCategory = catId || 'all';
+      document.querySelectorAll('[data-xcat]').forEach(el => {
+        el.classList.toggle('active', el.dataset.xcat === activeCategory);
+      });
+      const activeBtn = document.querySelector(`.x-left [data-xcat="${activeCategory}"] .x-nav-left`);
+      const titleEl = document.getElementById('xFeedTitle');
+      if (titleEl && activeBtn) titleEl.textContent = activeBtn.textContent.trim();
+      const subtabs = document.getElementById('xSubtabs');
+      if (subtabs) subtabs.style.display = (activeCategory === 'trends' || activeCategory === 'bookmarks') ? 'none' : 'grid';
+      const listenBtn = document.getElementById('xListenCatBtn');
+      if (listenBtn) listenBtn.style.display = (activeCategory === 'trends' || activeCategory === 'bookmarks') ? 'none' : 'inline-flex';
+      applyFeedView();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    function selectFeedMode(mode) {
+      activeFeedMode = mode || 'all';
+      document.querySelectorAll('.x-subtab').forEach(el => {
+        el.classList.toggle('active', el.dataset.xmode === activeFeedMode);
+      });
+      applyFeedView();
+    }
+    function listenActiveCategory() {
+      if (activeCategory && activeCategory !== 'all' && activeCategory !== 'trends' && activeCategory !== 'bookmarks') {
+        playChapterById(activeCategory);
+      } else {
+        toggleSpeak();
+      }
+    }
+    function applyFeedView() {
+      const q = (document.getElementById('newsSearchInput')?.value || '').trim().toLowerCase();
+      const bms = loadBookmarks();
+      const digestArea = document.getElementById('xDigestArea');
+      const feedList = document.getElementById('xFeedList');
+      const trendsPanel = document.getElementById('xTrendsPanel');
+      const globalHead = document.getElementById('xGlobalHeadline');
+
+      if (activeCategory === 'trends') {
+        if (digestArea) digestArea.style.display = 'none';
+        if (feedList) feedList.style.display = 'none';
+        if (trendsPanel) trendsPanel.style.display = 'block';
+        return;
+      }
+      if (trendsPanel) trendsPanel.style.display = 'none';
+
+      const showDigest = (activeCategory !== 'bookmarks') && (activeFeedMode === 'all' || activeFeedMode === 'digest');
+      const showFeed = (activeCategory === 'bookmarks') || (activeFeedMode === 'all' || activeFeedMode === 'feed');
+
+      if (digestArea) {
+        digestArea.style.display = showDigest ? 'block' : 'none';
+        if (globalHead) globalHead.style.display = (activeCategory === 'all') ? 'block' : 'none';
+        digestArea.querySelectorAll('.digest-group').forEach(dg => {
+          const id = dg.dataset.secId || '';
+          const catOk = (activeCategory === 'all') || (id === activeCategory);
+          const qOk = !q || dg.textContent.toLowerCase().includes(q);
+          dg.style.display = (catOk && qOk) ? 'block' : 'none';
+        });
+      }
+
+      if (feedList) {
+        feedList.style.display = showFeed ? 'block' : 'none';
+        let visible = 0;
+        feedList.querySelectorAll('.x-post').forEach(card => {
+          const cat = card.dataset.cat || '';
+          const link = card.dataset.link || '';
+          const catOk = (activeCategory === 'all')
+            || (activeCategory === 'bookmarks' && bms.has(link))
+            || (cat === activeCategory);
+          const qOk = !q || card.textContent.toLowerCase().includes(q);
+          const ok = catOk && qOk;
+          card.style.display = ok ? 'flex' : 'none';
+          if (ok) visible++;
+        });
+        const emptyEl = document.getElementById('xEmptyState');
+        if (emptyEl) {
+          emptyEl.style.display = (showFeed && visible === 0) ? 'block' : 'none';
+          emptyEl.textContent = activeCategory === 'bookmarks'
+            ? 'ยังไม่มีข่าวที่บันทึกไว้ — กด 🔖 บันทึก บนการ์ดข่าวเพื่อเก็บไว้อ่านทีหลังได้เลย'
+            : 'ไม่มีข่าวที่ตรงกับหมวดหรือคำค้นหานี้';
+        }
+      }
+    }
+    function selectTab(id) { selectCategory(id); }
+    function jumpToCategory(catId) { if (catId) selectCategory(catId); }
+    function filterNewsRows() { applyFeedView(); }
+
+    // Init avatars + total count + bookmarks
+    document.querySelectorAll('.x-avatar').forEach(av => {
+      av.style.setProperty('--av-bg', hashColor(av.dataset.src || av.textContent));
+    });
+    const allPosts = document.querySelectorAll('.x-post');
+    const cntAllEl = document.getElementById('cnt-all');
+    if (cntAllEl) cntAllEl.textContent = String(allPosts.length);
+    syncBookmarkUI();
+    applyFeedView();
 
     const voiceCfg = (() => {
       try { return JSON.parse(document.getElementById('voiceData').textContent); }
@@ -1590,14 +2101,8 @@
       document.documentElement.classList.add('in-frame');
     }
 
-    // Instant News Search filter
-    function filterNewsRows(q) {
-      const term = (q || '').trim().toLowerCase();
-      document.querySelectorAll('.news-row').forEach(row => {
-        const match = !term || row.textContent.toLowerCase().includes(term);
-        row.style.display = match ? '' : 'none';
-      });
-    }
+    // Instant News Search filter delegates to X-style feed view
+    function filterNewsRows() { applyFeedView(); }
 
     // Sticky Mini Audio Player Dock when scrolling down while playing
     const miniDock = document.createElement('div');
