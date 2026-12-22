@@ -242,8 +242,70 @@ def fetch_trends(trends_cfg: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+_TH_DIGITS = ("", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า")
+_TH_UNITS = ("", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน")
+
+
+def _thai_under_million(n: int) -> str:
+    if n == 0:
+        return ""
+    s = str(n)
+    length = len(s)
+    out: List[str] = []
+    for idx, ch in enumerate(s):
+        d = int(ch)
+        if d == 0:
+            continue
+        pos = length - idx - 1
+        if pos == 1:
+            if d == 1:
+                out.append("สิบ")
+            elif d == 2:
+                out.append("ยี่สิบ")
+            else:
+                out.append(_TH_DIGITS[d] + "สิบ")
+        elif pos == 0:
+            if d == 1 and length > 1:
+                out.append("เอ็ด")
+            else:
+                out.append(_TH_DIGITS[d])
+        else:
+            out.append(_TH_DIGITS[d] + _TH_UNITS[pos])
+    return "".join(out)
+
+
+def _thai_broadcast_number(raw: str) -> str:
+    """Convert large Arabic integers (e.g. 3915000000000, 540000, 6,800,000,000) to natural Thai anchor speech."""
+    clean = raw.replace(",", "").strip()
+    if not clean.isdigit():
+        return raw
+    # Preserve short numbers (<= 3 digits) and calendar years (1900-2100, 2400-2650)
+    if len(clean) <= 3:
+        return clean
+    val = int(clean)
+    if len(clean) == 4 and ((1900 <= val <= 2100) or (2400 <= val <= 2650)):
+        return clean
+    if val >= 1_000_000_000_000:
+        # News-anchor concise trillion form: e.g. 3.92 ล้านล้าน
+        tri = val / 1_000_000_000_000
+        if tri == int(tri):
+            return f"{_thai_under_million(int(tri))}ล้านล้าน"
+        tri_s = f"{tri:.2f}".rstrip("0").rstrip(".")
+        return f"{tri_s} ล้านล้าน"
+    if val >= 1_000_000:
+        millions, rem = divmod(val, 1_000_000)
+        head = _thai_under_million(millions) + "ล้าน" if millions < 1_000_000 else f"{millions:,} ล้าน"
+        if rem == 0:
+            return head
+        # Broadcast anchor rounds tiny remainders on multi-million numbers cleanly
+        if val >= 100_000_000 and rem < 100_000:
+            return head
+        return head + _thai_under_million(rem)
+    return _thai_under_million(val)
+
+
 def _normalize_for_speech(text: str) -> str:
-    """Clean symbols/abbreviations while preserving Arabic numerals and natural line breaks for TTS."""
+    """Clean symbols/abbreviations and convert large integers into natural Thai news-anchor speech."""
     t = text
     replacements = [
         ("OrbitPi", "ออร์บิทพาย"),
@@ -268,6 +330,12 @@ def _normalize_for_speech(text: str) -> str:
     t = re.sub(r"\$\s*([0-9][0-9,\.]*)", r"\1 ดอลลาร์", t)
     t = re.sub(r"\+([0-9])", r"บวก \1", t)
     t = re.sub(r"(?<!\S)-([0-9])", r"ลบ \1", t)
+    # Convert standalone integers (not decimals, not phone/code patterns with hyphens) to natural Thai words
+    t = re.sub(
+        r"(?<![0-9\.\-/])(\d{1,3}(?:,\d{3})+|\d{4,})(?![0-9\.\-/])",
+        lambda m: _thai_broadcast_number(m.group(1)),
+        t,
+    )
     # Preserve linebreaks as natural pause cues while collapsing horizontal spaces
     lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in t.splitlines()]
     return "\n".join(ln for ln in lines if ln)
