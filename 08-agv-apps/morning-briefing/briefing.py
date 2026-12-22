@@ -304,9 +304,17 @@ def _thai_broadcast_number(raw: str) -> str:
     return _thai_under_million(val)
 
 
+# Strip stray foreign-script LLM token leaks (e.g. Hebrew/Arabic/Cyrillic inside Thai words)
+_ALLOWED_TEXT_RE = re.compile(r"[^\u0E00-\u0E7F\x20-\x7E\n\r\t\u2010-\u2027\u2030-\u205E\u0E3F]+")
+
+
+def _strip_stray_scripts(text: str) -> str:
+    return _ALLOWED_TEXT_RE.sub("", text or "")
+
+
 def _normalize_for_speech(text: str) -> str:
     """Clean symbols/abbreviations and convert large integers into natural Thai news-anchor speech."""
-    t = text
+    t = _strip_stray_scripts(text)
     replacements = [
         ("OrbitPi", "ออร์บิทพาย"),
         ("S&P 500", "เอสแอนด์พี 500"),
