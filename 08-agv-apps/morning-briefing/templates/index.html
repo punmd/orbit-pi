@@ -1475,7 +1475,6 @@
       const listenBtn = document.getElementById('xListenCatBtn');
       if (listenBtn) listenBtn.style.display = (activeCategory === 'trends' || activeCategory === 'bookmarks') ? 'none' : 'inline-flex';
       applyFeedView();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     function selectFeedMode(mode) {
       activeFeedMode = mode || 'all';
