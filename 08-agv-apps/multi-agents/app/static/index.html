@@ -762,7 +762,8 @@
 
     function renderSidebar(mods) {
       const mkBtn = s => {
-        const ok = mods?.[s.key]?.online;
+        let ok = mods?.[s.key]?.online;
+        if (s.key === 'adblock' && ok && mods?.[s.key]?.data?.enabled === false) ok = false;
         const icon = ICONS[s.key] || '';
         return `<button type="button" class="nav-item ${activeEmbedPort === s.port ? 'active' : ''}" data-port="${s.port}" title="${s.name} (:${s.port})" onclick="openEmbed('${s.name}', ${s.port}, '${s.path}', ${Boolean(s.sameOrigin)})">
           <span class="nav-item-left"><span class="nav-icon">${icon}</span><span class="nav-text">${s.name}</span></span>
@@ -825,6 +826,7 @@
         document.getElementById('tileAdSub').textContent = adOn
           ? `บล็อกโฆษณาทั้งวงแลนแล้ว ${ad.data?.blocked_queries || 0}/${ad.data?.total_queries || 0} ครั้ง — กดเพื่อพัก`
           : 'พักการบล็อกโฆษณาชั่วคราวอยู่ — กดเพื่อเปิดใช้งานใหม่';
+        renderSidebar(mods);
 
         // Bottom Bento Cards
         const pos = mods.pos || {};
@@ -858,6 +860,9 @@
         loadOverview();
       } catch (e) { showToast('สลับ Ad Blocker ไม่สำเร็จ'); }
     }
+    window.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'orbitpi-refresh-overview') loadOverview();
+    });
 
     async function triggerPosBackup() {
       try {

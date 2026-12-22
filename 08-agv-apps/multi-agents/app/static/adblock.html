@@ -297,6 +297,9 @@
         const d = await r.json();
         showToast(d.enabled ? 'เปิด DNS Ad Blocker เรียบร้อยแล้ว' : 'พัก DNS Ad Blocker ชั่วคราวแล้ว');
         await loadStats();
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'orbitpi-refresh-overview' }, '*');
+        }
       } catch (e) {
         showToast('สลับสถานะไม่สำเร็จ: ' + e.message);
       } finally { btn.disabled = false; }
@@ -311,6 +314,9 @@
         if (!r.ok) throw new Error('HTTP ' + r.status);
         showToast('อัปเดตรายการกฎ EasyList + Thai เรียบร้อยแล้ว');
         await loadStats();
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'orbitpi-refresh-overview' }, '*');
+        }
       } catch (e) {
         showToast('รีโหลดกฎไม่สำเร็จ: ' + e.message);
       } finally {
@@ -337,6 +343,9 @@
         showToast(`ยกเว้นโดเมน ${d.whitelisted || domain} สำเร็จแล้ว`);
         inp.value = '';
         await loadStats();
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'orbitpi-refresh-overview' }, '*');
+        }
       } catch (err) {
         showToast('ยกเว้นโดเมนไม่สำเร็จ: ' + err.message);
       } finally { btn.disabled = false; }
