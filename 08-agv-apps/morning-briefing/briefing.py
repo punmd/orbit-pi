@@ -349,7 +349,7 @@ def build_voice_chapters(
     """Build structured conversational Thai broadcast chapters for every news section."""
     chapters: List[Dict[str, Any]] = []
 
-    now_hr = datetime.now(ICT).hour
+    now_hr = datetime.now(BKK_TZ).hour
     if 11 <= now_hr < 17:
         round_word = "บ่าย"
     elif now_hr >= 17 or now_hr < 4:
