@@ -349,24 +349,21 @@ def build_voice_chapters(
     """Build structured conversational Thai broadcast chapters for every news section."""
     chapters: List[Dict[str, Any]] = []
 
-    intro_lines = ["สวัสดีครับ ขอต้อนรับเข้าสู่สรุปข่าวเช้า ออร์บิทพาย ประจำวันนี้ครับ"]
-    if headline and "โหมดสำรอง" not in headline:
-        intro_lines.append(f"ภาพรวมเช้านี้ {_normalize_for_speech(headline)}")
+    now_hr = datetime.now(ICT).hour
+    if 11 <= now_hr < 17:
+        round_word = "บ่าย"
+    elif now_hr >= 17 or now_hr < 4:
+        round_word = "ค่ำ"
+    else:
+        round_word = "เช้า"
 
-    mkt_bits = []
-    for m in markets.get("indices", [])[:5]:
-        if m.get("ok"):
-            pct = float(m.get("change_pct") or 0.0)
-            direction = "ปรับตัวขึ้น" if pct > 0 else ("ปรับตัวลดลง" if pct < 0 else "ทรงตัว")
-            price_val = float(m.get("price") or 0.0)
-            price_str = f"{price_val:,.2f}".rstrip("0").rstrip(".") if price_val < 100 else f"{price_val:,.0f}"
-            mkt_bits.append(f"{m['label']} อยู่ที่ {price_str} {m['unit']} {direction} {abs(pct):.2f} เปอร์เซ็นต์")
-    if mkt_bits:
-        intro_lines.append("เริ่มต้นที่ตลาดการเงิน\n" + "\n".join(mkt_bits[:4]))
+    intro_lines = [f"สวัสดีครับ ขอต้อนรับเข้าสู่สรุปข่าวรอบ{round_word} ออร์บิทพาย ครับ"]
+    if headline and "โหมดสำรอง" not in headline:
+        intro_lines.append(f"ประเด็นเด่นรอบนี้ {_normalize_for_speech(headline)}")
 
     chapters.append({
         "id": "intro",
-        "title": "ภาพรวมตลาด",
+        "title": "เปิดข่าวเด่น",
         "text": _normalize_for_speech("\n".join(intro_lines)),
     })
 
@@ -374,6 +371,7 @@ def build_voice_chapters(
         "thai_news": "ต่อกันที่ข่าวในประเทศครับ",
         "world_news": "ข้ามไปดูสถานการณ์ต่างประเทศ",
         "economy": "ด้านเศรษฐกิจและการลงทุน",
+        "us_semi": "ด้านตลาดชิปและหุ้นสหรัฐฯ",
         "gold_crypto": "ความเคลื่อนไหวราคาทองคำและคริปโต",
         "tech_ai": "ฝั่งเทคโนโลยีและปัญญาประดิษฐ์",
         "sports_ent": "ปิดท้ายด้วยข่าวกีฬาและบันเทิงครับ",
@@ -390,7 +388,7 @@ def build_voice_chapters(
         lead = transitions.get(cid, f"ด้าน{_normalize_for_speech(cat)}")
         body_lines = [_normalize_for_speech(b) for b in sec["bullets"][:3] if b.strip()]
         if idx == len(news_sections) - 1:
-            body_lines.append("จบการรายงานข่าวเช้านี้แล้วครับ ขอให้เป็นวันที่ดีนะครับ")
+            body_lines.append(f"จบการรายงานข่าวรอบ{round_word}แล้วครับ ขอให้เป็นวันที่ดีนะครับ")
         chapters.append({
             "id": cid,
             "title": cat,
