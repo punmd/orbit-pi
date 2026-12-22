@@ -643,11 +643,7 @@ def _synthesize_gemini_tts(
 
     model = os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts").strip() or "gemini-2.5-flash-preview-tts"
     voice = os.getenv("GEMINI_TTS_VOICE", "Charon").strip() or "Charon"
-    style = (
-        "อ่านข่าวต่อไปนี้เป็นภาษาไทยแบบผู้ประกาศข่าวทีวีมืออาชีพ "
-        "น้ำเสียงธรรมชาติ ชัดถ้อยชัดคำ เป็นกันเอง มีจังหวะหยุดหายใจระหว่างหัวข้ออย่างพอดี "
-        "ห้ามอ่านเครื่องหมายหรือข้อความกำกับ ให้อ่านเฉพาะเนื้อหาข่าว:\n\n"
-    )
+    style = "Read aloud in Thai like a friendly TV news anchor:\n\n"
     texts = [(ch.get("text") or "").strip() for ch in chapters if (ch.get("text") or "").strip()]
     if not texts:
         return False, 0.0, chapters
