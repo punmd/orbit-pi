@@ -1121,7 +1121,7 @@
 
       <div class="x-left-actions">
         <button id="topPlayBtn" type="button" class="btn" style="background:var(--accent);color:#fff;border-color:transparent;" onclick="toggleSpeak()">
-          <span id="topPlayText">{% if edition is defined and edition and edition.label %}{{ edition.label }}{% elif '14:' in generated_at or '15:' in generated_at or '16:' in generated_at or '17:' in generated_at %}ฟังข่าวบ่าย{% elif '19:' in generated_at or '20:' in generated_at or '21:' in generated_at or '22:' in generated_at %}ฟังข่าวค่ำ{% else %}ฟังข่าวเช้า{% endif %}</span>
+          <span id="topPlayText">ฟังข่าว{% if edition is defined and edition and edition.key == 'afternoon' %}บ่าย{% elif edition is defined and edition and edition.key == 'evening' %}ค่ำ{% elif '14:' in generated_at or '15:' in generated_at or '16:' in generated_at or '17:' in generated_at %}บ่าย{% elif '19:' in generated_at or '20:' in generated_at or '21:' in generated_at or '22:' in generated_at %}ค่ำ{% else %}เช้า{% endif %}</span>
         </button>
         <button id="themeBtn" type="button" class="btn" onclick="toggleTheme()">
           <span id="themeText">Light Glass</span>
@@ -1266,7 +1266,7 @@
           <div class="bc-play-group">
             <button type="button" class="vol-btn" onclick="jumpRelativeChapter(-1)" title="หัวข้อก่อนหน้า" aria-label="หัวข้อก่อนหน้า">«</button>
             <button id="ttsBtn" type="button" class="btn" style="min-height:32px; padding:5px 14px;" onclick="toggleSpeak()">
-              <span id="ttsText">▶ {% if edition is defined and edition and edition.label %}{{ edition.label }}{% elif '14:' in generated_at or '15:' in generated_at or '16:' in generated_at or '17:' in generated_at %}ฟังข่าวบ่าย{% elif '19:' in generated_at or '20:' in generated_at or '21:' in generated_at or '22:' in generated_at %}ฟังข่าวค่ำ{% else %}ฟังข่าวเช้า{% endif %}</span>
+              <span id="ttsText">▶ ฟังข่าว{% if edition is defined and edition and edition.key == 'afternoon' %}บ่าย{% elif edition is defined and edition and edition.key == 'evening' %}ค่ำ{% elif '14:' in generated_at or '15:' in generated_at or '16:' in generated_at or '17:' in generated_at %}บ่าย{% elif '19:' in generated_at or '20:' in generated_at or '21:' in generated_at or '22:' in generated_at %}ค่ำ{% else %}เช้า{% endif %}</span>
             </button>
             <button id="ttsStopBtn" type="button" class="vol-btn" style="display:none; font-size:10px;" onclick="stopSpeak()" title="หยุดเสียง" aria-label="หยุดเสียง">■</button>
             <button type="button" class="vol-btn" onclick="jumpRelativeChapter(1)" title="หัวข้อถัดไป" aria-label="หัวข้อถัดไป">»</button>
