@@ -1121,7 +1121,7 @@
 
       <div class="x-left-actions">
         <button id="topPlayBtn" type="button" class="btn" style="background:var(--accent);color:#fff;border-color:transparent;" onclick="toggleSpeak()">
-          <span id="topPlayText">ฟังข่าวเช้า</span>
+          <span id="topPlayText">{% if edition is defined and edition and edition.label %}{{ edition.label }}{% elif '14:' in generated_at or '15:' in generated_at or '16:' in generated_at or '17:' in generated_at %}ฟังข่าวบ่าย{% elif '19:' in generated_at or '20:' in generated_at or '21:' in generated_at or '22:' in generated_at %}ฟังข่าวค่ำ{% else %}ฟังข่าวเช้า{% endif %}</span>
         </button>
         <button id="themeBtn" type="button" class="btn" onclick="toggleTheme()">
           <span id="themeText">Light Glass</span>
@@ -1192,7 +1192,7 @@
       <section id="xFeedList" aria-label="รายการข่าว">
         {% for cat in categories %}
           {% for item in cat['items'] %}
-          <article class="x-post news-row" data-cat="{{ cat.id }}" data-link="{{ item.link }}" data-title="{{ item.title | e }}" data-source="{{ item.source | e }}" data-cat-title="{{ cat.title | e }}">
+          <article class="x-post news-row" data-cat="{{ cat.id }}" data-idx="{{ loop.index }}" data-link="{{ item.link }}" data-title="{{ item.title | e }}" data-source="{{ item.source | e }}" data-cat-title="{{ cat.title | e }}">
             <div class="x-avatar" data-src="{{ item.source | e }}">{{ (item.source or 'N')[:2] | upper }}</div>
             <div class="x-post-main">
               <div class="x-post-meta">
@@ -1211,6 +1211,9 @@
           {% endfor %}
         {% endfor %}
         <div id="xEmptyState" class="x-empty" style="display:none;">ไม่มีข่าวที่ตรงกับหมวดหรือคำค้นหานี้</div>
+        <div id="xShowMoreWrap" style="display:none; padding:14px 16px; text-align:center; border-bottom:1px solid var(--divider);">
+          <button id="xShowMoreBtn" type="button" class="btn" style="padding:8px 18px;" onclick="toggleShowAllHome()">ดูข่าวทั้งหมด</button>
+        </div>
       </section>
 
       <!-- Full Trends Panel (when selecting Trends tab) -->
@@ -1263,7 +1266,7 @@
           <div class="bc-play-group">
             <button type="button" class="vol-btn" onclick="jumpRelativeChapter(-1)" title="หัวข้อก่อนหน้า" aria-label="หัวข้อก่อนหน้า">«</button>
             <button id="ttsBtn" type="button" class="btn" style="min-height:32px; padding:5px 14px;" onclick="toggleSpeak()">
-              <span id="ttsText">▶ ฟังข่าวเช้า</span>
+              <span id="ttsText">▶ {% if edition is defined and edition and edition.label %}{{ edition.label }}{% elif '14:' in generated_at or '15:' in generated_at or '16:' in generated_at or '17:' in generated_at %}ฟังข่าวบ่าย{% elif '19:' in generated_at or '20:' in generated_at or '21:' in generated_at or '22:' in generated_at %}ฟังข่าวค่ำ{% else %}ฟังข่าวเช้า{% endif %}</span>
             </button>
             <button id="ttsStopBtn" type="button" class="vol-btn" style="display:none; font-size:10px;" onclick="stopSpeak()" title="หยุดเสียง" aria-label="หยุดเสียง">■</button>
             <button type="button" class="vol-btn" onclick="jumpRelativeChapter(1)" title="หัวข้อถัดไป" aria-label="หัวข้อถัดไป">»</button>
@@ -1431,6 +1434,12 @@
 
     let activeCategory = 'all';
     let activeFeedMode = 'all';
+    let showAllHome = false;
+    const PLAY_IDLE_LABEL = (document.getElementById('topPlayText')?.textContent || 'ฟังข่าว').trim();
+    function toggleShowAllHome() {
+      showAllHome = !showAllHome;
+      applyFeedView();
+    }
     const BM_KEY = 'orbitpi-news-bookmarks';
     const AV_COLORS = ['#C96442', '#2E6F95', '#5C6F68', '#8A5A9E', '#B56E2D', '#3E7C59', '#9E4747'];
     function hashColor(s) {
@@ -1536,23 +1545,40 @@
           const catOk = (activeCategory === 'all') || (id === activeCategory);
           const qOk = !q || dg.textContent.toLowerCase().includes(q);
           dg.style.display = (catOk && qOk) ? 'block' : 'none';
+          // In Home ("all") mode, show compact top-1 bullet per category unless searching or user chose "สรุป AI"
+          const compactHome = (activeCategory === 'all') && (activeFeedMode === 'all') && !q && !showAllHome;
+          dg.querySelectorAll('.digest-bullets li').forEach((li, idx) => {
+            li.style.display = (compactHome && idx >= 1) ? 'none' : '';
+          });
         });
       }
 
       if (feedList) {
         feedList.style.display = showFeed ? 'block' : 'none';
         let visible = 0;
+        let hiddenByCap = 0;
+        const capHome = (activeCategory === 'all') && !q && !showAllHome;
         feedList.querySelectorAll('.x-post').forEach(card => {
           const cat = card.dataset.cat || '';
           const link = card.dataset.link || '';
+          const idxNum = Number(card.dataset.idx || 99);
           const catOk = (activeCategory === 'all')
             || (activeCategory === 'bookmarks' && bms.has(link))
             || (cat === activeCategory);
           const qOk = !q || card.textContent.toLowerCase().includes(q);
-          const ok = catOk && qOk;
+          const capOk = !capHome || idxNum <= 2;
+          const ok = catOk && qOk && capOk;
           card.style.display = ok ? 'flex' : 'none';
           if (ok) visible++;
+          else if (catOk && qOk && !capOk) hiddenByCap++;
         });
+        const moreWrap = document.getElementById('xShowMoreWrap');
+        const moreBtn = document.getElementById('xShowMoreBtn');
+        if (moreWrap && moreBtn) {
+          const showMore = showFeed && activeCategory === 'all' && !q && (hiddenByCap > 0 || showAllHome);
+          moreWrap.style.display = showMore ? 'block' : 'none';
+          moreBtn.textContent = showAllHome ? 'ย่อกลับเป็นข่าวเด่น' : `ดูข่าวทั้งหมด (+${hiddenByCap} ข่าว)`;
+        }
         const emptyEl = document.getElementById('xEmptyState');
         if (emptyEl) {
           emptyEl.style.display = (showFeed && visible === 0) ? 'block' : 'none';
@@ -1634,9 +1660,9 @@
       btn.classList.toggle('speaking', active);
       topBtn.classList.toggle('speaking', active);
       stopBtn.style.display = active ? 'inline-flex' : 'none';
-      const label = !active ? '▶ ฟังข่าวเช้า' : (paused ? '▶ ฟังต่อ' : '⏸ พักเสียง');
+      const label = !active ? ('▶ ' + PLAY_IDLE_LABEL) : (paused ? '▶ ฟังต่อ' : '⏸ พักเสียง');
       txt.textContent = label;
-      topTxt.textContent = !active ? 'ฟังข่าวเช้า' : (paused ? 'ฟังต่อ' : 'กำลังอ่าน...');
+      topTxt.textContent = !active ? PLAY_IDLE_LABEL : (paused ? 'ฟังต่อ' : 'กำลังอ่าน...');
       if (!active) highlightChapter(-1);
     }
 
@@ -2129,7 +2155,7 @@
     miniDock.innerHTML = `
       <div style="display:flex;align-items:center;gap:8px;min-width:0;">
         <button type="button" class="btn" style="min-height:30px;padding:4px 12px;background:var(--accent);color:#fff;border-color:transparent;" onclick="toggleSpeak()"><span id="miniPlayTxt">⏸ พัก</span></button>
-        <span id="miniChapTxt" style="font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">กำลังอ่านข่าวเช้า...</span>
+        <span id="miniChapTxt" style="font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">กำลังอ่านข่าว...</span>
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
         <button type="button" class="vol-btn" onclick="jumpRelativeChapter(-1)" title="ก่อนหน้า">«</button>
