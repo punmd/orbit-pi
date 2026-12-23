@@ -16,6 +16,9 @@ async function refreshUI() {
   const state = await chrome.runtime.sendMessage({ type: "GET_STATE" });
   const badge = document.getElementById("statusBadge");
   const toggleBtn = document.getElementById("toggleGlobalBtn");
+  const streamingBtn = document.getElementById("toggleStreamingBtn");
+  const sponsorBtn = document.getElementById("toggleSponsorBtn");
+  const streamSiteBtn = document.getElementById("toggleStreamSiteBtn");
   const siteBtn = document.getElementById("toggleSiteBtn");
   const syncBtn = document.getElementById("syncPiBtn");
 
@@ -26,21 +29,59 @@ async function refreshUI() {
   badge.className = "badge " + (state.enabled ? "on" : "off");
   toggleBtn.textContent = state.enabled ? "ปิดชั่วคราว" : "เปิดใช้งาน Ad Blocker";
 
+  const streamOn = state.enabled && state.streamingBypass !== false;
+  streamingBtn.disabled = !state.enabled;
+  streamingBtn.textContent = streamOn ? "ข้ามวิดีโอ: เปิด" : "ข้ามวิดีโอ: ปิด";
+  streamingBtn.style.borderColor = streamOn ? "rgba(105,209,149,0.45)" : "rgba(255,255,255,0.16)";
+  streamingBtn.style.color = streamOn ? "#69D195" : "#9E9B92";
+
+  const sbOn = state.enabled && state.sponsorBlock !== false;
+  sponsorBtn.disabled = !state.enabled;
+  sponsorBtn.textContent = sbOn ? "YT Sponsor: เปิด" : "YT Sponsor: ปิด";
+  sponsorBtn.style.borderColor = sbOn ? "rgba(105,209,149,0.45)" : "rgba(255,255,255,0.16)";
+  sponsorBtn.style.color = sbOn ? "#69D195" : "#9E9B92";
+
   if (!currentDomain) {
+    streamSiteBtn.disabled = true;
     siteBtn.disabled = true;
     syncBtn.disabled = true;
+    streamSiteBtn.textContent = "ปิดโหมดวิดีโอเฉพาะเว็บนี้";
     siteBtn.textContent = "ไม่รองรับหน้านี้";
   } else {
     const isWL = (state.whitelist || []).includes(currentDomain);
+    const isStreamWL = (state.streamingWhitelist || []).includes(currentDomain);
+    streamSiteBtn.disabled = !streamOn || isWL;
+    streamSiteBtn.textContent = isStreamWL
+      ? `เปิดโหมดวิดีโอกลับบน ${currentDomain}`
+      : `ปิดเฉพาะโหมดวิดีโอบน ${currentDomain}`;
     siteBtn.disabled = false;
     syncBtn.disabled = false;
-    siteBtn.textContent = isWL ? `เลิกยกเว้น ${currentDomain}` : `ยกเว้น ${currentDomain} (ในเบราว์เซอร์)`;
+    siteBtn.textContent = isWL ? `เลิกยกเว้น ${currentDomain}` : `ยกเว้น ${currentDomain} (ทั้งเว็บ)`;
   }
 }
 
 document.getElementById("toggleGlobalBtn").addEventListener("click", async () => {
   await chrome.runtime.sendMessage({ type: "TOGGLE_ENABLED" });
-  setMsg("อัปเดตสถานะแล้ว");
+  setMsg("อัปเดตสถานะแล้ว (รีเฟรชหน้าเว็บเพื่อมีผล)");
+  refreshUI();
+});
+
+document.getElementById("toggleStreamingBtn").addEventListener("click", async () => {
+  const r = await chrome.runtime.sendMessage({ type: "TOGGLE_STREAMING" });
+  setMsg(r && r.streamingBypass ? "เปิดโหมดข้ามโฆษณาวิดีโอแล้ว (รีเฟรชหน้าเว็บ)" : "ปิดโหมดข้ามโฆษณาวิดีโอแล้ว (รีเฟรชหน้าเว็บ)");
+  refreshUI();
+});
+
+document.getElementById("toggleSponsorBtn").addEventListener("click", async () => {
+  const r = await chrome.runtime.sendMessage({ type: "TOGGLE_SPONSORBLOCK" });
+  setMsg(r && r.sponsorBlock ? "เปิด YouTube SponsorBlock แล้ว (รีเฟรชแท็บ YT)" : "ปิด YouTube SponsorBlock แล้ว");
+  refreshUI();
+});
+
+document.getElementById("toggleStreamSiteBtn").addEventListener("click", async () => {
+  if (!currentDomain) return;
+  const r = await chrome.runtime.sendMessage({ type: "TOGGLE_STREAMING_SITE", domain: currentDomain });
+  setMsg(r && r.excluded ? `ปิดโหมดวิดีโอบน ${currentDomain} แล้ว (รีเฟรชหน้าเว็บ)` : `เปิดโหมดวิดีโอบน ${currentDomain} แล้ว`);
   refreshUI();
 });
 

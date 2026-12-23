@@ -1,0 +1,170 @@
+/*
+ * OrbitPi Streaming UI Cleaner Stylesheet
+ * Adapted from engasnm111/universal-bypass v1.8.0 (MIT License)
+ * Copyright (c) 2026 engasnm111 - https://github.com/engasnm111/universal-bypass
+ */
+/* ========================================================
+   Universal Video Ad Skipper & Cleaner - Stylesheet
+   ======================================================== */
+
+/* --- 1. ปุ่มสมัครสมาชิกและป้ายในตัวเล่น --- */
+#registerBtn,
+#register_btn,
+.regis,
+#x9q,
+
+/* --- 2. เลเยอร์ครอบดักคลิก / Preroll Gate ของเครื่องเล่นวิดีโอ --- */
+#first-gate,
+#play-overlay,
+#preroll-container,
+#click-website-btn,
+.gate-backdrop,
+.play-fake,
+.fake-player,
+.ad-overlay,
+.player-overlay,
+
+/* --- 3. เลเยอร์ครอบดักคลิกตัวเล่นสตรีมมิ่ง, ป๊อปอัปตอนหยุดเล่น & ปุ่มนับเวลาถอยหลัง --- */
+.overlay[onclick*="window.open"],
+div[id^="overlay-"],
+div[id^="skip-"],
+.skip-btn,
+#adStop,
+div.rek:has(> .rek_close),
+.pppx,
+
+/* --- 4. หน้าต่างป๊อปอัปและแบนเนอร์ลอยรอบหน้าเว็บ --- */
+#light,
+.white_content,
+.white_content2,
+.white_content3,
+.white_content02,
+.white_content03,
+.black_overlay,
+.float-ads,
+.ads-popup,
+.popup-banner,
+.fixed-ads-bottom,
+.fixed-ads-top,
+.modal-ads,
+#modal-ads,
+
+/* --- 5. แบนเนอร์ข้างตัวเล่นวิดีโอ (ซ้าย-ขวา-บน-ล่าง) --- */
+.video-player-banners-left,
+.video-player-banners-right,
+.video-player-banner,
+.dac-section,
+.dac-grid,
+.dac-grid__item,
+aside[data-section*="banner"],
+#ads_02_top,
+#ads_02_bottom,
+.ads_top,
+.ads_bottom,
+.player-ads,
+#player-ads,
+.ads-above-single,
+.ads-below-single,
+ins[data-zoneid][class^="eas"],
+
+/* --- 6. แบนเนอร์รูปภาพโฆษณาในโซนเนื้อหา --- */
+.imgAnadvertisement,
+div[class*="imgAnadvertisement"],
+div.img > a[target="_blank"],
+div.img01 > a[target="_blank"],
+
+/* --- 7. แบนเนอร์สไลด์และโซนโฆษณาเครือข่าย --- */
+.rdads-zone,
+.rdads-zone-video_top,
+.rdads-zone-video_bottom,
+.rdads-slider,
+.rdads-slider-left,
+.rdads-slider-right,
+.rdads-slider-bottom,
+#slider-r,
+#slider-l,
+#spin-r,
+
+/* --- 8. Dynamic player ad slots, floating banner rails & static banner wrappers --- */
+.au-ad[data-ad],
+[class*="au-ad--player"],
+.banner.baner-left,
+.banner.baner-center,
+.banner.banner-content-center,
+.banner.banner-f-left-1,
+.banner.banner-f-right-1,
+.banner.banner-float,
+.sidebar-banner-left,
+.sidebar-banner-right,
+.player-promo-box,
+.ad-float-bottom,
+.ad-float-left1,
+.ad-float-left2,
+.ad-float-right1,
+.ad-float-right2,
+.main-banner:has(> .banner.baner-left),
+.main-banner:has(> .banner.baner-center),
+div[class^="rIdV-"],
+
+/* --- 9. Tube player pause ads, companion slots, network ad widgets & iframes --- */
+.mgp_pauseAd,
+.mgp_pauseOverlay,
+.player_ad,
+.adsbytrafficjunky,
+.trafficjunky-float-right,
+.fluid_nonLinear_ad,
+.kt_adv,
+.overlay-advertising,
+.exo-native-widget,
+ins.eas6a97888e,
+iframe[src*="trafficjunky"],
+iframe[src*="adtng.com"],
+iframe[src*="adtng.net"],
+iframe[src*="realsrv.com"],
+iframe[src*="tsyndicate.com"],
+iframe[src*="exdynsrv.com"],
+iframe[src*="magsrv.com"],
+iframe[src*="pemsrv.com"],
+iframe[src*="juicyads.com"],
+iframe[src*="jads.co"],
+iframe[src*="adspyglass"],
+iframe[src*="plugrush.com"],
+iframe[src*="eroadvertising.com"],
+iframe[src*="trafficfactory.biz"],
+iframe[src*="twinrdsrv.com"],
+.xplayer-ads,
+.plyr__ads,
+.vast-player,
+.vjs-ima-ad-container,
+.video-ad-overlay,
+.happy-under-player,
+.happy-inside-player,
+.wpst-ad,
+.wps-ad,
+.sponsor-banner,
+.under-player-ad,
+.above-player-ad,
+.player-ad-overlay,
+div[id^="exo_"],
+div[id^="ts_ad_"],
+iframe[src*="adsterra"],
+iframe[src*="propellerads"],
+iframe[src*="monetag"],
+iframe[src*="clickadilla"],
+iframe[src*="galaksion"],
+iframe[src*="adcash"],
+iframe[src*="trafficstars"],
+iframe[src*="highrevenuegate"],
+iframe[src*="topcreativeformat"],
+iframe[src*="highperformanceformat"] {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+/* บังคับให้ตัวเล่นหลักแสดงทันที ไม่ต้องรอ Preroll */
+#main-video-container {
+    display: block !important;
+}

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "OrbitPi Custom Ad Blocker",
-  "version": "2.0.0",
-  "description": "OrbitPi Pro MV3 Ad Blocker: 25,000 EasyList + Thai rules, Cosmetic Hiding, Live Badge Counter, and Pi 4 DNS Whitelist Sync.",
+  "version": "2.2.0",
+  "description": "OrbitPi Pro MV3 Ad Blocker: 25,000 EasyList + Thai rules, Streaming Video Ad Skipper (Player-Safe), Anti-Adblock Bypass, YouTube SponsorBlock Lite, Per-Site Controls, and Pi 4 DNS Whitelist Sync.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -11,10 +11,13 @@
   "permissions": [
     "declarativeNetRequest",
     "declarativeNetRequestFeedback",
+    "scripting",
     "storage",
     "tabs"
   ],
   "host_permissions": [
+    "http://*/*",
+    "https://*/*",
     "http://100.114.148.34:8053/*",
     "http://192.168.1.11:8053/*"
   ],
