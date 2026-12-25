@@ -1,11 +1,14 @@
-"""Phase 1 — Adaptive Auto-Pause Guard (Self-Protecting Bot Health Engine).
+"""Phase 1 — Adaptive Auto-Pause Guard (Self-Protecting Bot Health Engine, 55% WR Standard).
 
-Reads each bot's recent resolved `shadow_trades` (both live-executed and shadow)
-and automatically pauses live order execution for any underperforming bot:
-  - Pause trigger 1: >= 3 consecutive losses (cold streak protection)
-  - Pause trigger 2: >= 10 resolved trades AND recent 20-trade Win Rate < 40.0%
+Reads each bot's recent resolved qualifying `shadow_trades` (strictly excluding signals
+the bot itself rejected via `BLOCKED_AI` / `BLOCKED_HTF` / `BLOCKED_SR`) and pauses
+live order execution for any underperforming bot:
+  - Pause trigger 1: >= 4 consecutive losses (tightened cold-streak protection)
+  - Pause trigger 2: >= 10 resolved trades AND recent 20-trade Win Rate < bot threshold
+    (`55.0%` for `xau_scalper`, `48.0%` for higher-RR `xau_sniper` / `xau_ny_night`,
+    maintaining >= 55.0% Portfolio Win Rate target).
 Auto-resumes automatically once the bot records a fresh shadow win AND
-its recent 20-trade Win Rate recovers >= 45.0% (or < 10 trades with 0 loss streak).
+its recent 20-trade Win Rate recovers above threshold.
 """
 from __future__ import annotations
 
@@ -13,16 +16,29 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List
 
+PORTFOLIO_PROMOTION_GATE: Dict[str, Any] = {
+    "min_closed_trades": 25,
+    "min_win_rate_pct": 55.0,
+    "min_profit_factor": 1.35,
+    "max_drawdown_r": 6.0,
+}
+
+BOT_PAUSE_WR_MAP: Dict[str, float] = {
+    "xau_scalper": 55.0,
+    "xau_sniper": 48.0,
+    "xau_ny_night": 48.0,
+}
+
 
 class AdaptiveGuard:
     def __init__(
         self,
         db_path: Path,
         lookback: int = 20,
-        max_consec_losses: int = 5,
+        max_consec_losses: int = 4,
         min_sample_for_wr: int = 10,
-        pause_wr_pct: float = 40.0,
-        resume_wr_pct: float = 45.0,
+        pause_wr_pct: float = 48.0,
+        resume_wr_pct: float = 55.0,
     ) -> None:
         self.db_path = db_path
         self.lookback = lookback
@@ -30,6 +46,9 @@ class AdaptiveGuard:
         self.min_sample_for_wr = min_sample_for_wr
         self.pause_wr_pct = pause_wr_pct
         self.resume_wr_pct = resume_wr_pct
+
+    def _bot_wr_floor(self, bot: str) -> float:
+        return float(BOT_PAUSE_WR_MAP.get(bot, self.pause_wr_pct))
 
     def evaluate_bot(self, bot: str) -> Dict[str, Any]:
         if not self.db_path.is_file():
@@ -40,7 +59,9 @@ class AdaptiveGuard:
             rows = conn.execute(
                 """
                 SELECT status, pnl_r, decision FROM shadow_trades
-                WHERE bot = ? AND status != 'OPEN'
+                WHERE bot = ?
+                  AND status != 'OPEN'
+                  AND decision IN ('SCAN_ONLY', 'PASSED', 'EXECUTED', 'OPENED', 'BLOCKED_ADAPTIVE')
                 ORDER BY id DESC LIMIT ?
                 """,
                 (bot, self.lookback),
@@ -78,15 +99,16 @@ class AdaptiveGuard:
 
         closed = wins + losses
         wr = round((wins / closed) * 100.0, 1) if closed > 0 else 0.0
+        wr_floor = self._bot_wr_floor(bot)
         paused = False
-        reason = f"ปกติ ({wins}W/{losses}L, WR {wr}%)"
+        reason = f"ปกติ ({wins}W/{losses}L, WR {wr}% >= {wr_floor:.0f}%)"
 
         if consec_losses >= self.max_consec_losses:
             paused = True
             reason = f"พักอัตโนมัติ: แพ้ติดกัน {consec_losses} ไม้ (รอชนะ Shadow ก่อนกลับมาเทรด)"
-        elif closed >= self.min_sample_for_wr and wr < self.pause_wr_pct:
+        elif closed >= self.min_sample_for_wr and wr < wr_floor:
             paused = True
-            reason = f"พักอัตโนมัติ: Win Rate {wr}% < {self.pause_wr_pct}% ({wins}W/{losses}L)"
+            reason = f"พักอัตโนมัติ: Win Rate {wr}% < {wr_floor:.0f}% ({wins}W/{losses}L)"
 
         return {
             "bot": bot,
@@ -97,6 +119,8 @@ class AdaptiveGuard:
             "wins": wins,
             "losses": losses,
             "win_rate": wr,
+            "wr_floor_pct": wr_floor,
+            "target_portfolio_wr_pct": 55.0,
             "consec_losses": consec_losses,
             "net_r": round(net_r, 2),
         }
@@ -104,8 +128,7 @@ class AdaptiveGuard:
     def evaluate_all(self, bots: List[str]) -> Dict[str, Dict[str, Any]]:
         return {b: self.evaluate_bot(b) for b in bots}
 
-    @staticmethod
-    def _default_active(bot: str) -> Dict[str, Any]:
+    def _default_active(self, bot: str) -> Dict[str, Any]:
         return {
             "bot": bot,
             "paused": False,
@@ -115,6 +138,8 @@ class AdaptiveGuard:
             "wins": 0,
             "losses": 0,
             "win_rate": 0.0,
+            "wr_floor_pct": self._bot_wr_floor(bot),
+            "target_portfolio_wr_pct": 55.0,
             "consec_losses": 0,
             "net_r": 0.0,
         }
