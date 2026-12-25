@@ -618,8 +618,10 @@ def evaluate_xau_ny_night_m5(
     h4_candles: Optional[List[Candle]] = None,
     d1_candles: Optional[List[Candle]] = None,
     now_utc: Optional[datetime] = None,
+    h1_candles: Optional[List[Candle]] = None,
+    m15_candles: Optional[List[Candle]] = None,
 ) -> Dict[str, Any]:
-    """Bot 2b: XAUUSD NY Trend M5 (13,15,17,19 UTC) & Night SD Mean-Reversion M5 (21,23 UTC)."""
+    """Bot 2b: XAUUSD NY Trend M5 (13,15,17,19 UTC, Strict 4-TF M5+M15+H1+H4) & Night SD (21,23 UTC)."""
     if len(m5_candles) < 60:
         return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "Insufficient M5 history"}
 
@@ -633,6 +635,8 @@ def evaluate_xau_ny_night_m5(
     atr_series, adx, pdi, mdi = _atr_adx(m5_candles, 14)
     atr = atr_series[-1] if atr_series else 0.0
     atr_ma = sum(atr_series[-20:]) / min(len(atr_series), 20) if atr_series else atr
+    h1_dir = _htf_trend_dir(h1_candles) if h1_candles else 0
+    m15_dir = _htf_trend_dir(m15_candles) if m15_candles else 0
     h4_dir = _htf_trend_dir(h4_candles) if h4_candles else 0
     d1_dir = _htf_trend_dir(d1_candles) if d1_candles else h4_dir
     price = closes[-1]
@@ -643,6 +647,8 @@ def evaluate_xau_ny_night_m5(
         "adx": round(adx, 1),
         "zscore": round(z, 2),
         "atr": round(atr, 2),
+        "m15_dir": m15_dir,
+        "h1_dir": h1_dir,
         "h4_dir": h4_dir,
         "d1_dir": d1_dir,
     }
@@ -651,8 +657,8 @@ def evaluate_xau_ny_night_m5(
     if dt.hour in (13, 15, 17, 19):
         sl_dist = 1.3 * atr
         tp_dist = 2.0 * atr
-        if atr <= 0 or sl_dist > 8.0:
-            return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "NY Trend: ATR/Risk เกิน $8", "metrics": metrics}
+        if atr <= 0 or sl_dist > 8.0 or (atr_ma > 0 and atr > 1.85 * atr_ma):
+            return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "NY Trend: พักช่วงผันผวนหนัก (ATR > 1.85x หรือ Risk > $8)", "metrics": metrics}
         sgn = 0
         if adx >= 22.0 and ema9 > ema21 > ema50 and pdi > mdi and h4_dir >= 0 and 45 <= rsi <= 68:
             sgn = 1
@@ -662,6 +668,14 @@ def evaluate_xau_ny_night_m5(
             side_s = "BUY" if sgn > 0 else "SELL"
             sl_p = round(price - sl_dist, 2) if sgn > 0 else round(price + sl_dist, 2)
             tp_p = round(price + tp_dist, 2) if sgn > 0 else round(price - tp_dist, 2)
+            # All-Weather Strict 4-TF Alignment Bridge (M5 + M15 + H1 + H4): prevents trading against intraday reversals
+            if (h1_candles and h1_dir != sgn) or (m15_candles and m15_dir != sgn):
+                htf_reason = f"กรอง M15/H1: เทรนด์กลางยังไม่ไปทางเดียวกับ {side_s} (M15={m15_dir:+d}, H1={h1_dir:+d})"
+                return {
+                    "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD",
+                    "reason": htf_reason, "metrics": metrics,
+                    "shadow_candidate": {"side": side_s, "price": round(price, 2), "sl": sl_p, "tp": tp_p, "lot": 0.01, "decision": "BLOCKED_HTF", "reason": htf_reason, "max_hold_min": 180},
+                }
             sr_room = _causal_sr_room_atr(h4_candles or m5_candles, price, sgn, atr)
             if sr_room < 1.2:
                 return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": f"NY ติดแนวรับ/ต้าน ({sr_room:.2f} ATR)", "metrics": metrics}

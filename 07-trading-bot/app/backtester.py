@@ -244,10 +244,13 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
         bar = xau_m5[next_i]
         dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
         if dt.hour in (13, 15, 17, 19, 21, 23):
+            m15_sl = _causal_slice(xau_m15, x_m15_ts, bar.ts, 65)
+            h1_sl = _causal_slice(xau_h1, x_h1_ts, bar.ts, 65)
             h4_sl = _causal_slice(xau_h4, x_h4_ts, bar.ts, 65)
             d1_sl = _causal_slice(xau_d1, x_d1_ts, bar.ts, 65)
             sig = evaluate_xau_ny_night_m5(
-                xau_m5[next_i - 64: next_i + 1], h4_candles=h4_sl, d1_candles=d1_sl, now_utc=dt
+                xau_m5[next_i - 64: next_i + 1], h4_candles=h4_sl, d1_candles=d1_sl, now_utc=dt,
+                h1_candles=h1_sl, m15_candles=m15_sl,
             )
             if sig.get("signal") in ("BUY", "SELL"):
                 ex_i, st, ex_p, pr = _simulate_trade(

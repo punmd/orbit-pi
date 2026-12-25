@@ -259,7 +259,8 @@ class MultiBotRunner:
                 xau_m5, h1_candles=xau_h1, m15_candles=xau_m15, now_utc=dt_m5
             )
             signals["xau_ny_night"] = evaluate_xau_ny_night_m5(
-                xau_m5, h4_candles=xau_h4, d1_candles=xau_d1, now_utc=dt_m5
+                xau_m5, h4_candles=xau_h4, d1_candles=xau_d1, now_utc=dt_m5,
+                h1_candles=xau_h1, m15_candles=xau_m15,
             )
 
             # Closed-bar freshness gate: only trigger new entries/shadows within 120s of bar close & once per bar
