@@ -447,7 +447,7 @@ def _call_nvidia_summary(prompt: str) -> Optional[Dict[str, Any]]:
                 "max_tokens": 2200,
                 "chat_template_kwargs": {"enable_thinking": False},
             },
-            timeout=25,
+            timeout=12,
         )
         resp.raise_for_status()
         parsed = _parse_summary_json(resp.json()["choices"][0]["message"]["content"] or "")
@@ -473,7 +473,7 @@ def _call_openrouter_summary(prompt: str) -> Optional[Dict[str, Any]]:
                 "X-Title": "OrbitPi Morning Briefing",
             },
             json={"model": model, "messages": [{"role": "user", "content": prompt}]},
-            timeout=25,
+            timeout=15,
         )
         resp.raise_for_status()
         parsed = _parse_summary_json(resp.json()["choices"][0]["message"]["content"] or "")
@@ -607,10 +607,6 @@ def generate_executive_summary(
             "voice_script": chapters_to_script(chapters),
         }
 
-    nv_res = _call_nvidia_summary(prompt)
-    if nv_res:
-        return _finalize_ai_result(nv_res["model"], nv_res["parsed"])
-
     if api_key:
         from google import genai  # type: ignore
 
@@ -623,6 +619,10 @@ def generate_executive_summary(
                     return _finalize_ai_result(model_name, parsed)
             except Exception as exc:
                 print(f"[WARN] Gemini API error ({model_name}), trying next fallback: {exc}")
+
+    nv_res = _call_nvidia_summary(prompt)
+    if nv_res:
+        return _finalize_ai_result(nv_res["model"], nv_res["parsed"])
 
     or_res = _call_openrouter_summary(prompt)
     if or_res:
@@ -666,7 +666,7 @@ def _synthesize_gemini_tts(
         },
     }
     try:
-        r = requests.post(url, json=payload, timeout=90)
+        r = requests.post(url, json=payload, timeout=45)
         if not r.ok:
             print(f"[WARN] Gemini TTS HTTP {r.status_code}: {r.text[:180]}")
             return False, 0.0, chapters
