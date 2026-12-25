@@ -30,6 +30,7 @@ from app.ctrader_client import CTraderClient
 from app.news_shield import NewsShield
 from app.shadow_memory import ShadowMemory
 from app.quant_strategy import (
+    compute_ny_breakeven_sl,
     compute_ratchet_sl,
     evaluate_candles,
     evaluate_xau_london_scalper_m5,
@@ -334,9 +335,10 @@ class MultiBotRunner:
                         max_hold_min=sig.get("max_hold_min") or 1440,
                     )
 
-            # Manage existing open positions (Ratchet Trailing Stop + Max-Hold 180m)
+            # Manage existing open positions (Ratchet Trailing Stop + NY Early Breakeven + Max-Hold 180m)
             if execute and positions:
                 xau_atr = float(signals["xau_sniper"].get("metrics", {}).get("atr", 0.0))
+                ny_atr = float(signals["xau_ny_night"].get("metrics", {}).get("atr", 0.0))
                 live_px = float(xau_m5_raw[-1].close) if xau_m5_raw else float(signals["xau_sniper"].get("metrics", {}).get("price", 0.0))
                 xau_px = live_px
                 now_ts = int(time.time())
@@ -347,6 +349,11 @@ class MultiBotRunner:
                         new_sl = compute_ratchet_sl(pos["side"], pos["entry_price"], xau_px, pos.get("sl"), xau_atr)
                         if new_sl is not None:
                             await cli.amend_position_sltp(pos["position_id"], stop_loss=new_sl, take_profit=pos.get("tp"))
+                    # Early Breakeven+ (+0.9 ATR -> lock +0.10 ATR) for XAUUSD NY/Night M5
+                    if pos["symbol"] == "XAUUSD" and "ny_night" in lbl and ny_atr > 0 and xau_px > 0:
+                        new_be_sl = compute_ny_breakeven_sl(pos["side"], pos["entry_price"], xau_px, pos.get("sl"), ny_atr)
+                        if new_be_sl is not None:
+                            await cli.amend_position_sltp(pos["position_id"], stop_loss=new_be_sl, take_profit=pos.get("tp"))
                     # Max-Hold 180 min for M5 scalpers
                     if any(k in lbl for k in ("scalper", "ny_night")) and pos.get("open_ts"):
                         age_min = (now_ts - int(pos["open_ts"])) / 60.0

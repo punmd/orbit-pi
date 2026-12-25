@@ -130,12 +130,14 @@ def _simulate_stress_list(
     spread_cost: float,
     max_hold_bars: int,
     use_ratchet: bool,
+    use_early_be: bool = False,
 ) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for e in entries:
         _, st, _, pr = simulate_fn(
             bars, e["entry_i"], e["side"], e["price"], e["sl"], e["tp"],
-            e["atr"], spread_cost=spread_cost, max_hold_bars=max_hold_bars, use_ratchet=use_ratchet,
+            e["atr"], spread_cost=spread_cost, max_hold_bars=max_hold_bars,
+            use_ratchet=use_ratchet, use_early_be=use_early_be,
         )
         out.append({"ts": e["ts"], "side": e["side"], "status": st, "pnl_r": pr})
     return out
@@ -237,14 +239,14 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
     all_raw.extend(b2)
     all_stress.extend(b2_stress)
 
-    # 3. XAU NY/Night M5 (Phase 4 Pruned Hours + Upgraded Night SD 20/21/23 UTC)
+    # 3. XAU NY/Night M5 (Pruned 13,15,17,19,21,23 UTC + Early Breakeven)
     b2b: List[Dict[str, Any]] = []
     b2b_ent: List[Dict[str, Any]] = []
     i = 65
     while i < len(xau_m5) - 2:
         bar = xau_m5[i]
         dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
-        if dt.hour in (13, 15, 16, 17, 18, 19, 20, 21, 23):
+        if dt.hour in (13, 15, 17, 19, 21, 23):
             sig = evaluate_xau_ny_night_m5(
                 xau_m5[i - 64: i + 1],
                 h4_candles=_causal_slice(xau_h4, x_h4_ts, bar.ts, 65),
@@ -254,14 +256,15 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
             if sig.get("signal") in ("BUY", "SELL"):
                 ex_i, st, _, pr = _simulate_trade(
                     xau_m5, i, sig["signal"], sig["price"], sig["sl"], sig["tp"],
-                    float(sig["metrics"]["atr"]), spread_cost=0.25, max_hold_bars=36, use_ratchet=False,
+                    float(sig["metrics"]["atr"]), spread_cost=0.25, max_hold_bars=36,
+                    use_ratchet=False, use_early_be=True,
                 )
                 b2b.append({"ts": bar.ts, "side": sig["signal"], "status": st, "pnl_r": pr})
                 b2b_ent.append({"entry_i": i, "ts": bar.ts, "side": sig["signal"], "price": sig["price"], "sl": sig["sl"], "tp": sig["tp"], "atr": float(sig["metrics"]["atr"])})
                 i = ex_i + 2
                 continue
         i += 1
-    b2b_stress = _simulate_stress_list(xau_m5, b2b_ent, _simulate_trade, 0.375, 36, False)
+    b2b_stress = _simulate_stress_list(xau_m5, b2b_ent, _simulate_trade, 0.375, 36, False, True)
     results["xau_ny_night"] = {
         "raw": _summarize_trades(b2b),
         "with_adaptive_guard": _apply_adaptive_replay("xau_ny_night", b2b),

@@ -25,8 +25,8 @@ PORTFOLIO_PROMOTION_GATE: Dict[str, Any] = {
 
 BOT_PAUSE_WR_MAP: Dict[str, float] = {
     "xau_scalper": 55.0,
+    "xau_ny_night": 52.0,
     "xau_sniper": 48.0,
-    "xau_ny_night": 48.0,
 }
 
 
@@ -36,8 +36,8 @@ class AdaptiveGuard:
         db_path: Path,
         lookback: int = 20,
         max_consec_losses: int = 4,
-        min_sample_for_wr: int = 10,
-        pause_wr_pct: float = 48.0,
+        min_sample_for_wr: int = 12,
+        pause_wr_pct: float = 52.0,
         resume_wr_pct: float = 55.0,
     ) -> None:
         self.db_path = db_path
@@ -126,7 +126,74 @@ class AdaptiveGuard:
         }
 
     def evaluate_all(self, bots: List[str]) -> Dict[str, Dict[str, Any]]:
-        return {b: self.evaluate_bot(b) for b in bots}
+        out = {b: self.evaluate_bot(b) for b in bots}
+        out["portfolio"] = self.evaluate_portfolio()
+        return out
+
+    def evaluate_portfolio(self, lookback: int = 25, target_wr_pct: float = 55.0) -> Dict[str, Any]:
+        """Evaluate combined 3-bot portfolio against the 55.0% Win Rate standard."""
+        if not self.db_path.is_file():
+            return {
+                "bot": "portfolio",
+                "paused": False,
+                "status": "COLLECTING",
+                "reason": f"กำลังสะสมสถิติพอร์ต (เป้า WR >= {target_wr_pct:.0f}%)",
+                "sample": 0,
+                "wins": 0,
+                "losses": 0,
+                "win_rate": 0.0,
+                "wr_floor_pct": target_wr_pct,
+                "net_r": 0.0,
+            }
+        try:
+            conn = sqlite3.connect(self.db_path)
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                """
+                SELECT status, pnl_r FROM shadow_trades
+                WHERE symbol = 'XAUUSD'
+                  AND status != 'OPEN'
+                  AND decision IN ('SCAN_ONLY', 'PASSED', 'EXECUTED', 'OPENED')
+                ORDER BY id DESC LIMIT ?
+                """,
+                (lookback,),
+            ).fetchall()
+            conn.close()
+        except Exception:
+            rows = []
+
+        wins = losses = 0
+        net_r = 0.0
+        for r in rows:
+            st = str(r["status"] or "")
+            pr = float(r["pnl_r"] or 0.0)
+            net_r += pr
+            if st == "WIN_TP" or (st == "EXPIRED" and pr > 0):
+                wins += 1
+            elif st == "LOSS_SL" or (st == "EXPIRED" and pr < 0):
+                losses += 1
+        closed = wins + losses
+        wr = round((wins / closed) * 100.0, 1) if closed > 0 else 0.0
+        ready = closed >= int(PORTFOLIO_PROMOTION_GATE["min_closed_trades"])
+        meets = wr >= target_wr_pct and net_r > 0
+        status = "PASS_55" if (ready and meets) else ("BELOW_55" if ready else "COLLECTING")
+        reason = (
+            f"ผ่านเกณฑ์พอร์ต WR {wr}% >= {target_wr_pct:.0f}% ({wins}W/{losses}L, {net_r:+.2f}R)"
+            if (ready and meets)
+            else f"สะสมพอร์ต {closed}/{PORTFOLIO_PROMOTION_GATE['min_closed_trades']} ไม้ (WR {wr}%, เป้า >= {target_wr_pct:.0f}%)"
+        )
+        return {
+            "bot": "portfolio",
+            "paused": False,
+            "status": status,
+            "reason": reason,
+            "sample": closed,
+            "wins": wins,
+            "losses": losses,
+            "win_rate": wr,
+            "wr_floor_pct": target_wr_pct,
+            "net_r": round(net_r, 2),
+        }
 
     def _default_active(self, bot: str) -> Dict[str, Any]:
         return {

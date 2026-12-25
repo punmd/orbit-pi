@@ -21,6 +21,7 @@ from app.adaptive_guard import AdaptiveGuard
 from app.ctrader_client import CTraderClient
 from app.quant_strategy import (
     Candle,
+    compute_ny_breakeven_sl,
     compute_ratchet_sl,
     evaluate_candles,
     evaluate_xau_london_scalper_m5,
@@ -51,6 +52,7 @@ def _simulate_trade(
     spread_cost: float,
     max_hold_bars: int,
     use_ratchet: bool,
+    use_early_be: bool = False,
 ) -> Tuple[int, str, float, float]:
     """Simulate a single trade forward from entry_idx+1; returns (exit_idx, status, exit_price, pnl_r)."""
     is_buy = side.upper() == "BUY"
@@ -76,6 +78,10 @@ def _simulate_trade(
                 new_sl = compute_ratchet_sl("BUY", eff_entry, bar.close, cur_sl, atr)
                 if new_sl is not None:
                     cur_sl = new_sl
+            elif use_early_be:
+                new_sl = compute_ny_breakeven_sl("BUY", eff_entry, bar.close, cur_sl, atr)
+                if new_sl is not None:
+                    cur_sl = new_sl
         else:
             if bar.high >= cur_sl:
                 pnl_r = round((eff_entry - cur_sl) / risk, 2)
@@ -85,6 +91,10 @@ def _simulate_trade(
                 return j, "WIN_TP", tp, pnl_r
             if use_ratchet:
                 new_sl = compute_ratchet_sl("SELL", eff_entry, bar.close, cur_sl, atr)
+                if new_sl is not None:
+                    cur_sl = new_sl
+            elif use_early_be:
+                new_sl = compute_ny_breakeven_sl("SELL", eff_entry, bar.close, cur_sl, atr)
                 if new_sl is not None:
                     cur_sl = new_sl
 
@@ -227,13 +237,13 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
         "with_adaptive_guard": _apply_adaptive_replay("xau_scalper", b2_trades),
     }
 
-    # 3. Bot 2b — XAUUSD NY Trend & Night SD (M5, Phase 4 Pruned Hours)
+    # 3. Bot 2b — XAUUSD NY Trend & Night SD (M5, Pruned 13,15,17,19,21,23 UTC + Early Breakeven)
     b2b_trades: List[Dict[str, Any]] = []
     next_i = 65
     while next_i < len(xau_m5) - 2:
         bar = xau_m5[next_i]
         dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
-        if dt.hour in (13, 15, 16, 17, 18, 19, 20, 21, 23):
+        if dt.hour in (13, 15, 17, 19, 21, 23):
             h4_sl = _causal_slice(xau_h4, x_h4_ts, bar.ts, 65)
             d1_sl = _causal_slice(xau_d1, x_d1_ts, bar.ts, 65)
             sig = evaluate_xau_ny_night_m5(
@@ -242,7 +252,7 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
             if sig.get("signal") in ("BUY", "SELL"):
                 ex_i, st, ex_p, pr = _simulate_trade(
                     xau_m5, next_i, sig["signal"], sig["price"], sig["sl"], sig["tp"],
-                    float(sig["metrics"]["atr"]), spread_cost=0.25, max_hold_bars=36, use_ratchet=False,
+                    float(sig["metrics"]["atr"]), spread_cost=0.25, max_hold_bars=36, use_ratchet=False, use_early_be=True,
                 )
                 b2b_trades.append({"ts": bar.ts, "side": sig["signal"], "status": st, "pnl_r": pr})
                 next_i = ex_i + 2

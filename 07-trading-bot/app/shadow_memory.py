@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from app.quant_strategy import Candle
+from app.quant_strategy import Candle, compute_ny_breakeven_sl, compute_ratchet_sl
 
 
 class ShadowMemory:
@@ -138,13 +138,19 @@ class ShadowMemory:
                 if not bars:
                     continue
                 created_ts = int(row["created_ts"])
+                bot_name = str(row["bot"] or "")
                 side = row["side"].upper()
                 entry = float(row["entry_price"])
-                sl = float(row["sl"])
+                cur_sl = float(row["sl"])
                 tp = float(row["tp"])
-                risk_dist = abs(entry - sl)
+                risk_dist = abs(entry - cur_sl)
                 if risk_dist <= 1e-6:
                     continue
+                row_atr = 0.0
+                try:
+                    row_atr = float(json.loads(row["metrics_json"] or "{}").get("atr") or 0.0)
+                except Exception:
+                    row_atr = 0.0
                 max_hold_sec = int(row["max_hold_min"] or 1440) * 60
 
                 new_status: Optional[str] = None
@@ -156,10 +162,10 @@ class ShadowMemory:
                         continue
                     if side == "BUY":
                         # Conservative tie-break: check SL before TP within same bar
-                        if bar.low <= sl:
-                            new_status = "LOSS_SL"
-                            exit_price = sl
-                            pnl_r = -1.0
+                        if bar.low <= cur_sl:
+                            exit_price = cur_sl
+                            pnl_r = round((cur_sl - entry) / risk_dist, 2)
+                            new_status = "WIN_TP" if pnl_r > 0 else "LOSS_SL"
                             break
                         if bar.high >= tp:
                             new_status = "WIN_TP"
@@ -167,16 +173,27 @@ class ShadowMemory:
                             pnl_r = round(abs(tp - entry) / risk_dist, 2)
                             break
                     else:
-                        if bar.high >= sl:
-                            new_status = "LOSS_SL"
-                            exit_price = sl
-                            pnl_r = -1.0
+                        if bar.high >= cur_sl:
+                            exit_price = cur_sl
+                            pnl_r = round((entry - cur_sl) / risk_dist, 2)
+                            new_status = "WIN_TP" if pnl_r > 0 else "LOSS_SL"
                             break
                         if bar.low <= tp:
                             new_status = "WIN_TP"
                             exit_price = tp
                             pnl_r = round(abs(entry - tp) / risk_dist, 2)
                             break
+
+                    # Dynamic SL trailing (mirrors live AUTO_DEMO & Backtest Lab 100%)
+                    if row_atr > 0 and bar.ts > created_ts:
+                        if bot_name == "xau_sniper":
+                            nsl = compute_ratchet_sl(side, entry, bar.close, cur_sl, row_atr)
+                            if nsl is not None:
+                                cur_sl = nsl
+                        elif bot_name == "xau_ny_night":
+                            nsl = compute_ny_breakeven_sl(side, entry, bar.close, cur_sl, row_atr)
+                            if nsl is not None:
+                                cur_sl = nsl
 
                 if new_status is None and (now_ts - created_ts) >= max_hold_sec:
                     last_close = float(bars[-1].close)
