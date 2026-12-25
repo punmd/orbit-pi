@@ -224,6 +224,78 @@ def _causal_sr_room_atr(
     return round(abs(nearest - price) / atr, 2)
 
 
+def _causal_multi_touch_sr_room_atr(
+    h1_candles: Optional[List[Candle]],
+    h4_candles: Optional[List[Candle]],
+    d1_candles: Optional[List[Candle]],
+    price: float,
+    direction: int,
+    atr: float,
+) -> float:
+    """Multi-Timeframe Clustered Strong S/R Room in ATR multiples (ported from `sr_zones.py`).
+
+    Clusters recent confirmed causal pivots (H1 lb=3 wt=1, H4 lb=2 wt=2, D1 lb=2 wt=3,
+    plus completed recent D1 highs/lows wt=2) within `0.35 * H4_ATR` and treats only
+    multi-touch / high-weight zones (`touches >= 2` or `weight >= 3`) as Strong S/R walls.
+    Prevents 1-touch minor H4 fractals from blocking valid H4+D1 trend breakouts.
+    """
+    if atr <= 0:
+        return 15.0
+    h4_atr_s, _, _, _ = _atr_adx(h4_candles, 14) if (h4_candles and len(h4_candles) >= 35) else ([], 0.0, 0.0, 0.0)
+    h4_atr = h4_atr_s[-1] if h4_atr_s else max(12.0, atr * 2.5)
+    tol = max(1.0, 0.35 * h4_atr)
+
+    pts: List[Tuple[float, int]] = []
+
+    def _collect_pivots(cs: Optional[List[Candle]], lb: int, wt: int, max_keep: int) -> None:
+        if not cs or len(cs) < lb * 2 + 3:
+            return
+        ev: List[float] = []
+        end_i = len(cs) - lb
+        for idx in range(lb, end_i):
+            hi, lo = cs[idx].high, cs[idx].low
+            if all(hi > cs[j].high for j in range(idx - lb, idx)) and all(hi >= cs[j].high for j in range(idx + 1, idx + lb + 1)):
+                ev.append(hi)
+            if all(lo < cs[j].low for j in range(idx - lb, idx)) and all(lo <= cs[j].low for j in range(idx + 1, idx + lb + 1)):
+                ev.append(lo)
+        for p_val in ev[-max_keep:]:
+            pts.append((p_val, wt))
+
+    _collect_pivots(h1_candles, 3, 1, 40)
+    _collect_pivots(h4_candles, 2, 2, 36)
+    _collect_pivots(d1_candles, 2, 3, 24)
+    if d1_candles:
+        for c in d1_candles[-6:]:
+            pts.append((c.high, 2))
+            pts.append((c.low, 2))
+
+    if not pts:
+        return 15.0
+
+    pts.sort(key=lambda x: x[0])
+    zones: List[Tuple[float, int, int]] = []
+    p_sum, w_sum, cnt = pts[0][0] * pts[0][1], pts[0][1], 1
+    anchor = pts[0][0]
+    for px, wt in pts[1:]:
+        if abs(px - anchor) <= tol:
+            p_sum += px * wt
+            w_sum += wt
+            cnt += 1
+            anchor = p_sum / w_sum
+        else:
+            zones.append((p_sum / w_sum, cnt, w_sum))
+            p_sum, w_sum, cnt, anchor = px * wt, wt, 1, px
+    zones.append((p_sum / w_sum, cnt, w_sum))
+
+    if direction > 0:
+        strong = [z for z in zones if z[0] > price and (z[1] >= 2 or z[2] >= 3)]
+        room = ((strong[0][0] - price) / atr) if strong else 15.0
+    else:
+        strong = [z for z in reversed(zones) if z[0] < price and (z[1] >= 2 or z[2] >= 3)]
+        room = ((price - strong[0][0]) / atr) if strong else 15.0
+    return round(min(15.0, max(0.0, room)), 2)
+
+
 def calculate_lot_size(
     equity_usd: float,
     sl_distance_price: float,
@@ -284,6 +356,7 @@ def evaluate_candles(
     now_utc: Optional[datetime] = None,
     h4_candles: Optional[List[Candle]] = None,
     d1_candles: Optional[List[Candle]] = None,
+    h1_candles: Optional[List[Candle]] = None,
 ) -> Dict[str, Any]:
     """Bot 1: XAUUSD Trend Sniper (M15) — v4.1 All-Weather + H4/D1 Confluence + Causal S/R Guard."""
     p = params or StrategyParams()
@@ -361,7 +434,10 @@ def evaluate_candles(
         reason = "Bearish M15 Dual-EMA + ADX + H4/D1 Confluence"
 
     if signal in ("BUY", "SELL"):
-        sr_room = _causal_sr_room_atr(h4_candles or candles, price, direction, atr)
+        if h4_candles or d1_candles:
+            sr_room = _causal_multi_touch_sr_room_atr(h1_candles, h4_candles, d1_candles, price, direction, atr)
+        else:
+            sr_room = _causal_sr_room_atr(candles, price, direction, atr)
         metrics["sr_room_atr"] = sr_room
         if sr_room < p.sr_min_strong_room_atr:
             sr_reason = f"ติดแนวรับ/ต้านแข็ง (Room {sr_room:.2f} < {p.sr_min_strong_room_atr} ATR)"

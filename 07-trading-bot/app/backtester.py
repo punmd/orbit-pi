@@ -178,9 +178,13 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
     while next_i < len(xau_m15) - 2:
         bar = xau_m15[next_i]
         dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
+        h1_sl = _causal_slice(xau_h1, x_h1_ts, bar.ts, 80)
         h4_sl = _causal_slice(xau_h4, x_h4_ts, bar.ts, 65)
         d1_sl = _causal_slice(xau_d1, x_d1_ts, bar.ts, 65)
-        sig = evaluate_candles(xau_m15[next_i - 64: next_i + 1], equity_usd=100.0, max_lot=0.10, now_utc=dt, h4_candles=h4_sl, d1_candles=d1_sl)
+        sig = evaluate_candles(
+            xau_m15[next_i - 64: next_i + 1], equity_usd=100.0, max_lot=0.10, now_utc=dt,
+            h4_candles=h4_sl, d1_candles=d1_sl, h1_candles=h1_sl,
+        )
         if sig.get("signal") in ("BUY", "SELL"):
             ex_i, st, ex_p, pr = _simulate_trade(
                 xau_m15, next_i, sig["signal"], sig["price"], sig["sl"], sig["tp"],

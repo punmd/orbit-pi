@@ -183,6 +183,7 @@ async def run_lab(days_m15: int, days_m5: int, refresh: bool) -> Dict[str, Any]:
             xau_m15[i - 64: i + 1], equity_usd=100.0, max_lot=0.10, now_utc=dt,
             h4_candles=_causal_slice(xau_h4, x_h4_ts, bar.ts, 65),
             d1_candles=_causal_slice(xau_d1, x_d1_ts, bar.ts, 65),
+            h1_candles=_causal_slice(xau_h1, x_h1_ts, bar.ts, 80),
         )
         if sig.get("signal") in ("BUY", "SELL"):
             ex_i, st, _, pr = _simulate_trade(

@@ -59,7 +59,16 @@ DEFAULT_STATE: Dict[str, Any] = {
     "last_error": None,
     "cooldown_until": {},
     "sl_cooldown_until": {},
+    "last_acted_bar_ts": {},
 }
+
+
+def _closed_candles(candles: List[Any], period_sec: int, now_ts: int) -> List[Any]:
+    """Strip any still-forming (unclosed) candle so live evaluation matches closed-bar backtests 100%."""
+    if len(candles) <= 1:
+        return candles
+    closed = [c for c in candles if (int(c.ts) + period_sec) <= now_ts]
+    return closed if closed else candles[:-1]
 
 
 def is_weekend_market_closed(now_utc: Optional[datetime] = None) -> bool:
@@ -212,7 +221,7 @@ class MultiBotRunner:
             news_xau = self.news.check_blocked("XAUUSD", now_utc)
             self.state["last_news"] = {"XAUUSD": news_xau}
 
-            xau_data = await cli.fetch_candles_multi("XAUUSD", {"M5": 100, "M15": 100, "H1": 70, "H4": 65, "D1": 65})
+            xau_data = await cli.fetch_candles_multi("XAUUSD", {"M5": 105, "M15": 105, "H1": 85, "H4": 70, "D1": 70})
             if not xau_data.get("ok"):
                 self.state["last_error"] = f"XAUUSD fetch error: {xau_data.get('error')}"
                 self._save_state()
@@ -224,25 +233,44 @@ class MultiBotRunner:
             self.state["open_positions"] = positions
             self.state["last_error"] = None
 
-            xau_m5 = to_candles(xau_data["candles"].get("M5", []))
-            xau_m15 = to_candles(xau_data["candles"].get("M15", []))
-            xau_h1 = to_candles(xau_data["candles"].get("H1", []))
-            xau_h4 = to_candles(xau_data["candles"].get("H4", []))
-            xau_d1 = to_candles(xau_data["candles"].get("D1", []))
+            xau_m5_raw = to_candles(xau_data["candles"].get("M5", []))
+            xau_m15_raw = to_candles(xau_data["candles"].get("M15", []))
+            xau_h1_raw = to_candles(xau_data["candles"].get("H1", []))
+            xau_h4_raw = to_candles(xau_data["candles"].get("H4", []))
+            xau_d1_raw = to_candles(xau_data["candles"].get("D1", []))
+
+            now_epoch = int(now_utc.timestamp())
+            xau_m5 = _closed_candles(xau_m5_raw, 300, now_epoch)
+            xau_m15 = _closed_candles(xau_m15_raw, 900, now_epoch)
+            xau_h1 = _closed_candles(xau_h1_raw, 3600, now_epoch)
+            xau_h4 = _closed_candles(xau_h4_raw, 14400, now_epoch)
+            xau_d1 = _closed_candles(xau_d1_raw, 86400, now_epoch)
+
+            dt_m15 = datetime.fromtimestamp(xau_m15[-1].ts, tz=timezone.utc) if xau_m15 else now_utc
+            dt_m5 = datetime.fromtimestamp(xau_m5[-1].ts, tz=timezone.utc) if xau_m5 else now_utc
 
             signals: Dict[str, Any] = {}
             signals["xau_sniper"] = evaluate_candles(
-                xau_m15, equity_usd=balance, max_lot=0.10, now_utc=now_utc, h4_candles=xau_h4, d1_candles=xau_d1
+                xau_m15, equity_usd=balance, max_lot=0.10, now_utc=dt_m15,
+                h4_candles=xau_h4, d1_candles=xau_d1, h1_candles=xau_h1,
             )
             signals["xau_scalper"] = evaluate_xau_london_scalper_m5(
-                xau_m5, h1_candles=xau_h1, m15_candles=xau_m15, now_utc=now_utc
+                xau_m5, h1_candles=xau_h1, m15_candles=xau_m15, now_utc=dt_m5
             )
             signals["xau_ny_night"] = evaluate_xau_ny_night_m5(
-                xau_m5, h4_candles=xau_h4, d1_candles=xau_d1, now_utc=now_utc
+                xau_m5, h4_candles=xau_h4, d1_candles=xau_d1, now_utc=dt_m5
             )
 
-            # Evaluate OPEN Shadow Trades against latest live M5 candles
-            candles_for_shadow: Dict[str, List[Any]] = {"XAUUSD": xau_m5}
+            # Closed-bar freshness gate: only trigger new entries/shadows within 120s of bar close & once per bar
+            acted_bars = self.state.setdefault("last_acted_bar_ts", {})
+            bar_info: Dict[str, tuple[int, int]] = {
+                "xau_sniper": ((xau_m15[-1].ts if xau_m15 else 0), 900),
+                "xau_scalper": ((xau_m5[-1].ts if xau_m5 else 0), 300),
+                "xau_ny_night": ((xau_m5[-1].ts if xau_m5 else 0), 300),
+            }
+
+            # Evaluate OPEN Shadow Trades against latest live M5 candles (including live tick/forming bar)
+            candles_for_shadow: Dict[str, List[Any]] = {"XAUUSD": xau_m5_raw or xau_m5}
             resolved_shadows = self.shadow.evaluate_open_shadows(candles_for_shadow)
             for rs in resolved_shadows:
                 if float(rs.get("pnl_r") or 0.0) < 0:
@@ -255,8 +283,14 @@ class MultiBotRunner:
             for bot_key, sig in signals.items():
                 if not self.state["enabled_bots"].get(bot_key, False):
                     continue
+                b_ts, b_sec = bar_info.get(bot_key, (0, 300))
+                age_after_close = now_epoch - (b_ts + b_sec)
+                is_fresh_bar = (b_ts > 0) and (0 <= age_after_close <= 120) and (int(acted_bars.get(bot_key, 0)) != b_ts)
                 sc = sig.get("shadow_candidate")
                 if sc:
+                    if not is_fresh_bar:
+                        continue
+                    acted_bars[bot_key] = b_ts
                     self.shadow.record_candidate(
                         bot=bot_key,
                         symbol=sig["symbol"],
@@ -273,6 +307,9 @@ class MultiBotRunner:
                         dedup_minutes=60,
                     )
                 elif sig.get("signal") in ("BUY", "SELL") and not execute:
+                    if not is_fresh_bar:
+                        sig["blocked_by"] = "รอแท่งเทียนใหม่ปิดจบ (Closed-Bar Guard)"
+                        continue
                     # Enforce identical trade discipline in SCAN_ONLY as AUTO_DEMO
                     if self.shadow.has_open_trade(bot_key):
                         sig["blocked_by"] = "มีไม้ Shadow เปิดอยู่แล้ว (Max 1)"
@@ -281,6 +318,7 @@ class MultiBotRunner:
                     if scan_now_ts < sl_cd_until:
                         sig["blocked_by"] = "ติด Same-Side SL Cooldown 60m"
                         continue
+                    acted_bars[bot_key] = b_ts
                     self.shadow.record_candidate(
                         bot=bot_key,
                         symbol=sig["symbol"],
@@ -299,7 +337,8 @@ class MultiBotRunner:
             # Manage existing open positions (Ratchet Trailing Stop + Max-Hold 180m)
             if execute and positions:
                 xau_atr = float(signals["xau_sniper"].get("metrics", {}).get("atr", 0.0))
-                xau_px = float(signals["xau_sniper"].get("metrics", {}).get("price", 0.0))
+                live_px = float(xau_m5_raw[-1].close) if xau_m5_raw else float(signals["xau_sniper"].get("metrics", {}).get("price", 0.0))
+                xau_px = live_px
                 now_ts = int(time.time())
                 for pos in positions:
                     lbl = (pos.get("label") or "").lower()
@@ -327,6 +366,12 @@ class MultiBotRunner:
                         continue
                     if sig.get("signal") not in ("BUY", "SELL"):
                         continue
+                    b_ts, b_sec = bar_info.get(bot_key, (0, 300))
+                    age_after_close = now_epoch - (b_ts + b_sec)
+                    if not ((b_ts > 0) and (0 <= age_after_close <= 120) and (int(acted_bars.get(bot_key, 0)) != b_ts)):
+                        sig["blocked_by"] = "รอแท่งเทียนใหม่ปิดจบ (Closed-Bar Guard)"
+                        continue
+                    acted_bars[bot_key] = b_ts
                     sym = sig["symbol"]
                     news_blk = news_xau
                     if news_blk.get("blocked"):
