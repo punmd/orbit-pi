@@ -27,11 +27,15 @@ import httpx
 from app.adaptive_guard import AdaptiveGuard
 from app.ai_coach import TradingAICoach
 from app.ctrader_client import CTraderClient
+from app.dxy_guard import MacroDXYGuard
 from app.news_shield import NewsShield
+from app.risk import compute_prado_risk_pct, max_concurrent_positions
 from app.shadow_memory import ShadowMemory
 from app.quant_strategy import (
+    calculate_lot_size,
     compute_ny_breakeven_sl,
     compute_ratchet_sl,
+    compute_stagnation_sl,
     evaluate_candles,
     evaluate_xau_london_scalper_m5,
     evaluate_xau_ny_night_m5,
@@ -108,6 +112,7 @@ class MultiBotRunner:
     def __init__(self, record_trade_cb: Callable[[Dict[str, Any]], int], db_path: Path) -> None:
         self.record_trade_cb = record_trade_cb
         self.news = NewsShield()
+        self.dxy = MacroDXYGuard()
         self.shadow = ShadowMemory(db_path)
         self.adaptive = AdaptiveGuard(db_path)
         self.ai_coach = TradingAICoach()
@@ -218,9 +223,10 @@ class MultiBotRunner:
                 await cli.refresh_access_token()
 
             await self.news.sync()
+            dxy_info = await self.dxy.refresh()
             now_utc = datetime.now(timezone.utc)
             news_xau = self.news.check_blocked("XAUUSD", now_utc)
-            self.state["last_news"] = {"XAUUSD": news_xau}
+            self.state["last_news"] = {"XAUUSD": news_xau, "DXY": dxy_info}
 
             xau_data = await cli.fetch_candles_multi("XAUUSD", {"M5": 105, "M15": 105, "H1": 85, "H4": 70, "D1": 70})
             if not xau_data.get("ok"):
@@ -312,9 +318,23 @@ class MultiBotRunner:
                     if not is_fresh_bar:
                         sig["blocked_by"] = "รอแท่งเทียนใหม่ปิดจบ (Closed-Bar Guard)"
                         continue
-                    # Enforce identical trade discipline in SCAN_ONLY as AUTO_DEMO
-                    if self.shadow.has_open_trade(bot_key):
-                        sig["blocked_by"] = "มีไม้ Shadow เปิดอยู่แล้ว (Max 1)"
+                    dxy_chk = self.dxy.check_veto(sig["signal"])
+                    if dxy_chk["blocked"]:
+                        sig["blocked_by"] = dxy_chk["reason"]
+                        acted_bars[bot_key] = b_ts
+                        self.shadow.record_candidate(
+                            bot=bot_key, symbol=sig["symbol"], tf=sig.get("tf", "M5"), side=sig["signal"],
+                            entry_price=sig["price"], sl=sig["sl"], tp=sig["tp"], lot=sig.get("lot", 0.01),
+                            decision="BLOCKED_DXY", reason=dxy_chk["reason"], metrics=sig.get("metrics"),
+                            max_hold_min=sig.get("max_hold_min") or 1440,
+                        )
+                        continue
+                    if self.shadow.today_closed_pnl_r(now_utc) <= -2.0:
+                        sig["blocked_by"] = "ติด Daily Loss Stop (-2.0R/วัน พักถึงพรุ่งนี้)"
+                        continue
+                    # Enforce identical Concurrent Exposure Guard in SCAN_ONLY as AUTO_DEMO
+                    if self.shadow.has_open_trade(bot_key) or (balance < 500.0 and self.shadow.has_any_open_trade("XAUUSD")):
+                        sig["blocked_by"] = "มีไม้ทองเปิดอยู่แล้ว (Concurrent Portfolio Guard)"
                         continue
                     sl_cd_until = float(self.state.get("sl_cooldown_until", {}).get(f"{bot_key}:{sig['signal']}", 0))
                     if scan_now_ts < sl_cd_until:
@@ -355,6 +375,27 @@ class MultiBotRunner:
                         new_be_sl = compute_ny_breakeven_sl(pos["side"], pos["entry_price"], xau_px, pos.get("sl"), ny_atr)
                         if new_be_sl is not None:
                             await cli.amend_position_sltp(pos["position_id"], stop_loss=new_be_sl, take_profit=pos.get("tp"))
+                    # Alpha Half-Life Stagnation Time-Decay SL (tighten to -0.50R if stagnant >= 60m M5 / 120m M15)
+                    if pos["symbol"] == "XAUUSD" and pos.get("open_ts") and pos.get("sl"):
+                        age_min = (now_ts - int(pos["open_ts"])) / 60.0
+                        is_sniper = "sniper" in lbl
+                        pos_atr = xau_atr if is_sniper else (ny_atr or xau_atr)
+                        stag_lim = 120.0 if is_sniper else 60.0
+                        if age_min >= stag_lim and pos_atr > 0:
+                            bars_since = [c for c in (xau_m5_raw or xau_m5) if c.ts >= int(pos["open_ts"])]
+                            if bars_since:
+                                ep = float(pos["entry_price"])
+                                fav_atr = (
+                                    (max(c.high for c in bars_since) - ep)
+                                    if pos["side"].upper() == "BUY"
+                                    else (ep - min(c.low for c in bars_since))
+                                ) / pos_atr
+                                init_sl_est = round(ep - (1.4 * pos_atr if pos["side"].upper() == "BUY" else -1.4 * pos_atr), 2)
+                                stag_sl = compute_stagnation_sl(
+                                    pos["side"], ep, init_sl_est, pos.get("sl"), fav_atr, age_min, stag_lim
+                                )
+                                if stag_sl is not None:
+                                    await cli.amend_position_sltp(pos["position_id"], stop_loss=stag_sl, take_profit=pos.get("tp"))
                     # Max-Hold 180 min for M5 scalpers
                     if any(k in lbl for k in ("scalper", "ny_night")) and pos.get("open_ts"):
                         age_min = (now_ts - int(pos["open_ts"])) / 60.0
@@ -400,8 +441,23 @@ class MultiBotRunner:
                             max_hold_min=sig.get("max_hold_min") or 1440,
                         )
                         continue
-                    if bot_key in open_labels:
-                        sig["blocked_by"] = "มีออเดอร์ของบอทนี้อยู่แล้ว (Max 1)"
+                    dxy_chk = self.dxy.check_veto(sig["signal"])
+                    if dxy_chk["blocked"]:
+                        sig["blocked_by"] = dxy_chk["reason"]
+                        self.shadow.record_candidate(
+                            bot=bot_key, symbol=sym, tf=sig.get("tf", "M5"), side=sig["signal"],
+                            entry_price=sig["price"], sl=sig["sl"], tp=sig["tp"], lot=sig.get("lot", 0.01),
+                            decision="BLOCKED_DXY", reason=dxy_chk["reason"], metrics=sig.get("metrics"),
+                            max_hold_min=sig.get("max_hold_min") or 1440,
+                        )
+                        continue
+                    day_r = self.shadow.today_closed_pnl_r(now_utc)
+                    if day_r <= -2.0:
+                        sig["blocked_by"] = f"ติด Daily Loss Stop ({day_r:+.2f}R <= -2.0R พักถึงพรุ่งนี้)"
+                        continue
+                    max_conc = max_concurrent_positions(balance)
+                    if bot_key in open_labels or len(positions) >= max_conc:
+                        sig["blocked_by"] = f"ติดเพดานไม้เปิดพร้อมกัน (Concurrent Guard <= {max_conc} ไม้)"
                         continue
                     cd_until = float(self.state.get("cooldown_until", {}).get(bot_key, 0))
                     if now_ts < cd_until:
@@ -461,10 +517,16 @@ class MultiBotRunner:
                         max_hold_min=sig.get("max_hold_min") or 1440,
                     )
 
+                    # Marcos Lopez de Prado AI Confidence Bet-Sizing + Drawdown Throttle
+                    ai_p_val = sig.get("metrics", {}).get("ai_prob")
+                    dd_r_now = self.shadow.active_drawdown_r()
+                    dyn_risk_pct = compute_prado_risk_pct(1.0, float(ai_p_val) if ai_p_val is not None else None, dd_r_now)
+                    dyn_lot = calculate_lot_size(balance, float(sig.get("sl_dist") or 5.0), dyn_risk_pct, max_lot=0.10) or float(sig.get("lot") or 0.01)
+
                     res = await cli.place_market_order(
                         symbol=sym,
                         side=sig["signal"],
-                        lot=float(sig.get("lot") or 0.01),
+                        lot=dyn_lot,
                         sl_distance=sig.get("sl_dist"),
                         tp_distance=sig.get("tp_dist"),
                         label=bot_key,

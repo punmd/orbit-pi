@@ -377,6 +377,36 @@ def compute_ny_breakeven_sl(
     return None
 
 
+def compute_stagnation_sl(
+    side: str,
+    entry_price: float,
+    initial_sl: float,
+    current_sl: Optional[float],
+    max_favorable_atr: float,
+    age_min: float,
+    stagnation_min: float = 60.0,
+    min_progress_atr: float = 0.45,
+) -> Optional[float]:
+    """Alpha Half-Life Time-Decay SL Tightening:
+    If trade has been open >= stagnation_min (60m for M5, 120m for M15) without reaching
+    +0.45 ATR favorable excursion, tighten SL to -0.50R (cuts stagnant dead-trade risk in half).
+    """
+    if age_min < stagnation_min or max_favorable_atr >= min_progress_atr:
+        return None
+    risk = abs(entry_price - initial_sl)
+    if risk <= 1e-6:
+        return None
+    is_buy = side.upper() == "BUY"
+    target_sl = round((entry_price - 0.50 * risk) if is_buy else (entry_price + 0.50 * risk), 2)
+    if current_sl is None:
+        return target_sl
+    if is_buy and target_sl > current_sl + 0.05:
+        return target_sl
+    if (not is_buy) and target_sl < current_sl - 0.05:
+        return target_sl
+    return None
+
+
 def evaluate_candles(
     candles: List[Candle],
     equity_usd: float = 100.0,
@@ -423,8 +453,8 @@ def evaluate_candles(
             "reason": f"นอกเวลาเทรด ({p.session_start_utc:02d}:00-{p.session_end_utc:02d}:00 UTC)",
             "metrics": metrics,
         }
-    if atr <= 0:
-        return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": "ATR unavailable", "metrics": metrics}
+    if atr <= 0 or atr < 2.25:
+        return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": f"ATR ต่ำเกิน ({atr:.2f} < $2.25 พักเลี่ยงค่า Spread)", "metrics": metrics}
     if atr_ma > 0 and atr > p.crisis_atr_mult * atr_ma:
         return {"bot": "xau_sniper", "symbol": "XAUUSD", "tf": "M15", "signal": "HOLD", "reason": "Crisis Volatility Circuit Breaker (>1.85x ATR)", "metrics": metrics}
     if adx < p.adx_min:
@@ -550,8 +580,8 @@ def evaluate_xau_london_scalper_m5(
     # Phase 4 Pruned Golden London Window: 09-11 UTC (16:00-18:59 BKK)
     if dt.hour not in (9, 10, 11):
         return {"bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "รอช่วงทอง London (16:00-18:59 น.)", "metrics": metrics}
-    if atr < 0.50 or (atr_ma > 0 and atr > 1.75 * atr_ma):
-        return {"bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "ATR Spike > 1.75x (พักสเกลป์)", "metrics": metrics}
+    if atr < 1.50 or (atr_ma > 0 and atr > 1.75 * atr_ma):
+        return {"bot": "xau_scalper", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "ATR ต่ำกว่า $1.50 หรือ Spike > 1.75x (พักสเกลป์)", "metrics": metrics}
 
     sl_dist = 1.4 * atr
     tp_dist = 1.8 * atr
@@ -657,8 +687,8 @@ def evaluate_xau_ny_night_m5(
     if dt.hour in (13, 15, 17, 19):
         sl_dist = 1.3 * atr
         tp_dist = 2.0 * atr
-        if atr <= 0 or sl_dist > 8.0 or (atr_ma > 0 and atr > 1.85 * atr_ma):
-            return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "NY Trend: พักช่วงผันผวนหนัก (ATR > 1.85x หรือ Risk > $8)", "metrics": metrics}
+        if atr < 1.50 or sl_dist > 8.0 or (atr_ma > 0 and atr > 1.85 * atr_ma):
+            return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "NY Trend: พักช่วง ATR < $1.50 หรือผันผวนหนัก (>1.85x)", "metrics": metrics}
         sgn = 0
         if adx >= 22.0 and ema9 > ema21 > ema50 and pdi > mdi and h4_dir >= 0 and 45 <= rsi <= 68:
             sgn = 1
@@ -710,8 +740,8 @@ def evaluate_xau_ny_night_m5(
     # Upgraded Night SD Mean-Reversion (21, 23 UTC — excludes 20 NY Close & 22 rollover & Fri >= 21 UTC):
     if dt.hour in (21, 23) and not (dt.weekday() == 4 and dt.hour >= 21):
         sl_dist = 1.6 * atr
-        if atr < 0.50 or (atr_ma > 0 and atr > 2.2 * atr_ma) or sl_dist > 8.0 or adx > 22.0:
-            return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "Night SD: รอสภาวะนิ่ง (ADX<=22, Risk<=$8)", "metrics": metrics}
+        if atr < 1.50 or (atr_ma > 0 and atr > 2.2 * atr_ma) or sl_dist > 8.0 or adx > 22.0:
+            return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "Night SD: รอสภาวะนิ่ง (ATR>=$1.50, ADX<=22, Risk<=$8)", "metrics": metrics}
         bar = m5_candles[-1]
         rng = max(0.05, bar.high - bar.low)
         l_wick = min(bar.open, bar.close) - bar.low

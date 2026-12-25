@@ -23,6 +23,7 @@ from app.quant_strategy import (
     Candle,
     compute_ny_breakeven_sl,
     compute_ratchet_sl,
+    compute_stagnation_sl,
     evaluate_candles,
     evaluate_xau_london_scalper_m5,
     evaluate_xau_ny_night_m5,
@@ -62,10 +63,19 @@ def _simulate_trade(
         return entry_idx, "EXPIRED", eff_entry, 0.0
 
     cur_sl = sl
+    init_sl = sl
+    max_fav_atr = 0.0
+    stag_bars = 8 if use_ratchet else 12
+    bar_min = 15.0 if use_ratchet else 5.0
+    stag_min = stag_bars * bar_min
     end_idx = min(len(exec_bars) - 1, entry_idx + max_hold_bars)
 
     for j in range(entry_idx + 1, end_idx + 1):
         bar = exec_bars[j]
+        if atr > 0:
+            fav = ((bar.high - eff_entry) if is_buy else (eff_entry - bar.low)) / atr
+            if fav > max_fav_atr:
+                max_fav_atr = fav
         if is_buy:
             # Conservative: check SL before TP within the same bar
             if bar.low <= cur_sl:
@@ -82,6 +92,9 @@ def _simulate_trade(
                 new_sl = compute_ny_breakeven_sl("BUY", eff_entry, bar.close, cur_sl, atr)
                 if new_sl is not None:
                     cur_sl = new_sl
+            stag_sl = compute_stagnation_sl("BUY", eff_entry, init_sl, cur_sl, max_fav_atr, (j - entry_idx) * bar_min, stag_min)
+            if stag_sl is not None:
+                cur_sl = stag_sl
         else:
             if bar.high >= cur_sl:
                 pnl_r = round((eff_entry - cur_sl) / risk, 2)
@@ -97,6 +110,9 @@ def _simulate_trade(
                 new_sl = compute_ny_breakeven_sl("SELL", eff_entry, bar.close, cur_sl, atr)
                 if new_sl is not None:
                     cur_sl = new_sl
+            stag_sl = compute_stagnation_sl("SELL", eff_entry, init_sl, cur_sl, max_fav_atr, (j - entry_idx) * bar_min, stag_min)
+            if stag_sl is not None:
+                cur_sl = stag_sl
 
     exit_p = exec_bars[end_idx].close
     raw_diff = (exit_p - eff_entry) if is_buy else (eff_entry - exit_p)

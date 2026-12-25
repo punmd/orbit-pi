@@ -24,9 +24,9 @@ PORTFOLIO_PROMOTION_GATE: Dict[str, Any] = {
 }
 
 BOT_PAUSE_WR_MAP: Dict[str, float] = {
-    "xau_scalper": 55.0,
-    "xau_ny_night": 52.0,
-    "xau_sniper": 48.0,
+    "xau_scalper": 50.0,
+    "xau_ny_night": 48.0,
+    "xau_sniper": 45.0,
 }
 
 
@@ -35,9 +35,9 @@ class AdaptiveGuard:
         self,
         db_path: Path,
         lookback: int = 20,
-        max_consec_losses: int = 4,
+        max_consec_losses: int = 5,
         min_sample_for_wr: int = 12,
-        pause_wr_pct: float = 52.0,
+        pause_wr_pct: float = 48.0,
         resume_wr_pct: float = 55.0,
     ) -> None:
         self.db_path = db_path

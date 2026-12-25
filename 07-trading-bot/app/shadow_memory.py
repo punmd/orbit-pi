@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from app.quant_strategy import Candle, compute_ny_breakeven_sl, compute_ratchet_sl
+from app.quant_strategy import Candle, compute_ny_breakeven_sl, compute_ratchet_sl, compute_stagnation_sl
 
 
 class ShadowMemory:
@@ -142,8 +142,9 @@ class ShadowMemory:
                 side = row["side"].upper()
                 entry = float(row["entry_price"])
                 cur_sl = float(row["sl"])
+                init_sl = cur_sl
                 tp = float(row["tp"])
-                risk_dist = abs(entry - cur_sl)
+                risk_dist = abs(entry - init_sl)
                 if risk_dist <= 1e-6:
                     continue
                 row_atr = 0.0
@@ -152,6 +153,8 @@ class ShadowMemory:
                 except Exception:
                     row_atr = 0.0
                 max_hold_sec = int(row["max_hold_min"] or 1440) * 60
+                stag_min = 120.0 if bot_name == "xau_sniper" else 60.0
+                max_fav_atr = 0.0
 
                 new_status: Optional[str] = None
                 exit_price: Optional[float] = None
@@ -160,6 +163,10 @@ class ShadowMemory:
                 for bar in bars:
                     if bar.ts < created_ts:
                         continue
+                    if row_atr > 0:
+                        fav = ((bar.high - entry) if side == "BUY" else (entry - bar.low)) / row_atr
+                        if fav > max_fav_atr:
+                            max_fav_atr = fav
                     if side == "BUY":
                         # Conservative tie-break: check SL before TP within same bar
                         if bar.low <= cur_sl:
@@ -184,7 +191,7 @@ class ShadowMemory:
                             pnl_r = round(abs(entry - tp) / risk_dist, 2)
                             break
 
-                    # Dynamic SL trailing (mirrors live AUTO_DEMO & Backtest Lab 100%)
+                    # Dynamic SL trailing + Alpha Half-Life Stagnation SL (mirrors live AUTO_DEMO & Backtest Lab 100%)
                     if row_atr > 0 and bar.ts > created_ts:
                         if bot_name == "xau_sniper":
                             nsl = compute_ratchet_sl(side, entry, bar.close, cur_sl, row_atr)
@@ -194,6 +201,10 @@ class ShadowMemory:
                             nsl = compute_ny_breakeven_sl(side, entry, bar.close, cur_sl, row_atr)
                             if nsl is not None:
                                 cur_sl = nsl
+                        bar_age_min = (bar.ts - created_ts) / 60.0
+                        stag_sl = compute_stagnation_sl(side, entry, init_sl, cur_sl, max_fav_atr, bar_age_min, stag_min)
+                        if stag_sl is not None:
+                            cur_sl = stag_sl
 
                 if new_status is None and (now_ts - created_ts) >= max_hold_sec:
                     last_close = float(bars[-1].close)
@@ -238,6 +249,51 @@ class ShadowMemory:
                 (bot,),
             ).fetchone()
         return row is not None
+
+    def has_any_open_trade(self, symbol: str = "XAUUSD") -> bool:
+        """Return True if ANY bot has an OPEN qualifying trade on `symbol` (Concurrent Exposure Guard)."""
+        with self._conn() as conn:
+            row = conn.execute(
+                """
+                SELECT id FROM shadow_trades
+                WHERE symbol = ? AND status = 'OPEN' AND decision IN ('SCAN_ONLY', 'PASSED', 'EXECUTED')
+                LIMIT 1
+                """,
+                (symbol.upper(),),
+            ).fetchone()
+        return row is not None
+
+    def today_closed_pnl_r(self, now_utc: Optional[datetime] = None) -> float:
+        """Return today's UTC realized R-multiple across qualifying trades (Daily Loss Circuit Breaker)."""
+        day_prefix = (now_utc or datetime.now(timezone.utc)).strftime("%Y-%m-%d")
+        with self._conn() as conn:
+            row = conn.execute(
+                """
+                SELECT COALESCE(SUM(pnl_r), 0.0) FROM shadow_trades
+                WHERE status != 'OPEN'
+                  AND decision IN ('SCAN_ONLY', 'PASSED', 'EXECUTED')
+                  AND resolved_at LIKE ?
+                """,
+                (f"{day_prefix}%",),
+            ).fetchone()
+        return round(float(row[0] or 0.0), 2) if row else 0.0
+
+    def active_drawdown_r(self) -> float:
+        """Return current portfolio drawdown from equity peak in R-multiples (for Prado Drawdown Throttle)."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT pnl_r FROM shadow_trades
+                WHERE status != 'OPEN' AND decision IN ('SCAN_ONLY', 'PASSED', 'EXECUTED')
+                ORDER BY id ASC
+                """
+            ).fetchall()
+        cum = peak = 0.0
+        for r in rows:
+            cum += float(r[0] or 0.0)
+            if cum > peak:
+                peak = cum
+        return round(max(0.0, peak - cum), 2)
 
     def get_stats(self, recent_limit: int = 25) -> Dict[str, Any]:
         with self._conn() as conn:
