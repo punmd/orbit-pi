@@ -325,6 +325,11 @@ def _normalize_for_speech(text: str) -> str:
         ("XAUUSD", "ทองคำสปอต"),
         ("USD", "ดอลลาร์"),
         ("THB", "บาท"),
+        ("ครม.", "คณะรัฐมนตรี "),
+        ("รมว.", "รัฐมนตรีว่าการ"),
+        ("รมช.", "รัฐมนตรีช่วยว่าการ"),
+        ("ธปท.", "ธนาคารแห่งประเทศไทย "),
+        ("ฯลฯ", "เป็นต้น"),
         ("&", " และ "),
         ("%", " เปอร์เซ็นต์"),
         ("ดูข่าวเต็ม", ""),
@@ -334,6 +339,8 @@ def _normalize_for_speech(text: str) -> str:
     ]
     for src, dst in replacements:
         t = t.replace(src, dst)
+    t = re.sub(r"(?<![A-Za-z])AI(?![A-Za-z])", "เอไอ", t)
+    t = re.sub(r"(?<!\S)ตร\.", "ตำรวจ", t)
     t = re.sub(r"\[[^\]]+\]\s*", "", t)
     t = re.sub(r"\$\s*([0-9][0-9,\.]*)", r"\1 ดอลลาร์", t)
     t = re.sub(r"\+([0-9])", r"บวก \1", t)
@@ -349,25 +356,35 @@ def _normalize_for_speech(text: str) -> str:
     return "\n".join(ln for ln in lines if ln)
 
 
+def _round_word_from_edition(edition: Optional[Dict[str, str]] = None) -> str:
+    ed_key = (edition or {}).get("key", "")
+    if ed_key == "morning":
+        return "เช้า"
+    if ed_key == "afternoon":
+        return "บ่าย"
+    if ed_key == "evening":
+        return "ค่ำ"
+    now_hr = datetime.now(BKK_TZ).hour
+    if 11 <= now_hr < 17:
+        return "บ่าย"
+    if now_hr >= 17 or now_hr < 4:
+        return "ค่ำ"
+    return "เช้า"
+
+
 def build_voice_chapters(
     markets: Dict[str, List[Dict[str, Any]]],
     sections: List[Dict[str, Any]],
     headline: str = "",
+    edition: Optional[Dict[str, str]] = None,
 ) -> List[Dict[str, Any]]:
-    """Build structured conversational Thai broadcast chapters for every news section."""
+    """Build structured conversational Thai male broadcast chapters for every news section."""
     chapters: List[Dict[str, Any]] = []
+    round_word = _round_word_from_edition(edition)
 
-    now_hr = datetime.now(BKK_TZ).hour
-    if 11 <= now_hr < 17:
-        round_word = "บ่าย"
-    elif now_hr >= 17 or now_hr < 4:
-        round_word = "ค่ำ"
-    else:
-        round_word = "เช้า"
-
-    intro_lines = [f"สวัสดีครับ ขอต้อนรับเข้าสู่สรุปข่าวรอบ{round_word} ออร์บิทพาย ครับ"]
+    intro_lines = [f"สวัสดีตอน{round_word}ครับ ขอต้อนรับเข้าสู่สรุปข่าวรอบ{round_word} ออร์บิทพาย ครับ"]
     if headline and "โหมดสำรอง" not in headline:
-        intro_lines.append(f"ประเด็นเด่นรอบนี้ {_normalize_for_speech(headline)}")
+        intro_lines.append(f"ประเด็นสำคัญรอบนี้ {_normalize_for_speech(headline)} ครับ")
 
     chapters.append({
         "id": "intro",
@@ -376,13 +393,13 @@ def build_voice_chapters(
     })
 
     transitions = {
-        "thai_news": "ต่อกันที่ข่าวในประเทศครับ",
-        "world_news": "ข้ามไปดูสถานการณ์ต่างประเทศ",
-        "economy": "ด้านเศรษฐกิจและการลงทุน",
-        "us_semi": "ด้านตลาดชิปและหุ้นสหรัฐฯ",
-        "gold_crypto": "ความเคลื่อนไหวราคาทองคำและคริปโต",
-        "tech_ai": "ฝั่งเทคโนโลยีและปัญญาประดิษฐ์",
-        "sports_ent": "ปิดท้ายด้วยข่าวกีฬาและบันเทิงครับ",
+        "thai_news": "มาเริ่มกันที่ข่าวในประเทศครับ",
+        "world_news": "ขยับไปดูสถานการณ์ต่างประเทศกันบ้างครับ",
+        "economy": "ส่วนด้านเศรษฐกิจและการลงทุนครับ",
+        "us_semi": "ข้ามมาดูฝั่งตลาดชิปและหุ้นสหรัฐฯ ครับ",
+        "gold_crypto": "มาติดตามความเคลื่อนไหวราคาทองคำและคริปโตกันต่อครับ",
+        "tech_ai": "ทางด้านเทคโนโลยีและปัญญาประดิษฐ์ครับ",
+        "sports_ent": "ปิดท้ายกันที่ข่าวกีฬาและบันเทิงครับ",
     }
 
     news_sections = [
@@ -393,10 +410,12 @@ def build_voice_chapters(
     for idx, sec in enumerate(news_sections):
         cid = sec.get("id") or f"sec_{idx}"
         cat = sec.get("category", "")
-        lead = transitions.get(cid, f"ด้าน{_normalize_for_speech(cat)}")
+        lead = transitions.get(cid, f"ต่อกันที่ด้าน{_normalize_for_speech(cat)}ครับ")
         body_lines = [_normalize_for_speech(b) for b in sec["bullets"][:3] if b.strip()]
         if idx == len(news_sections) - 1:
-            body_lines.append(f"จบการรายงานข่าวรอบ{round_word}แล้วครับ ขอให้เป็นวันที่ดีนะครับ")
+            body_lines.append(
+                f"ทั้งหมดนี้คือสรุปข่าวรอบ{round_word}จาก ออร์บิทพาย ครับ ขอบคุณที่ติดตามรับฟัง สวัสดีครับ"
+            )
         chapters.append({
             "id": cid,
             "title": cat,
@@ -488,8 +507,10 @@ def build_fallback_summary(
     markets: Dict[str, List[Dict[str, Any]]],
     categories: List[Dict[str, Any]],
     trends: Dict[str, Any],
+    edition: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """Grouped raw headlines & market snapshot when AI providers are unavailable."""
+    round_word = _round_word_from_edition(edition)
     sections: List[Dict[str, Any]] = []
 
     mkt_bullets = []
@@ -512,8 +533,8 @@ def build_fallback_summary(
     if top_social:
         sections.append({"category": "เทรนด์โซเชียลไทย", "bullets": [", ".join(top_social)]})
 
-    headline = "สรุปพาดหัวข่าวและตลาดเช้านี้ (โหมดสำรองอัตโนมัติ)"
-    chapters = build_voice_chapters(markets, sections, headline)
+    headline = f"สรุปพาดหัวข่าวและตลาดรอบ{round_word} (โหมดสำรองอัตโนมัติ)"
+    chapters = build_voice_chapters(markets, sections, headline, edition=edition)
     return {
         "is_ai": False,
         "model": "fallback",
@@ -528,10 +549,12 @@ def generate_executive_summary(
     markets: Dict[str, List[Dict[str, Any]]],
     categories: List[Dict[str, Any]],
     trends: Dict[str, Any],
+    edition: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     primary_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash").strip() or "gemini-3.5-flash"
     fallback_model = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
+    round_word = _round_word_from_edition(edition)
 
     cat_spec = [{"id": c["id"], "category": c["title"]} for c in categories]
     compact_news = [
@@ -551,24 +574,27 @@ def generate_executive_summary(
     ]
 
     prompt = (
-        "คุณคือบรรณาธิการข่าวและผู้ประกาศข่าววิทยุมืออาชีพของระบบ OrbitPi "
+        f"คุณคือบรรณาธิการบริหารและผู้ประกาศข่าวชายมืออาชีพทางโทรทัศน์ของระบบ OrbitPi (กำลังจัดรายการสรุปข่าวรอบ{round_word}) "
         "จงอ่านทั้งพาดหัว (title) และเนื้อหาย่อ (summary) ของทุกสำนักข่าว แล้วสรุปเป็นภาษาไทยที่ถูกต้อง แม่นยำ และอ่านง่าย "
-        "โดยต้องแยกสรุปให้ครบทุกหมวดตามรายการหมวดที่กำหนด (หมวดละ 2-3 ข้อสั้นๆ ตรงประเด็น และใช้ตัวเลขอารบิก เช่น 60,550 บาท, 1.24% ห้ามเขียนตัวเลขเป็นตัวหนังสือเด็ดขาด) "
-        "พร้อมสร้าง voice_chapters สำหรับให้ผู้ประกาศข่าวอ่านออกเสียงเป็นธรรมชาติครบทุกหมวด (ขึ้นต้นจาก 'intro' ตามด้วยทุกหมวดในรายการข่าว ใช้ตัวเลขอารบิกปกติ เว้นบรรทัด \\n ระหว่างประโยคเพื่อจังหวะหยุดหายใจ ไม่ต้องใส่ %, $, +, -, [], # แต่ใช้คำว่า เปอร์เซ็นต์ ดอลลาร์ บาท บวก ลบ แทน) "
+        "โดยในส่วน sections ต้องแยกสรุปให้ครบทุกหมวดตามรายการหมวดที่กำหนด (หมวดละ 2-3 ข้อสั้นๆ ตรงประเด็น ใช้ตัวเลขอารบิก เช่น 60,550 บาท, 1.24% ห้ามเขียนตัวเลขเป็นตัวหนังสือเด็ดขาด) "
+        "พร้อมสร้างบทพูดอ่านข่าว voice_chapters สำหรับผู้ประกาศข่าวชายเล่าออกอากาศให้เป็นธรรมชาติเหมือนมนุษย์เล่าข่าวทีวีจริงๆ ตามกฎเหล็กนี้:\n"
+        f"1. ใช้สรรพนามและคำลงท้ายของผู้ประกาศข่าวชาย ('ครับ') อย่างสุภาพ นุ่มนวล พอดีเป็นธรรมชาติ และทักทายตรงตามเวลาจริงคือ 'รอบ{round_word}' เท่านั้น (ห้ามพูดผิดเวลาเป็นข่าวเช้าหากเป็นรอบบ่ายหรือค่ำ)\n"
+        "2. บท 'intro' (title: 'เปิดข่าวเด่น') ให้กล่าวทักทายผู้ฟังและเกริ่นไฮไลต์ข่าวใหญ่ที่สุดของรอบนี้ 1-2 เรื่องอย่างน่าติดตาม ห้ามท่องตัวเลขตารางดัชนีตลาดหุ้นรายตัว (เช่น S&P 500 กี่จุด SET กี่จุด Bitcoin กี่ดอลลาร์) ซ้ำซ้อน เพราะผู้ชมมองเห็นการ์ดตัวเลขบนหน้าจออยู่แล้ว\n"
+        "3. เรียบเรียงเนื้อหาในแต่ละหมวดเป็นภาษาพูดของผู้ประกาศข่าวที่เชื่อมประโยคลื่นไหลต่อเนื่องกัน (เช่น 'มาเริ่มกันที่...', 'ขยับไปดูฝั่ง...', 'ส่วนประเด็น...', 'ปิดท้ายกันที่...') ห้ามพูดแบบท่องหัวข้อบูลเล็ตแข็งๆ และจบหมวดสุดท้ายด้วยการกล่าวลาผู้ฟังอย่างอบอุ่น\n"
+        "4. ในบทพูดให้ใช้ตัวเลขอารบิกปกติ เว้นบรรทัด \\n ระหว่างประโยคเพื่อจังหวะหยุดหายใจตามธรรมชาติ ไม่ต้องใส่สัญลักษณ์ %, $, +, -, [], # แต่ใช้คำพูดว่า เปอร์เซ็นต์ ดอลลาร์ บาท บวก ลบ แทน และสะกดคำทับศัพท์หรือชื่อเฉพาะให้อ่านออกเสียงง่ายชัดเจน\n"
         "ตอบกลับเป็น JSON เท่านั้นตามโครงสร้างนี้:\n"
-        '{"headline": "ประโยคสรุปภาพรวมเช้านี้ 1 ประโยค", '
+        f'{{"headline": "ประโยคสรุปภาพรวมข่าวเด่นรอบ{round_word} 1 ประโยค", '
         '"sections": [{"id": "id_ของหมวด", "category": "ชื่อหมวดตามที่กำหนด", "bullets": ["สรุปสั้นๆ ข้อ 1", "ข้อ 2"]}], '
-        '"voice_chapters": [{"id": "intro", "title": "ภาพรวมตลาด", "text": "สวัสดีครับ ขอต้อนรับเข้าสู่สรุปข่าวเช้า ออร์บิทพาย..."}, {"id": "thai_news", "title": "ข่าวไทย", "text": "ต่อกันที่ข่าวในประเทศครับ..."}]}\n'
-        'หมายเหตุ: ใน voice_chapters ต้องระบุทั้ง id และ title ภาษาไทยตรงตามหมวดหมู่ให้ครบทุกหมวด\n\n'
+        f'"voice_chapters": [{{"id": "intro", "title": "เปิดข่าวเด่น", "text": "สวัสดีตอน{round_word}ครับ ขอต้อนรับเข้าสู่สรุปข่าวรอบ{round_word} ออร์บิทพาย ครับ\\nประเด็นใหญ่ที่ต้องจับตารอบนี้..."}}, {{"id": "thai_news", "title": "ข่าวไทย", "text": "มาเริ่มกันที่ข่าวในประเทศครับ..."}}]}}\n'
+        "หมายเหตุ: ใน voice_chapters ต้องขึ้นต้นด้วย intro ตามด้วยทุกหมวดใน Required Categories ครบทั้ง 7 หมวด\n\n"
         f"Required Categories: {json.dumps(cat_spec, ensure_ascii=False)}\n"
-        f"Markets: {json.dumps(markets, ensure_ascii=False)}\n"
         f"News: {json.dumps(compact_news, ensure_ascii=False)}\n"
         f"Trends: {json.dumps(trends, ensure_ascii=False)}"
     )
 
     def _finalize_ai_result(model_used: str, parsed: Dict[str, Any]) -> Dict[str, Any]:
-        fallback_chs = build_voice_chapters(markets, parsed["sections"], parsed["headline"])
-        cat_title_map: Dict[str, str] = {"intro": "ภาพรวมตลาด"}
+        fallback_chs = build_voice_chapters(markets, parsed["sections"], parsed["headline"], edition=edition)
+        cat_title_map: Dict[str, str] = {"intro": "เปิดข่าวเด่น"}
         for c in categories:
             cat_title_map[c["id"]] = c["title"]
         for sec in parsed.get("sections", []):
@@ -585,7 +611,10 @@ def generate_executive_summary(
                 cid = str(ch.get("id") or f"ch_{len(chapters)}")
                 raw_title = str(ch.get("title") or "").strip()
                 mapped_title = cat_title_map.get(cid, "")
-                title = raw_title if (raw_title and raw_title != "ข่าวเด่น") else (mapped_title or "ข่าวเด่น")
+                if cid == "intro":
+                    title = "เปิดข่าวเด่น"
+                else:
+                    title = raw_title if (raw_title and raw_title != "ข่าวเด่น") else (mapped_title or "ข่าวเด่น")
                 chapters.append({
                     "id": cid,
                     "title": title,
@@ -594,8 +623,11 @@ def generate_executive_summary(
             # Guarantee sign-off & coverage if short
             if len(chapters) < 3:
                 chapters = fallback_chs
-            elif not any(k in chapters[-1]["text"] for k in ("จบการรายงาน", "ขอให้เป็นวันที่ดี", "ขอบคุณที่ติดตาม")):
-                chapters[-1]["text"] = chapters[-1]["text"] + "\nจบการรายงานข่าวเช้านี้แล้วครับ ขอให้เป็นวันที่ดีนะครับ"
+            elif not any(k in chapters[-1]["text"] for k in ("จบการรายงาน", "ขอให้เป็นวันที่ดี", "ขอบคุณที่ติดตาม", "สวัสดีครับ")):
+                chapters[-1]["text"] = (
+                    chapters[-1]["text"]
+                    + f"\nทั้งหมดนี้คือสรุปข่าวรอบ{round_word}จาก ออร์บิทพาย ครับ ขอบคุณที่ติดตามรับฟัง สวัสดีครับ"
+                )
         else:
             chapters = fallback_chs
         return {
@@ -628,101 +660,169 @@ def generate_executive_summary(
     if or_res:
         return _finalize_ai_result(or_res["model"], or_res["parsed"])
 
-    return build_fallback_summary(markets, categories, trends)
+    return build_fallback_summary(markets, categories, trends, edition=edition)
 
 
 # MPEG-2 Layer III 24kHz 48kbps Mono silent frame = 144 bytes = 24 ms exact
 _SILENT_MP3_FRAME = bytes.fromhex("fff364c4") + b"\x00" * 140
 _MP3_BYTES_PER_SEC = 6000.0
 
+_MALE_ANCHOR_DIRECTOR_NOTES = (
+    "Audio Profile: ผู้ประกาศข่าวชายมืออาชีพชาวไทย วัย 35 ปี น้ำเสียงทุ้มนุ่ม สุขุม น่าเชื่อถือ "
+    "(Professional Thai male television news anchor, warm natural baritone).\n"
+    "Director's Notes: อ่านออกเสียงภาษาไทยให้เป็นธรรมชาติเหมือนมนุษย์ผู้ประกาศข่าวโทรทัศน์เล่าข่าวให้ผู้ชมฟังจริงๆ "
+    "จังหวะจะโคนลื่นไหล เว้นวรรคหายใจระหว่างย่อหน้าตามธรรมชาติ เน้นคำสำคัญอย่างพอดี ทอดเสียงท้ายประโยคอย่างนุ่มนวล ไม่เกร็ง ไม่เป็นหุ่นยนต์:\n\n"
+)
+
 
 def _synthesize_gemini_tts(
     chapters: List[Dict[str, Any]],
     wav_path: Path,
 ) -> tuple[bool, float, List[Dict[str, Any]]]:
-    """Primary TTS: Gemini 2.5 Flash Preview TTS (natural human-like Thai news anchor, 1 call)."""
+    """Primary TTS: Gemini 2.5 Flash Preview TTS (Male TV news anchor, 2-batch chunked to prevent timeouts)."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key or not chapters:
         return False, 0.0, chapters
 
     import base64
     import io
+    import time
     import wave
 
-    model = os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts").strip() or "gemini-2.5-flash-preview-tts"
-    voice = os.getenv("GEMINI_TTS_VOICE", "Charon").strip() or "Charon"
-    style = "Read aloud in Thai like a friendly TV news anchor:\n\n"
-    texts = [(ch.get("text") or "").strip() for ch in chapters if (ch.get("text") or "").strip()]
-    if not texts:
+    valid_chapters = [ch for ch in chapters if (ch.get("text") or "").strip()]
+    if not valid_chapters:
         return False, 0.0, chapters
-    full_prompt = style + "\n\n".join(texts)
 
+    model = os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts").strip() or "gemini-2.5-flash-preview-tts"
+    primary_voice = os.getenv("GEMINI_TTS_VOICE", "Algenib").strip() or "Algenib"
+    fallback_voice = os.getenv("GEMINI_TTS_FALLBACK_VOICE", "Orus").strip() or "Orus"
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-    payload = {
-        "contents": [{"parts": [{"text": full_prompt}]}],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
-        },
-    }
-    try:
-        r = requests.post(url, json=payload, timeout=45)
-        if not r.ok:
-            print(f"[WARN] Gemini TTS HTTP {r.status_code}: {r.text[:180]}")
-            return False, 0.0, chapters
-        part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
-        pcm = base64.b64decode(part["data"])
-        if len(pcm) < 4800:
-            return False, 0.0, chapters
 
-        sample_rate = 24000
-        mime = str(part.get("mimeType") or "")
-        m_rate = re.search(r"rate=(\d+)", mime)
-        if m_rate:
-            sample_rate = int(m_rate.group(1))
+    # Split into 2 balanced batches (<= 4 chapters/batch, ~20-25s each) so long 3-min broadcasts never hit HTTP timeout
+    batch_size = max(1, (len(valid_chapters) + 1) // 2)
+    batches: List[List[Dict[str, Any]]] = [
+        valid_chapters[i : i + batch_size] for i in range(0, len(valid_chapters), batch_size)
+    ]
+
+    sample_rate = 24000
+    stitched_pcm = bytearray()
+    timed: List[Dict[str, Any]] = []
+    voice_used = primary_voice
+
+    try:
+        for b_idx, batch in enumerate(batches):
+            batch_texts = [(ch.get("text") or "").strip() for ch in batch]
+            batch_prompt = _MALE_ANCHOR_DIRECTOR_NOTES + "\n\n".join(batch_texts)
+            batch_pcm: Optional[bytes] = None
+
+            for attempt, candidate_voice in enumerate((voice_used, fallback_voice)):
+                payload = {
+                    "contents": [{"parts": [{"text": batch_prompt}]}],
+                    "generationConfig": {
+                        "responseModalities": ["AUDIO"],
+                        "speechConfig": {
+                            "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": candidate_voice}}
+                        },
+                    },
+                }
+                try:
+                    r = requests.post(url, json=payload, timeout=95)
+                    if r.status_code == 429:
+                        print(f"[WARN] Gemini TTS quota reached (HTTP 429): {r.text[:160]}")
+                        return False, 0.0, chapters
+                    if not r.ok:
+                        print(
+                            f"[WARN] Gemini TTS batch {b_idx + 1}/{len(batches)} HTTP {r.status_code} "
+                            f"({candidate_voice}): {r.text[:160]}"
+                        )
+                        if attempt == 0 and candidate_voice != fallback_voice:
+                            time.sleep(1.0)
+                            continue
+                        return False, 0.0, chapters
+
+                    part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
+                    raw_pcm = base64.b64decode(part["data"])
+                    if len(raw_pcm) < 4800:
+                        if attempt == 0 and candidate_voice != fallback_voice:
+                            continue
+                        return False, 0.0, chapters
+
+                    mime = str(part.get("mimeType") or "")
+                    m_rate = re.search(r"rate=(\d+)", mime)
+                    if m_rate and b_idx == 0:
+                        sample_rate = int(m_rate.group(1))
+
+                    batch_pcm = raw_pcm
+                    voice_used = candidate_voice
+                    break
+                except Exception as exc:
+                    print(
+                        f"[WARN] Gemini TTS batch {b_idx + 1}/{len(batches)} attempt {attempt + 1} "
+                        f"({candidate_voice}) error: {exc}"
+                    )
+                    if attempt == 0:
+                        time.sleep(1.0)
+                        continue
+                    return False, 0.0, chapters
+
+            if not batch_pcm:
+                return False, 0.0, chapters
+
+            bytes_per_sec = float(sample_rate * 2)
+            batch_start_sec = len(stitched_pcm) / bytes_per_sec
+            batch_dur_sec = len(batch_pcm) / bytes_per_sec
+            stitched_pcm.extend(batch_pcm)
+
+            # Anchor chapter timestamps within this exact batch duration
+            lens = [max(1, len((ch.get("text") or "").strip())) for ch in batch]
+            total_chars = float(sum(lens))
+            cur = batch_start_sec
+            for ch, ln in zip(batch, lens):
+                dur_ch = batch_dur_sec * (ln / total_chars)
+                timed.append({**ch, "start_sec": round(cur, 2), "end_sec": round(cur + dur_ch, 2)})
+                cur += dur_ch
+
+            if b_idx < len(batches) - 1:
+                # Insert exact 650ms studio breath pause (16-bit mono PCM silence) between batches
+                pause_samples = int(sample_rate * 0.65)
+                stitched_pcm.extend(b"\x00\x00" * pause_samples)
+                time.sleep(0.6)
 
         buf = io.BytesIO()
         with wave.open(buf, "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(2)
             wf.setframerate(sample_rate)
-            wf.writeframes(pcm)
+            wf.writeframes(bytes(stitched_pcm))
 
         tmp = wav_path.with_suffix(".wav.tmp")
         tmp.write_bytes(buf.getvalue())
         tmp.replace(wav_path)
-        total_sec = round(len(pcm) / float(sample_rate * 2), 1)
-
-        # Estimate chapter start/end proportionally by text length for seamless chapter jump pills
-        lens = [max(1, len((ch.get("text") or "").strip())) for ch in chapters]
-        total_chars = float(sum(lens))
-        cur = 0.0
-        timed: List[Dict[str, Any]] = []
-        for ch, ln in zip(chapters, lens):
-            dur_ch = total_sec * (ln / total_chars)
-            timed.append({**ch, "start_sec": round(cur, 2), "end_sec": round(cur + dur_ch, 2)})
-            cur += dur_ch
-        print(f"[OK] Synthesized Gemini TTS Broadcast: {wav_path} ({model}/{voice}, {total_sec}s, {len(timed)} chapters)")
+        total_sec = round(len(stitched_pcm) / float(sample_rate * 2), 1)
+        print(
+            f"[OK] Synthesized Gemini Male Anchor Broadcast: {wav_path} "
+            f"({model}/{voice_used}, {total_sec}s, {len(timed)} chapters, {len(batches)} batches)"
+        )
         return True, total_sec, timed
     except Exception as exc:
-        print(f"[WARN] Gemini TTS failed (falling back to edge-tts): {exc}")
+        print(f"[WARN] Gemini TTS failed (falling back to edge-tts NiwatNeural): {exc}")
         return False, 0.0, chapters
 
 
 def synthesize_audio_chapters(
     chapters: List[Dict[str, Any]],
     out_path: Path,
-) -> tuple[bool, float, List[Dict[str, Any]]]:
-    """Synthesize natural Thai broadcast audio: Gemini TTS primary -> edge-tts PremwadeeNeural fallback."""
+) -> tuple[bool, float, List[Dict[str, Any]], str, str]:
+    """Synthesize natural Thai male broadcast audio: Gemini Male Anchor -> edge-tts NiwatNeural fallback."""
     if not chapters:
-        return False, 0.0, chapters
+        return False, 0.0, chapters, "briefing.mp3", "none"
     if os.getenv("GEMINI_TTS_ENABLED", "true").lower() in ("true", "1", "yes"):
         wav_path = out_path.with_suffix(".wav")
         ok_g, dur_g, timed_g = _synthesize_gemini_tts(chapters, wav_path)
         if ok_g:
-            return True, dur_g, timed_g
+            return True, dur_g, timed_g, wav_path.name, "gemini-tts"
 
-    voice = os.getenv("TTS_VOICE", "th-TH-PremwadeeNeural").strip() or "th-TH-PremwadeeNeural"
+    voice = os.getenv("TTS_VOICE", "th-TH-NiwatNeural").strip() or "th-TH-NiwatNeural"
     pause_frames = _SILENT_MP3_FRAME * 27  # 27 * 24ms = 648ms natural breath pause
 
     try:
@@ -736,19 +836,20 @@ def synthesize_audio_chapters(
                 if not text:
                     continue
                 seg_bytes = bytearray()
-                for attempt in range(2):
+                for attempt in range(3):
                     try:
                         seg_bytes.clear()
-                        comm = edge_tts.Communicate(text, voice=voice, rate="-2%")
+                        rate_arg = "-2%" if attempt < 2 else "+0%"
+                        comm = edge_tts.Communicate(text, voice=voice, rate=rate_arg)
                         async for chunk in comm.stream():
                             if chunk["type"] == "audio":
                                 seg_bytes.extend(chunk["data"])
                         if len(seg_bytes) > 0:
                             break
                     except Exception as exc:
-                        if attempt == 1:
+                        if attempt == 2:
                             raise exc
-                        await asyncio.sleep(0.5)
+                        await asyncio.sleep(1.0 * (attempt + 1))
 
                 start_sec = round(len(stitched) / _MP3_BYTES_PER_SEC, 2)
                 stitched.extend(seg_bytes)
@@ -760,22 +861,22 @@ def synthesize_audio_chapters(
             return stitched, timed
 
         async def _synth_main() -> tuple[bytearray, List[Dict[str, Any]]]:
-            async with asyncio.timeout(60.0):
+            async with asyncio.timeout(90.0):
                 return await _synth_all()
 
         audio_bytes, timed_chapters = asyncio.run(_synth_main())
         if len(audio_bytes) < 2048 or not timed_chapters:
-            return False, 0.0, chapters
+            return False, 0.0, chapters, out_path.name, "none"
 
         tmp = out_path.with_suffix(".mp3.tmp")
         tmp.write_bytes(audio_bytes)
         tmp.replace(out_path)
         total_sec = round(len(audio_bytes) / _MP3_BYTES_PER_SEC, 1)
-        print(f"[OK] Synthesized paced Neural Broadcast: {out_path} ({voice}, {total_sec}s, {len(timed_chapters)} chapters)")
-        return True, total_sec, timed_chapters
+        print(f"[OK] Synthesized paced Male Neural Broadcast: {out_path} ({voice}, {total_sec}s, {len(timed_chapters)} chapters)")
+        return True, total_sec, timed_chapters, out_path.name, "edge-tts"
     except Exception as exc:
-        print(f"[WARN] edge-tts chapter synthesis failed (browser TTS fallback ready): {exc}")
-        return False, 0.0, chapters
+        print(f"[WARN] edge-tts chapter synthesis failed (browser male TTS fallback ready): {exc}")
+        return False, 0.0, chapters, out_path.name, "none"
 
 
 def load_orbitpi_status() -> Optional[Dict[str, Any]]:
@@ -954,18 +1055,12 @@ def main() -> None:
     }
     categories = fetch_rss_categories(cfg.get("rss_categories", []))
     trends = fetch_trends(cfg.get("trends", {}))
-    summary = generate_executive_summary(markets, categories, trends)
-    has_audio, audio_dur, timed_chapters = synthesize_audio_chapters(
+    summary = generate_executive_summary(markets, categories, trends, edition=edition)
+    has_audio, audio_dur, timed_chapters, audio_file, audio_provider = synthesize_audio_chapters(
         summary.get("voice_chapters", []), out_dir / "briefing.mp3"
     )
-    wav_file = out_dir / "briefing.wav"
-    mp3_file = out_dir / "briefing.mp3"
-    if has_audio and wav_file.is_file() and (not mp3_file.is_file() or wav_file.stat().st_mtime >= mp3_file.stat().st_mtime):
-        summary["audio_file"] = "briefing.wav"
-        summary["audio_provider"] = "gemini-tts"
-    else:
-        summary["audio_file"] = "briefing.mp3"
-        summary["audio_provider"] = "edge-tts"
+    summary["audio_file"] = audio_file
+    summary["audio_provider"] = audio_provider
     summary["has_audio"] = has_audio
     summary["audio_duration_sec"] = audio_dur
     summary["voice_chapters"] = timed_chapters

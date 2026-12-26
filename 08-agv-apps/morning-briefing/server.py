@@ -143,7 +143,7 @@ async def refresh_watchlist():
     return {"ok": True, "watchlist": res["watchlist"]}
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 def index_page():
     idx = OUT_DIR / "index.html"
     if not idx.is_file():
@@ -154,7 +154,7 @@ def index_page():
     )
 
 
-@app.get("/{file_name}")
+@app.api_route("/{file_name}", methods=["GET", "HEAD"])
 def static_asset(file_name: str):
     if file_name not in ("briefing.mp3", "briefing.wav", "data.json", "watchlist.json", "indices.json"):
         raise HTTPException(status_code=404, detail="Not found")

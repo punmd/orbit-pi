@@ -1165,7 +1165,7 @@
         <div id="xGlobalHeadline" class="x-digest-pin">
           <div class="x-pin-label">
             <span>📌 {{ edition.badge if edition is defined and edition else 'สรุปข่าวเด่นประจำรอบ' }}</span>
-            <span class="font-mono" style="color:var(--text-muted);">{% if summary.has_audio %}Neural Voice • {{ "%.0f"|format(summary.audio_duration_sec or 0) }}s{% else %}Browser Voice{% endif %}</span>
+            <span class="font-mono" style="color:var(--text-muted);">{% if summary.has_audio %}🎙️ ผู้ประกาศชาย AI • {{ "%.0f"|format(summary.audio_duration_sec or 0) }}s{% else %}Browser Male Voice{% endif %}</span>
           </div>
           <div class="font-serif x-pin-headline">{{ summary.headline }}</div>
         </div>
@@ -1741,7 +1741,8 @@
       const voices = window.speechSynthesis.getVoices() || [];
       const th = voices.filter(v => (v.lang || '').toLowerCase().startsWith('th'));
       return (
-        th.find(v => /premwadee|niwat|natural|neural|online/i.test(v.name)) ||
+        th.find(v => /niwat|pattara|\bmale\b/i.test(v.name)) ||
+        th.find(v => /natural|neural|online/i.test(v.name) && !/premwadee|achara|kanya|\bfemale\b/i.test(v.name)) ||
         th.find(v => /google/i.test(v.name)) ||
         th[0] ||
         null
@@ -1759,7 +1760,12 @@
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'th-TH';
       const v = pickBestThaiVoice();
-      if (v) u.voice = v;
+      if (v) {
+        u.voice = v;
+        if (!/niwat|pattara|\bmale\b/i.test(v.name)) u.pitch = 0.88;
+      } else {
+        u.pitch = 0.88;
+      }
       u.volume = currentVol / 100;
       u.rate = speeds[speedIdx];
       u.onend = () => {
