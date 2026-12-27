@@ -37,7 +37,18 @@ from app.scanner import (
     extract_generic_webpage_streams,
     extract_instagram_post_embed_media,
 )
-from app.utils import detect_platform, format_bytes
+from app.utils import (
+    detect_platform,
+    format_bytes,
+    is_direct_file_url,
+    normalize_cloud_direct_url,
+)
+
+try:
+    import mutagen as _mutagen  # noqa: F401
+    _HAS_MUTAGEN = True
+except Exception:
+    _HAS_MUTAGEN = False
 
 # In-memory store for download tasks and active workers
 download_tasks: Dict[str, Dict[str, Any]] = {}
@@ -465,6 +476,22 @@ class DownloadWorker:
                                 self.download_with_gallery_dl(url, out_dir, cookies, mode=mode, allow_fallback=False)
                             else:
                                 raise yt_err
+            elif platform == "files":
+                self.download_universal_file(url, out_dir, referer=self.task.get("referer"))
+            elif platform == "x":
+                try:
+                    self._run_ytdlp_with_anon_fallback(url, mode, out_dir, cookies)
+                except DownloadCancelledError:
+                    raise
+                except Exception as yt_err:
+                    self._check_cancelled()
+                    self.update_task(eta="กำลังลองดึงสื่อจาก X/Twitter ผ่าน gallery-dl...")
+                    try:
+                        self._run_gdl_with_anon_fallback(url, out_dir, cookies, mode=mode, allow_fallback=False)
+                    except DownloadCancelledError:
+                        raise
+                    except Exception:
+                        raise yt_err
             elif mode == "photo":
                 url_path_lower = url.split("?", 1)[0].lower()
                 if any(url_path_lower.endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm")):
@@ -900,11 +927,170 @@ class DownloadWorker:
             server.shutdown()
             server.server_close()
 
+    def download_universal_file(self, url: str, out_dir: Path, referer: str | None = None):
+        """Universal streaming downloader for ANY direct file (ZIP, PDF, APK, ISO, MP4, MP3, JPG, Drive, Dropbox)."""
+        self._check_cancelled()
+        resolved_url = normalize_cloud_direct_url(url)
+        self.update_task(status="fetching_info", progress=5.0, eta="กำลังเชื่อมต่อไฟล์ต้นทาง...")
+
+        headers = _build_origin_headers(resolved_url, referer)
+        headers["Accept"] = "*/*"
+
+        resp = None
+        requester = curl_requests if curl_requests is not None else requests
+        try:
+            if curl_requests is not None:
+                resp = curl_requests.get(
+                    resolved_url,
+                    headers=headers,
+                    impersonate="chrome",
+                    stream=True,
+                    timeout=35,
+                    allow_redirects=True,
+                )
+            else:
+                resp = requests.get(
+                    resolved_url,
+                    headers=headers,
+                    stream=True,
+                    timeout=35,
+                    allow_redirects=True,
+                )
+            with self._process_lock:
+                self._active_response = resp
+            self._check_cancelled()
+            resp.raise_for_status()
+
+            ct = (resp.headers.get("content-type") or "").lower()
+            cd = resp.headers.get("content-disposition") or ""
+            total_bytes = 0
+            try:
+                total_bytes = int(resp.headers.get("content-length") or 0)
+            except Exception:
+                total_bytes = 0
+
+            # Extract filename from Content-Disposition or URL path
+            filename = ""
+            m_star = re.search(r"filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)", cd)
+            if m_star:
+                from urllib.parse import unquote
+                filename = unquote(m_star.group(1).strip().strip('"'))
+            if not filename:
+                m_fn = re.search(r'filename\s*=\s*"?([^";\r\n]+)"?', cd)
+                if m_fn:
+                    filename = m_fn.group(1).strip().strip('"')
+            if not filename:
+                from urllib.parse import unquote
+                final_path = urlparse(str(getattr(resp, "url", None) or resolved_url)).path
+                filename = unquote(Path(final_path).name or "")
+
+            custom_name = (self.task.get("custom_name") or "").strip()
+            ext = Path(filename).suffix.lower() if filename else ""
+            if not ext:
+                mime_ext_map = {
+                    "application/pdf": ".pdf",
+                    "application/zip": ".zip",
+                    "application/x-zip-compressed": ".zip",
+                    "application/vnd.android.package-archive": ".apk",
+                    "video/mp4": ".mp4",
+                    "video/webm": ".webm",
+                    "audio/mpeg": ".mp3",
+                    "audio/mp4": ".m4a",
+                    "audio/wav": ".wav",
+                    "audio/flac": ".flac",
+                    "image/jpeg": ".jpg",
+                    "image/png": ".png",
+                    "image/webp": ".webp",
+                    "image/gif": ".gif",
+                    "text/plain": ".txt",
+                    "text/csv": ".csv",
+                    "application/json": ".json",
+                }
+                base_ct = ct.split(";", 1)[0].strip()
+                ext = mime_ext_map.get(base_ct, ".bin")
+
+            raw_stem = custom_name or (Path(filename).stem if filename else "downloaded_file")
+            safe_stem = re.sub(r'[\\/*?:"<>|\r\n\t]', " ", raw_stem).strip().rstrip(".")[:140].strip() or "downloaded_file"
+            candidate = safe_stem
+            counter = 1
+            while (out_dir / f"{candidate}{ext}").exists():
+                candidate = f"{safe_stem} ({counter})"
+                counter += 1
+            target_path = out_dir / f"{candidate}{ext}"
+            part_path = out_dir / f"{candidate}{ext}.part"
+            self._register_partial_path(part_path)
+            self._register_partial_path(target_path)
+
+            self.task["title"] = f"{candidate}{ext}"
+            self.task["filename"] = f"{candidate}{ext}"
+
+            downloaded = 0
+            start_t = time.time()
+            last_ui_t = 0.0
+            with open(part_path, "wb") as f:
+                for chunk in resp.iter_content(chunk_size=131072):
+                    self._check_cancelled()
+                    if not chunk:
+                        continue
+                    f.write(chunk)
+                    downloaded += len(chunk)
+                    now_t = time.time()
+                    if now_t - last_ui_t >= 0.25:
+                        elapsed = max(0.05, now_t - start_t)
+                        bps = downloaded / elapsed
+                        pct = round((downloaded / total_bytes) * 100.0, 1) if total_bytes > 0 else min(95.0, 10.0 + (downloaded / (1024 * 1024)))
+                        eta_s = ""
+                        if total_bytes > 0 and bps > 0:
+                            rem = max(0, int((total_bytes - downloaded) / bps))
+                            mm, ss = divmod(rem, 60)
+                            eta_s = f"เหลือเวลา: {mm:02d}:{ss:02d}"
+                        else:
+                            eta_s = f"ดาวน์โหลดแล้ว {format_bytes(downloaded)}"
+                        self.update_task(
+                            status="downloading",
+                            progress=min(99.0, pct),
+                            speed=f"{format_bytes(bps)}/s",
+                            eta=eta_s,
+                            downloaded_bytes=downloaded,
+                            total_bytes=total_bytes,
+                        )
+                        last_ui_t = now_t
+
+            part_path.replace(target_path)
+            self._discard_partial_path(part_path)
+            self._discard_partial_path(target_path)
+
+            if target_path.exists():
+                self.task["filename"] = target_path.name
+                self.task["filesize_formatted"] = format_bytes(target_path.stat().st_size)
+                resolved_fp = str(target_path.resolve())
+                if resolved_fp not in self.task["filepaths"]:
+                    self.task["filepaths"].append(resolved_fp)
+                self.update_task(progress=99.0, speed="", eta="บันทึกไฟล์เรียบร้อย")
+        except DownloadCancelledError:
+            raise
+        except Exception:
+            if self.cancel_event.is_set():
+                raise DownloadCancelledError("ยกเลิกการดาวน์โหลดโดยผู้ใช้")
+            raise
+        finally:
+            with self._process_lock:
+                if self._active_response is resp:
+                    self._active_response = None
+            if resp is not None:
+                try:
+                    resp.close()
+                except Exception:
+                    pass
+
     def _download_other_with_fallbacks(self, url: str, mode: str, out_dir: Path, cookies: Path | None):
         self._check_cancelled()
         explicit_ref = (self.task.get("referer") or "").strip() or None
         explicit_headers = _build_origin_headers(url, explicit_ref) if explicit_ref else None
         is_manifest = _is_stream_manifest_url(url)
+
+        if not is_manifest and is_direct_file_url(url):
+            return self.download_universal_file(url, PLATFORM_DIRS.get("files", out_dir), referer=explicit_ref)
 
         try:
             return self.download_with_ytdlp(url, mode, out_dir, cookies, custom_headers=explicit_headers)
@@ -964,6 +1150,27 @@ class DownloadWorker:
                     try:
                         self.update_task(eta="กำลังโหลดสตรีม .m3u8 ผ่าน Chrome TLS...")
                         return self._download_hls_via_curl_proxy(url, mode, out_dir, auto_headers)
+                    except DownloadCancelledError:
+                        raise
+                    except Exception:
+                        self._check_cancelled()
+
+                # 4) Last resort for non-HTML binary links (e.g. CDN file without extension in URL)
+                if not is_manifest:
+                    try:
+                        probe_req = curl_requests if curl_requests is not None else requests
+                        p_hdrs = _build_origin_headers(url, explicit_ref)
+                        if curl_requests is not None:
+                            pr = probe_req.head(url, headers=p_hdrs, impersonate="chrome", timeout=10, allow_redirects=True)
+                        else:
+                            pr = probe_req.head(url, headers=p_hdrs, timeout=10, allow_redirects=True)
+                        p_ct = (pr.headers.get("content-type") or "").lower()
+                        p_cd = (pr.headers.get("content-disposition") or "").lower()
+                        if pr.status_code < 400 and (
+                            "attachment" in p_cd
+                            or (p_ct and not any(k in p_ct for k in ("text/html", "application/xhtml", "text/xml", "mpegurl")))
+                        ):
+                            return self.download_universal_file(url, PLATFORM_DIRS.get("files", out_dir), referer=explicit_ref)
                     except DownloadCancelledError:
                         raise
                     except Exception:
@@ -1075,23 +1282,33 @@ class DownloadWorker:
         elif self.task.get("referer"):
             ydl_opts["http_headers"] = _build_origin_headers(url, self.task.get("referer"))
 
+        quality = (self.task.get("quality") or "best").strip().lower()
         if mode == "audio":
-            # MP3 extraction at highest quality
+            # MP3 extraction at highest quality (+ embedded cover art when mutagen is available)
+            audio_pps = [
+                {
+                    "key": "FFmpegExtractAudio",
+                    "preferredcodec": "mp3",
+                    "preferredquality": "320",
+                },
+                {"key": "FFmpegMetadata"},
+            ]
+            if _HAS_MUTAGEN:
+                ydl_opts["writethumbnail"] = True
+                audio_pps.append({"key": "EmbedThumbnail"})
             ydl_opts.update({
                 "format": "bestaudio/best",
-                "postprocessors": [
-                    {
-                        "key": "FFmpegExtractAudio",
-                        "preferredcodec": "mp3",
-                        "preferredquality": "320",
-                    },
-                    {"key": "FFmpegMetadata"},
-                ],
+                "postprocessors": audio_pps,
             })
         else:
-            # Video mode: best video + best audio merged to mp4
+            # Video mode: honor selected quality cap (4K/Best, 1080p, 720p, 480p) merged to mp4
+            fmt_by_quality = {
+                "1080p": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
+                "720p": "bestvideo[height<=720]+bestaudio/best[height<=720]/best",
+                "480p": "bestvideo[height<=480]+bestaudio/best[height<=480]/best",
+            }
             ydl_opts.update({
-                "format": "bestvideo+bestaudio/best",
+                "format": fmt_by_quality.get(quality, "bestvideo+bestaudio/best"),
                 "merge_output_format": "mp4",
                 "postprocessors": [
                     {"key": "FFmpegMetadata"},
@@ -1315,15 +1532,18 @@ async def enqueue_download(
     mode: str,
     custom_name: str | None = None,
     referer: str | None = None,
+    quality: str = "best",
 ) -> str:
     task_id = uuid.uuid4().hex[:8]
     platform = detect_platform(url)
+    norm_quality = quality if quality in ("best", "1080p", "720p", "480p") else "best"
 
     task_record = {
         "id": task_id,
         "url": url,
         "platform": platform,
         "mode": mode,
+        "quality": norm_quality,
         "custom_name": custom_name,
         "referer": referer.strip() if referer and referer.strip() else None,
         "status": "queued",

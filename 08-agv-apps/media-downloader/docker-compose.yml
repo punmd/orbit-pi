@@ -6,7 +6,7 @@ services:
     container_name: orbit-media-downloader
     platform: linux/arm64
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 640m
     cpus: 1.5
     ports:
       - "8088:8088"

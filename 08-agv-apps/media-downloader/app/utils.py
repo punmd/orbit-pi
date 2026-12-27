@@ -1,12 +1,77 @@
 import ctypes
 import os
+import re
+import shutil
 import subprocess
 import sys
 from ctypes import wintypes
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 from datetime import datetime
 from app.config import DOWNLOADS_DIR, PLATFORM_DIRS
+
+DIRECT_FILE_EXTENSIONS = (
+    ".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".bz2", ".xz",
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".csv", ".txt", ".epub",
+    ".apk", ".ipa", ".dmg", ".exe", ".msi", ".deb", ".rpm", ".iso", ".bin",
+    ".mp4", ".mkv", ".webm", ".mov", ".avi", ".flv", ".m4v", ".ts",
+    ".mp3", ".m4a", ".wav", ".flac", ".ogg", ".opus", ".aac",
+    ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".svg", ".bmp", ".heic", ".ico",
+)
+
+
+def is_direct_file_url(url: str) -> bool:
+    """Return True when URL points directly to a downloadable binary/document/media file or cloud direct link."""
+    if not url or not url.startswith(("http://", "https://")):
+        return False
+    low = url.lower()
+    path_low = low.split("?", 1)[0].split("#", 1)[0]
+    if path_low.endswith((".m3u8", ".mpd")):
+        return False
+    if any(path_low.endswith(ext) for ext in DIRECT_FILE_EXTENSIONS):
+        return True
+    try:
+        parsed = urlparse(url)
+        host = parsed.netloc.lower()
+        if "drive.google.com" in host and ("/file/d/" in parsed.path or "export=download" in low):
+            return True
+        if "dropbox.com" in host and ("/s/" in parsed.path or "/scl/fi/" in parsed.path):
+            return True
+        if host == "raw.githubusercontent.com":
+            return True
+        if host == "github.com" and "/releases/download/" in parsed.path:
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def normalize_cloud_direct_url(url: str) -> str:
+    """Convert common cloud share links (Google Drive, Dropbox, GitHub blob) into direct download URLs."""
+    try:
+        parsed = urlparse(url)
+        host = parsed.netloc.lower()
+        # Google Drive: https://drive.google.com/file/d/<FILE_ID>/view -> direct download
+        if "drive.google.com" in host:
+            m = re.search(r"/file/d/([A-Za-z0-9_-]+)", parsed.path)
+            if m:
+                return f"https://drive.google.com/uc?export=download&id={m.group(1)}"
+            qs = parse_qs(parsed.query)
+            if "id" in qs and qs["id"]:
+                return f"https://drive.google.com/uc?export=download&id={qs['id'][0]}"
+        # Dropbox: force dl=1
+        if "dropbox.com" in host and ("/s/" in parsed.path or "/scl/fi/" in parsed.path):
+            qs = parse_qs(parsed.query, keep_blank_values=True)
+            qs["dl"] = ["1"]
+            return urlunparse(parsed._replace(query=urlencode(qs, doseq=True)))
+        # GitHub blob -> raw
+        if host == "github.com" and "/blob/" in parsed.path:
+            raw_path = parsed.path.replace("/blob/", "/", 1)
+            return f"https://raw.githubusercontent.com{raw_path}"
+    except Exception:
+        pass
+    return url
+
 
 def detect_platform(url: str) -> str:
     url_lower = url.lower()
@@ -24,7 +89,9 @@ def detect_platform(url: str) -> str:
         return "instagram"
     elif any(k in netloc for k in ["facebook.com", "fb.watch", "fb.com"]):
         return "facebook"
-    
+    elif any(k in netloc for k in ["x.com", "twitter.com", "fxtwitter.com", "vxtwitter.com", "twimg.com"]):
+        return "x"
+
     # Check url string if domain wasn't clean
     if any(k in url_lower for k in ("tiktok.com", "tiktokcdn", "tiktokv.com", "tikwm.com")):
         return "tiktok"
@@ -34,8 +101,27 @@ def detect_platform(url: str) -> str:
         return "facebook"
     if "youtube.com" in url_lower or "youtu.be" in url_lower:
         return "youtube"
-        
+    if any(k in url_lower for k in ("x.com/", "twitter.com/")):
+        return "x"
+
+    if is_direct_file_url(url):
+        return "files"
+
     return "other"
+
+
+def get_disk_usage_info() -> dict:
+    try:
+        usage = shutil.disk_usage(DOWNLOADS_DIR)
+        return {
+            "total_bytes": usage.total,
+            "used_bytes": usage.used,
+            "free_bytes": usage.free,
+            "free_formatted": format_bytes(usage.free),
+            "total_formatted": format_bytes(usage.total),
+        }
+    except Exception:
+        return {"total_bytes": 0, "used_bytes": 0, "free_bytes": 0, "free_formatted": "", "total_formatted": ""}
 
 def open_folder_in_explorer(folder_path: Path | str | None = None) -> bool:
     try:
@@ -75,7 +161,7 @@ def get_file_type(extension: str) -> str:
         return "video"
     if ext in ["mp3", "m4a", "wav", "aac", "flac", "ogg", "opus", "wma"]:
         return "audio"
-    if ext in ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp", "tiff", "tif", "heic", "heif", "ico"]:
+    if ext in ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp", "tiff", "tif", "heic", "heif", "ico", "svg"]:
         return "image"
     return "file"
 

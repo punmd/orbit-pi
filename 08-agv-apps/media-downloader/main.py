@@ -1,29 +1,36 @@
 import asyncio
 import os
 import re
+import tempfile
 import uuid
+import zipfile
 from http.cookiejar import MozillaCookieJar
 from pathlib import Path
 from typing import List, Optional
 
 import aiofiles
 import requests
-from fastapi import FastAPI, HTTPException, Body, UploadFile, File, Form, Request
+import yt_dlp
+from fastapi import FastAPI, HTTPException, Body, UploadFile, File, Form, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
 from app.config import (
-    BASE_DIR, 
-    DOWNLOADS_DIR, 
+    BASE_DIR,
+    DOWNLOADS_DIR,
     TEMP_UPLOAD_DIR,
-    PLATFORM_DIRS, 
-    COOKIES_FILE, 
-    COOKIES_IG, 
+    PLATFORM_DIRS,
+    COOKIES_FILE,
+    COOKIES_IG,
     COOKIES_FB,
     COOKIES_TT,
-    FFMPEG_EXE
+    COOKIES_X,
+    FFMPEG_EXE,
+    NODE_EXE,
+    IS_HEADLESS_SERVER,
 )
 from app.downloader import (
     enqueue_download,
@@ -43,6 +50,7 @@ from app.utils import (
     get_platform_counts,
     delete_downloaded_file,
     delete_all_downloaded_files,
+    get_disk_usage_info,
 )
 
 app = FastAPI(
@@ -78,8 +86,12 @@ app.mount("/downloads", StaticFiles(directory=str(DOWNLOADS_DIR)), name="downloa
 class DownloadRequest(BaseModel):
     urls: str
     mode: str = "video"  # "video", "audio", "photo"
+    quality: str = "best"  # "best", "1080p", "720p", "480p"
     custom_title: Optional[str] = None
     referer: Optional[str] = None
+
+class ZipDownloadRequest(BaseModel):
+    relative_paths: List[str]
 
 class OpenFolderRequest(BaseModel):
     platform: Optional[str] = None
@@ -124,6 +136,7 @@ COOKIE_FILE_MAP = {
     "instagram": COOKIES_IG,
     "facebook": COOKIES_FB,
     "tiktok": COOKIES_TT,
+    "x": COOKIES_X,
 }
 
 @app.get("/")
@@ -142,21 +155,40 @@ async def get_system_status():
         counts[platform] = len(files)
         total_size += sum(f.stat().st_size for f in files)
 
+    disk = get_disk_usage_info()
+    try:
+        import gallery_dl as _gdl
+        gdl_ver = getattr(_gdl, "__version__", "")
+    except Exception:
+        gdl_ver = ""
+
     return {
         "ffmpeg": {
             "installed": FFMPEG_EXE is not None,
             "path": FFMPEG_EXE or "Not found",
         },
+        "nodejs": {
+            "installed": NODE_EXE is not None,
+            "path": NODE_EXE or "Not found",
+        },
+        "engines": {
+            "yt_dlp": getattr(yt_dlp.version, "__version__", ""),
+            "gallery_dl": gdl_ver,
+        },
+        "is_headless_server": IS_HEADLESS_SERVER,
+        "disk": disk,
         "cookies": {
             "global_cookies": COOKIES_FILE.exists(),
             "instagram_cookies": COOKIES_IG.exists(),
             "facebook_cookies": COOKIES_FB.exists(),
             "tiktok_cookies": COOKIES_TT.exists(),
+            "x_cookies": COOKIES_X.exists(),
             "cookies_detected": (
                 COOKIES_FILE.exists()
                 or COOKIES_IG.exists()
                 or COOKIES_FB.exists()
                 or COOKIES_TT.exists()
+                or COOKIES_X.exists()
             ),
         },
         "downloads_dir": str(DOWNLOADS_DIR.resolve()),
@@ -200,6 +232,10 @@ async def save_cookies(
 
     async with aiofiles.open(target_path, "w", encoding="utf-8", newline="\n") as f:
         await f.write(raw_text + "\n")
+    try:
+        os.chmod(target_path, 0o600)
+    except Exception:
+        pass
 
     return {
         "success": True,
@@ -432,6 +468,7 @@ async def start_download(req: DownloadRequest):
         raise HTTPException(status_code=400, detail="ไม่พบ URL ที่ถูกต้อง (ต้องขึ้นต้นด้วย http:// หรือ https://)")
 
     mode = req.mode if req.mode in ("video", "audio", "photo") else "video"
+    quality = req.quality if req.quality in ("best", "1080p", "720p", "480p") else "best"
     custom_title = req.custom_title.strip() if req.custom_title else None
     referer = req.referer.strip() if req.referer and req.referer.strip() else None
 
@@ -440,7 +477,7 @@ async def start_download(req: DownloadRequest):
         item_name = None
         if custom_title:
             item_name = custom_title if len(cleaned_urls) == 1 else f"{custom_title}_{idx+1}"
-        task_id = await enqueue_download(url=url, mode=mode, custom_name=item_name, referer=referer)
+        task_id = await enqueue_download(url=url, mode=mode, custom_name=item_name, referer=referer, quality=quality)
         task_ids.append(task_id)
 
     return {
@@ -494,6 +531,67 @@ async def list_files():
         "counts": counts,
         "files": files
     }
+
+
+@app.get("/api/files/download")
+async def download_single_file(path: str = Query(..., min_length=1)):
+    """Serve a downloaded file with Content-Disposition: attachment so browsers save it directly to the user's device."""
+    downloads_root = DOWNLOADS_DIR.resolve()
+    target = (DOWNLOADS_DIR / path).resolve()
+    if downloads_root not in target.parents or not target.is_file():
+        raise HTTPException(status_code=404, detail="ไม่พบไฟล์ที่ต้องการดาวน์โหลด")
+    return FileResponse(
+        path=target,
+        filename=target.name,
+        media_type="application/octet-stream",
+        content_disposition_type="attachment",
+    )
+
+
+@app.post("/api/files/zip")
+async def download_files_zip(req: ZipDownloadRequest):
+    """Bundle multiple selected files into a temporary ZIP on /tmp (tmpfs) and stream directly to user's device."""
+    if not req.relative_paths:
+        raise HTTPException(status_code=400, detail="กรุณาเลือกไฟล์อย่างน้อย 1 ไฟล์")
+    downloads_root = DOWNLOADS_DIR.resolve()
+    valid_targets: List[Path] = []
+    for rp in req.relative_paths[:100]:
+        cand = (DOWNLOADS_DIR / rp).resolve()
+        if downloads_root in cand.parents and cand.is_file():
+            valid_targets.append(cand)
+    if not valid_targets:
+        raise HTTPException(status_code=404, detail="ไม่พบไฟล์ที่เลือก")
+
+    tmp_fd, tmp_zip_path = tempfile.mkstemp(prefix="orbit_bundle_", suffix=".zip", dir="/tmp" if Path("/tmp").exists() else None)
+    os.close(tmp_fd)
+
+    def _build_zip():
+        seen_names: set[str] = set()
+        with zipfile.ZipFile(tmp_zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
+            for p in valid_targets:
+                arcname = p.name
+                idx = 1
+                while arcname in seen_names:
+                    arcname = f"{p.stem} ({idx}){p.suffix}"
+                    idx += 1
+                seen_names.add(arcname)
+                zf.write(p, arcname=arcname)
+
+    await asyncio.to_thread(_build_zip)
+
+    def _cleanup():
+        try:
+            Path(tmp_zip_path).unlink(missing_ok=True)
+        except Exception:
+            pass
+
+    return FileResponse(
+        path=tmp_zip_path,
+        filename=f"OrbitPi_Media_{len(valid_targets)}_files.zip",
+        media_type="application/zip",
+        content_disposition_type="attachment",
+        background=BackgroundTask(_cleanup),
+    )
 
 @app.post("/api/files/delete")
 async def delete_file(req: DeleteFileRequest):

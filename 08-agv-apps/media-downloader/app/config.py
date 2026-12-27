@@ -16,6 +16,8 @@ PLATFORM_DIRS = {
     "tiktok": DOWNLOADS_DIR / "tiktok",
     "facebook": DOWNLOADS_DIR / "facebook",
     "instagram": DOWNLOADS_DIR / "instagram",
+    "x": DOWNLOADS_DIR / "x",
+    "files": DOWNLOADS_DIR / "files",
     "converted": DOWNLOADS_DIR / "converted",
     "other": DOWNLOADS_DIR / "other",
 }
@@ -28,12 +30,14 @@ COOKIES_FILE = COOKIES_DIR / "cookies.txt"
 COOKIES_IG = COOKIES_DIR / "cookies-instagram.txt"
 COOKIES_FB = COOKIES_DIR / "cookies-facebook.txt"
 COOKIES_TT = COOKIES_DIR / "cookies-tiktok.txt"
+COOKIES_X = COOKIES_DIR / "cookies-x.txt"
 
 _PLATFORM_COOKIE_DOMAINS = {
     "instagram": ("instagram.com",),
     "facebook": ("facebook.com", "fb.com"),
     "tiktok": ("tiktok.com",),
     "youtube": ("youtube.com", "google.com"),
+    "x": ("x.com", "twitter.com"),
 }
 
 
@@ -59,6 +63,8 @@ def get_cookies_for_platform(platform: str) -> Path | None:
         return COOKIES_FB
     if platform == "tiktok" and COOKIES_TT.exists():
         return COOKIES_TT
+    if platform == "x" and COOKIES_X.exists():
+        return COOKIES_X
     if COOKIES_FILE.exists():
         domains = _PLATFORM_COOKIE_DOMAINS.get(platform)
         if not domains or _cookie_file_has_domain(COOKIES_FILE, domains):
@@ -96,3 +102,6 @@ if FFMPEG_EXE:
         FFPROBE_EXE = str(probe_candidate)
 if not FFPROBE_EXE:
     FFPROBE_EXE = shutil.which("ffprobe")
+
+NODE_EXE = shutil.which("node") or shutil.which("nodejs") or shutil.which("deno")
+IS_HEADLESS_SERVER = sys.platform != "win32" and not os.environ.get("DISPLAY")

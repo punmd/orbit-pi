@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OrbitPi — Media Downloader</title>
-  <!-- Apply saved theme before first paint to avoid flicker -->
+  <!-- Apply saved theme, skin, and layout before first paint to avoid flicker -->
   <script>
     (function () {
       try {
@@ -14,6 +14,14 @@
           document.documentElement.classList.add('dark');
         } else {
           document.documentElement.classList.remove('dark');
+        }
+        var skin = localStorage.getItem('pmd_skin') || 'orbit';
+        if (['orbit', 'cobalt', 'studio', 'neon'].indexOf(skin) >= 0) {
+          document.documentElement.setAttribute('data-skin', skin);
+        }
+        var layout = localStorage.getItem('pmd_layout') || 'standard';
+        if (['express', 'standard', 'split'].indexOf(layout) >= 0) {
+          document.documentElement.setAttribute('data-layout', layout);
         }
       } catch (_) {}
       window.addEventListener('message', function (e) {
@@ -36,7 +44,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=20261213b">
+  <link rel="stylesheet" href="/static/style.css?v=20261227a">
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -81,11 +89,27 @@
             <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse" id="ffmpeg-dot"></span>
             <span id="ffmpeg-text" class="hidden sm:inline">FFmpeg</span>
           </span>
+          <span id="disk-free-pill" class="hidden md:inline-flex tesla-badge-neutral items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono shrink-0" title="พื้นที่ว่างบนเซิร์ฟเวอร์">
+            <i data-lucide="hard-drive" class="w-3 h-3 text-[var(--tesla-accent)]" aria-hidden="true"></i>
+            <span id="disk-free-text">--</span>
+          </span>
         </div>
       </div>
 
-      <!-- Compact Action Controls + Theme Toggle -->
+      <!-- Compact Action Controls + Appearance Studio + Theme Toggle -->
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
+        <button
+          id="appearance-btn"
+          type="button"
+          onclick="openAppearanceModal()"
+          aria-label="เปลี่ยนหน้าตาและรูปแบบการทำงาน"
+          class="tesla-btn-secondary flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[34px] sm:min-h-[38px] text-[11px] sm:text-xs cursor-pointer"
+          title="เปลี่ยนธีมสี (Skin) และเลย์เอาต์หน้าจอการทำงาน"
+        >
+          <i data-lucide="palette" class="w-3.5 h-3.5 text-[var(--tesla-accent)]" aria-hidden="true"></i>
+          <span>หน้าตา &amp; โหมด</span>
+        </button>
+
         <button
           id="theme-toggle-btn"
           type="button"
@@ -104,7 +128,7 @@
           <span id="cookies-text">Cookies</span>
         </button>
 
-        <button onclick="openFolder()" class="hidden sm:flex tesla-btn-secondary items-center gap-1.5 px-3 min-h-[38px] text-xs cursor-pointer" title="เปิดโฟลเดอร์ดาวน์โหลด">
+        <button id="header-open-folder-btn" onclick="openFolder()" class="hidden sm:flex tesla-btn-secondary items-center gap-1.5 px-3 min-h-[38px] text-xs cursor-pointer" title="เปิดโฟลเดอร์ดาวน์โหลด">
           <i data-lucide="folder-open" class="w-3.5 h-3.5 text-[var(--tesla-accent)]" aria-hidden="true"></i>
           <span>เปิดโฟลเดอร์</span>
         </button>
@@ -115,8 +139,8 @@
   <!-- Main Content Container -->
   <main id="main-content" class="max-w-6xl mx-auto px-2.5 sm:px-6 py-3.5 sm:py-6 flex-1 w-full space-y-4 sm:space-y-6">
 
-    <!-- Workspace Mode Switcher -->
-    <div class="flex items-center justify-center">
+    <!-- Workspace Mode Switcher + Quick Layout Strip -->
+    <div class="flex flex-wrap items-center justify-between gap-2.5">
       <div class="tesla-subpanel grid grid-cols-3 w-full sm:inline-flex sm:w-auto justify-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-md">
         <button id="tab-downloader" onclick="switchWorkspaceTab('downloader')" class="tesla-tab-active px-2 sm:px-5 min-h-[38px] sm:min-h-[40px] py-1.5 sm:py-2 text-[11px] sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition cursor-pointer">
           <i data-lucide="download-cloud" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true"></i>
@@ -132,115 +156,47 @@
           <span class="hidden sm:inline truncate">ครอบภาพ/คลิป</span>
         </button>
       </div>
+
+      <!-- Quick Layout Switcher Pills (Express / Standard / Split 2-Col) -->
+      <div class="hidden sm:inline-flex tesla-subpanel items-center gap-1 p-1 rounded-md text-xs" role="group" aria-label="เลือกรูปแบบหน้าจอ">
+        <button type="button" data-layout-btn="express" onclick="setWorkspaceLayout('express')" class="layout-switch-btn tesla-tab-idle px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer" title="โหมดด่วน: เน้นช่องวางลิงก์โล่งๆ แบบ Cobalt">
+          <i data-lucide="zap" class="w-3.5 h-3.5" aria-hidden="true"></i><span>โหมดด่วน</span>
+        </button>
+        <button type="button" data-layout-btn="standard" onclick="setWorkspaceLayout('standard')" class="layout-switch-btn tesla-tab-active px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer" title="โหมดมาตรฐาน: ครบทุกเครื่องมือ">
+          <i data-lucide="layout-list" class="w-3.5 h-3.5" aria-hidden="true"></i><span>มาตรฐาน</span>
+        </button>
+        <button type="button" data-layout-btn="split" onclick="setWorkspaceLayout('split')" class="layout-switch-btn tesla-tab-idle px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer" title="โหมดโปร 2 จอ: ช่องโหลดซ้าย + คลังไฟล์ขวาพร้อมกัน">
+          <i data-lucide="columns-2" class="w-3.5 h-3.5" aria-hidden="true"></i><span>โปร 2 จอ</span>
+        </button>
+      </div>
     </div>
 
-    <!-- Download Control Card -->
+    <!-- Responsive Workspace Grid (Stacks in Express/Standard, 2-Column Cockpit in Split Mode) -->
+    <div id="workspace-grid" class="space-y-4 sm:space-y-6">
+    <div id="workspace-primary-col" class="space-y-4 sm:space-y-6 min-w-0">
+
+    <!-- Download Control Card (Zero-Click Omni-URL Hero) -->
     <section id="panel-downloader" class="tesla-surface rounded-lg p-3.5 sm:p-6 relative overflow-hidden">
       <div class="space-y-4 sm:space-y-5">
 
-        <!-- STEP 1: Source Platform Selector -->
+        <!-- HERO: Universal Smart Omni-URL Bar (Auto-detects ANY platform or direct file) -->
         <div class="space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="text-xs sm:text-sm font-semibold tesla-text flex items-center gap-2">
-              <span class="w-5 h-5 shrink-0 rounded-full bg-[var(--tesla-accent)] text-white text-xs flex items-center justify-center font-semibold">1</span>
-              <span>เลือกแหล่งที่มาของลิงก์ก่อนวางลิงก์</span>
-            </div>
-            <span id="selected-source-platform-badge" class="tesla-badge-accent text-[11px] sm:text-xs px-2.5 py-0.5 sm:py-1 rounded-full font-semibold">
-              กำลังเลือก: Instagram (IG)
-            </span>
-          </div>
-
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5" id="source-platform-selector">
-            <button
-              type="button"
-              data-source-platform="instagram"
-              onclick="selectSourcePlatform('instagram')"
-              class="source-platform-btn tesla-card-selected p-2 sm:p-3 rounded-md text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
-            >
-              <div class="w-7 h-7 sm:w-9 sm:h-9 rounded bg-pink-500/15 text-pink-500 flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 24 24" class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>
-              </div>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold tesla-text truncate">Instagram</div>
-                <div class="text-[10px] tesla-text-muted truncate">Reels / รูป / IG</div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              data-source-platform="tiktok"
-              onclick="selectSourcePlatform('tiktok')"
-              class="source-platform-btn tesla-card-item p-2 sm:p-3 rounded-md text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
-            >
-              <div class="w-7 h-7 sm:w-9 sm:h-9 rounded bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
-                <i data-lucide="music-2" class="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true"></i>
-              </div>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold tesla-text truncate">TikTok</div>
-                <div class="text-[10px] tesla-text-muted truncate">คลิป / สตอรี่ / รูป</div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              data-source-platform="facebook"
-              onclick="selectSourcePlatform('facebook')"
-              class="source-platform-btn tesla-card-item p-2 sm:p-3 rounded-md text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
-            >
-              <div class="w-7 h-7 sm:w-9 sm:h-9 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 24 24" class="w-4 h-4 sm:w-5 sm:h-5 fill-current" aria-hidden="true"><path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.78-3.89 1.1 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12Z"/></svg>
-              </div>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold tesla-text truncate">Facebook</div>
-                <div class="text-[10px] tesla-text-muted truncate">Reels / Watch</div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              data-source-platform="youtube"
-              onclick="selectSourcePlatform('youtube')"
-              class="source-platform-btn tesla-card-item p-2 sm:p-3 rounded-md text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
-            >
-              <div class="w-7 h-7 sm:w-9 sm:h-9 rounded bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 24 24" class="w-4 h-4 sm:w-5 sm:h-5 fill-current" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.2 31.2 0 0 0 0 12a31.2 31.2 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.2 31.2 0 0 0 24 12a31.2 31.2 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z"/></svg>
-              </div>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold tesla-text truncate">YouTube</div>
-                <div class="text-[10px] tesla-text-muted truncate">4K / Shorts</div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              data-source-platform="other"
-              onclick="selectSourcePlatform('other')"
-              class="source-platform-btn col-span-2 sm:col-span-1 tesla-card-item p-2 sm:p-3 rounded-md text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
-            >
-              <div class="w-7 h-7 sm:w-9 sm:h-9 rounded bg-slate-500/15 tesla-text-secondary flex items-center justify-center shrink-0">
-                <i data-lucide="globe" class="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true"></i>
-              </div>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold tesla-text truncate">อื่นๆ (Other)</div>
-                <div class="text-[10px] tesla-text-muted truncate">X / เว็บทั่วไป / .m3u8</div>
-              </div>
-            </button>
-          </div>
-        </div>
-
-        <!-- STEP 2: URL Input -->
-        <div class="space-y-2.5 pt-3 border-t tesla-divider">
-          <div class="flex flex-wrap items-center justify-between gap-2">
             <label for="url-input" class="text-xs sm:text-sm font-semibold tesla-text flex items-center gap-2">
-              <span class="w-5 h-5 shrink-0 rounded-full bg-[var(--tesla-text)] text-[var(--tesla-bg)] text-xs flex items-center justify-center font-semibold">2</span>
-              <span id="url-input-step-label">วางลิงก์จาก Instagram (หน้าเว็บจะดึงหัวข้อและรายการทั้งหมดให้อัตโนมัติ)</span>
+              <span class="w-6 h-6 shrink-0 rounded-full bg-[var(--tesla-accent)] text-white text-xs flex items-center justify-center font-semibold">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              </span>
+              <span id="url-input-step-label">วางลิงก์อะไรก็ได้ — ระบบตรวจจับแพลตฟอร์มและชนิดไฟล์ให้อัตโนมัติ</span>
             </label>
-            <div class="flex gap-2">
+            <div class="flex items-center gap-1.5">
+              <span id="selected-source-platform-badge" class="tesla-badge-accent text-[11px] sm:text-xs px-2.5 py-0.5 sm:py-1 rounded-full font-semibold">
+                ตรวจจับอัตโนมัติ
+              </span>
               <button onclick="pasteClipboard()" class="tesla-btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5 cursor-pointer">
-                <i data-lucide="clipboard" class="w-3.5 h-3.5 text-[var(--tesla-accent)]" aria-hidden="true"></i> วางลิงก์ &amp; ดึงข้อมูลทันที
+                <i data-lucide="clipboard" class="w-3.5 h-3.5 text-[var(--tesla-accent)]" aria-hidden="true"></i> วางลิงก์
               </button>
               <button onclick="clearInput()" class="tesla-btn-secondary text-xs px-2.5 py-1.5 tesla-text-muted cursor-pointer">
-                ล้างช่อง
+                ล้าง
               </button>
             </div>
           </div>
@@ -250,9 +206,87 @@
             <textarea 
               id="url-input" 
               rows="2" 
-              placeholder="วางลิงก์ Instagram ที่นี่ เช่น https://www.instagram.com/p/... หรือ https://www.instagram.com/reel/... หรือหน้าโปรไฟล์" 
+              placeholder="วางลิงก์ YouTube, TikTok, Instagram, Facebook, X (Twitter), เว็บสตรีม .m3u8, Google Drive, Dropbox หรือไฟล์ตรง (.mp4 .mp3 .pdf .zip .apk) วางได้หลายลิงก์พร้อมกัน..." 
               class="tesla-input w-full px-4 py-3 text-sm resize-y font-mono"
             ></textarea>
+          </div>
+
+          <!-- 1-Row Paid-App Control Strip: Format + Quality + Auto-Save + Express Download -->
+          <div class="tesla-subpanel rounded-md p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <div class="inline-flex items-center gap-1 p-0.5 rounded-lg border tesla-divider" role="radiogroup" aria-label="รูปแบบไฟล์">
+                <button type="button" data-quick-mode="video" onclick="setDownloadMode('video')" class="quick-mode-btn tesla-tab-active px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer">
+                  <i data-lucide="video" class="w-3.5 h-3.5" aria-hidden="true"></i><span>MP4</span>
+                </button>
+                <button type="button" data-quick-mode="audio" onclick="setDownloadMode('audio')" class="quick-mode-btn tesla-tab-idle px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer">
+                  <i data-lucide="music" class="w-3.5 h-3.5" aria-hidden="true"></i><span>MP3 320k</span>
+                </button>
+                <button type="button" data-quick-mode="photo" onclick="setDownloadMode('photo')" class="quick-mode-btn tesla-tab-idle px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer">
+                  <i data-lucide="image" class="w-3.5 h-3.5" aria-hidden="true"></i><span>รูป / ไฟล์</span>
+                </button>
+              </div>
+
+              <select id="video-quality-select" onchange="setVideoQuality(this.value)" class="tesla-input px-2.5 py-1.5 text-xs font-medium" title="เลือกความละเอียดวิดีโอสูงสุด">
+                <option value="best">ความชัด: สูงสุด (4K/Original)</option>
+                <option value="1080p">ความชัด: 1080p Full HD</option>
+                <option value="720p">ความชัด: 720p HD</option>
+                <option value="480p">ความชัด: 480p ประหยัดพื้นที่</option>
+              </select>
+
+              <label class="inline-flex items-center gap-1.5 text-xs tesla-text-secondary cursor-pointer select-none px-2 py-1 rounded hover:bg-[var(--tesla-surface-hover)]" title="เมื่อโหลดบน Pi 4 เสร็จ ระบบจะสั่งเบราว์เซอร์บันทึกลงเครื่อง/มือถือของคุณให้อัตโนมัติ">
+                <input type="checkbox" id="auto-save-device-toggle" onchange="toggleAutoSaveToDevice(this.checked)" class="accent-[var(--tesla-accent)] w-3.5 h-3.5 cursor-pointer" />
+                <span>เซฟลงเครื่องอัตโนมัติ</span>
+              </label>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 ml-auto">
+              <button 
+                id="express-download-btn" 
+                onclick="submitDownload()" 
+                class="tesla-btn-primary px-4 sm:px-5 py-2 flex items-center justify-center gap-1.5 cursor-pointer text-xs sm:text-sm shrink-0"
+                title="ดาวน์โหลดลิงก์ทันทีแบบ 1-Click (รองรับคลิปเดี่ยว .m3u8 และไฟล์ตรงทุกชนิด)"
+              >
+                <i data-lucide="zap" class="w-4 h-4" aria-hidden="true"></i>
+                <span>โหลดทันที</span>
+              </button>
+              <button 
+                id="scan-btn" 
+                onclick="scanProfileUrl()" 
+                class="tesla-btn-secondary px-4 py-2 flex items-center justify-center gap-1.5 cursor-pointer text-xs sm:text-sm shrink-0"
+                title="ดึงรายการทั้งหมดจากโปรไฟล์ เพลย์ลิสต์ หรือเปิดพรีวิวก่อนเลือกโหลด"
+              >
+                <i data-lucide="search" class="w-4 h-4 text-[var(--tesla-accent)]" aria-hidden="true"></i>
+                <span>สแกน / พรีวิว</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Compact Quick Platform Presets (Hidden automatically in Express Zen layout) -->
+        <div id="source-presets-block" class="space-y-2.5 pt-1">
+          <div class="flex flex-wrap items-center gap-1.5" id="source-platform-selector">
+            <span class="text-[11px] tesla-text-muted mr-1">ทางลัดแหล่งสื่อ:</span>
+            <button type="button" data-source-platform="instagram" onclick="selectSourcePlatform('instagram')" class="source-platform-btn tesla-pill-active px-2.5 py-1 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+              <span>Instagram</span>
+            </button>
+            <button type="button" data-source-platform="tiktok" onclick="selectSourcePlatform('tiktok')" class="source-platform-btn tesla-pill-idle px-2.5 py-1 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+              <span>TikTok</span>
+            </button>
+            <button type="button" data-source-platform="facebook" onclick="selectSourcePlatform('facebook')" class="source-platform-btn tesla-pill-idle px-2.5 py-1 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+              <span>Facebook</span>
+            </button>
+            <button type="button" data-source-platform="youtube" onclick="selectSourcePlatform('youtube')" class="source-platform-btn tesla-pill-idle px-2.5 py-1 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+              <span>YouTube</span>
+            </button>
+            <button type="button" data-source-platform="x" onclick="selectSourcePlatform('x')" class="source-platform-btn tesla-pill-idle px-2.5 py-1 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+              <span>X / Twitter</span>
+            </button>
+            <button type="button" data-source-platform="files" onclick="selectSourcePlatform('files')" class="source-platform-btn tesla-pill-idle px-2.5 py-1 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+              <span>ไฟล์ตรง / Drive</span>
+            </button>
+            <button type="button" data-source-platform="other" onclick="selectSourcePlatform('other')" class="source-platform-btn tesla-pill-idle px-2.5 py-1 text-xs inline-flex items-center gap-1.5 cursor-pointer">
+              <span>เว็บอื่น / .m3u8</span>
+            </button>
           </div>
 
           <!-- Unified Platform Toolkit Bar -->
@@ -265,12 +299,12 @@
           </div>
         </div>
 
-        <!-- Primary Action Row + Collapsible Advanced Options -->
+        <!-- Collapsible Advanced Options -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <details id="advanced-options-details" class="group text-xs tesla-text-muted">
+          <details id="advanced-options-details" class="group text-xs tesla-text-muted w-full">
             <summary class="tesla-btn-secondary cursor-pointer select-none inline-flex items-center gap-1.5 px-3 py-1.5 text-xs">
               <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 tesla-text-muted" aria-hidden="true"></i>
-              <span>ตัวเลือกเพิ่มเติม</span>
+              <span>ตัวเลือกเพิ่มเติม (ตั้งชื่อไฟล์, Referer .m3u8, จำนวนสแกน)</span>
             </summary>
             <div class="tesla-subpanel mt-2.5 p-3.5 rounded-md space-y-2.5">
               <div class="flex flex-col sm:flex-row sm:items-center gap-2">
@@ -293,8 +327,8 @@
               </div>
               <div class="flex flex-wrap items-center gap-3">
                 <label class="inline-flex items-center gap-1.5 text-[11px] tesla-text-secondary cursor-pointer select-none">
-                  <input type="checkbox" id="auto-scan-on-paste-toggle" checked class="accent-[#3E6AE1] w-3.5 h-3.5 cursor-pointer" />
-                  <span>ดึงหัวข้ออัตโนมัติเมื่อวางลิงก์</span>
+                  <input type="checkbox" id="auto-scan-on-paste-toggle" checked class="accent-[var(--tesla-accent)] w-3.5 h-3.5 cursor-pointer" />
+                  <span>สแกนรายการอัตโนมัติเมื่อวางลิงก์</span>
                 </label>
                 <div class="flex items-center gap-1.5">
                   <label for="scan-limit-select" class="text-[11px] tesla-text-secondary">จำนวนต่อรอบ:</label>
@@ -310,23 +344,14 @@
                   id="start-btn" 
                   onclick="submitDownload()" 
                   class="tesla-btn-secondary px-2.5 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                  title="ข้ามการดึงรายการ (สำหรับลิงก์ .m3u8 หรือไฟล์ตรง)"
+                  title="ข้ามการสแกน (โหลดตรงทันที)"
                 >
                   <i data-lucide="zap" class="w-3 h-3 text-amber-500" aria-hidden="true"></i>
-                  <span>โหลดตรง (.m3u8)</span>
+                  <span>โหลดตรง (.m3u8 / ไฟล์)</span>
                 </button>
               </div>
             </div>
           </details>
-
-          <button 
-            id="scan-btn" 
-            onclick="scanProfileUrl()" 
-            class="tesla-btn-primary px-6 py-2.5 flex items-center justify-center gap-2 cursor-pointer text-sm shrink-0"
-          >
-            <i data-lucide="search" class="w-4 h-4" aria-hidden="true"></i>
-            <span>ดึงหัวข้อ &amp; แสดงรายการให้เลือกโหลด</span>
-          </button>
         </div>
 
         <!-- STEP 3: All-in-One Selectable Titles & Download Options Panel -->
@@ -749,8 +774,10 @@
       </div>
     </section>
 
+    </div><!-- end #workspace-primary-col -->
+
     <!-- Unified Downloads & Library Section -->
-    <section id="queue-section" class="space-y-4 pt-5 border-t tesla-divider">
+    <section id="queue-section" class="space-y-4 pt-5 border-t tesla-divider min-w-0">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 class="text-base font-semibold tesla-text flex items-center gap-2">
@@ -766,23 +793,34 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <button id="zip-selected-btn" onclick="downloadSelectedFilesAsZip()" class="hidden tesla-btn-primary px-3 py-1.5 text-xs items-center gap-1.5 cursor-pointer" title="รวมไฟล์ที่ติ๊กเลือกเป็นไฟล์ .ZIP แล้วดาวน์โหลดลงเครื่อง">
+            <i data-lucide="archive" class="w-3.5 h-3.5" aria-hidden="true"></i> <span id="zip-selected-label">โหลด .ZIP (0)</span>
+          </button>
           <button id="cancel-all-btn" onclick="cancelAllTasks()" class="hidden tesla-badge-warning px-2.5 py-1.5 rounded text-xs items-center gap-1.5 transition cursor-pointer" title="ยกเลิกงานที่กำลังดาวน์โหลดทั้งหมด">
             <i data-lucide="square" class="w-3 h-3 fill-current" aria-hidden="true"></i> ยกเลิกทั้งหมด
           </button>
           <button id="clear-queue-btn" onclick="clearTasksQueue()" class="hidden tesla-btn-secondary px-2.5 py-1.5 text-xs items-center gap-1.5 cursor-pointer" title="ล้างรายการที่เสร็จสิ้นหรือยกเลิกแล้ว">
             <i data-lucide="check-check" class="w-3.5 h-3.5 tesla-text-muted" aria-hidden="true"></i> ล้างคิวที่เสร็จแล้ว
           </button>
+          <div class="inline-flex tesla-subpanel p-0.5 rounded-md" role="group" aria-label="มุมมองคลังไฟล์">
+            <button type="button" id="lib-view-list-btn" onclick="setLibraryView('list')" class="tesla-tab-active p-1.5 cursor-pointer" title="มุมมองรายการ (List)">
+              <i data-lucide="list" class="w-3.5 h-3.5" aria-hidden="true"></i>
+            </button>
+            <button type="button" id="lib-view-grid-btn" onclick="setLibraryView('grid')" class="tesla-tab-idle p-1.5 cursor-pointer" title="มุมมองการ์ดพรีวิว (Grid)">
+              <i data-lucide="layout-grid" class="w-3.5 h-3.5" aria-hidden="true"></i>
+            </button>
+          </div>
           <button onclick="refreshFiles()" class="tesla-btn-secondary p-2 cursor-pointer" aria-label="รีเฟรชรายการ" title="รีเฟรชรายการ">
             <i data-lucide="refresh-cw" class="w-4 h-4" aria-hidden="true"></i>
           </button>
           <button onclick="copyDownloadsPath()" class="tesla-btn-secondary px-2.5 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer" title="คัดลอกที่อยู่โฟลเดอร์">
-            <i data-lucide="copy" class="w-3.5 h-3.5 tesla-text-muted" aria-hidden="true"></i> คัดลอก Path
+            <i data-lucide="copy" class="w-3.5 h-3.5 tesla-text-muted" aria-hidden="true"></i> Path
           </button>
-          <button onclick="openFolder()" class="tesla-btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer">
-            <i data-lucide="folder-open" class="w-3.5 h-3.5 text-[var(--tesla-accent)]" aria-hidden="true"></i> เปิดโฟลเดอร์ปลายทาง
+          <button id="lib-open-folder-btn" onclick="openFolder()" class="tesla-btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer">
+            <i data-lucide="folder-open" class="w-3.5 h-3.5 text-[var(--tesla-accent)]" aria-hidden="true"></i> เปิดโฟลเดอร์
           </button>
-          <button id="clear-files-btn" onclick="requestClearFiles()" class="tesla-btn-danger px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer" title="ลบไฟล์ในโฟลเดอร์ (ย้ายลง Recycle Bin)">
-            <i data-lucide="trash-2" class="w-3.5 h-3.5" aria-hidden="true"></i> <span id="clear-files-btn-text">เคลียร์รายการ (ลบไฟล์)</span>
+          <button id="clear-files-btn" onclick="requestClearFiles()" class="tesla-btn-danger px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer" title="ลบไฟล์ในโฟลเดอร์">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5" aria-hidden="true"></i> <span id="clear-files-btn-text">เคลียร์รายการ</span>
           </button>
         </div>
       </div>
@@ -808,6 +846,12 @@
         </button>
         <button onclick="setFilter('instagram')" class="tab-btn tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
           Instagram (<span id="count-instagram">0</span>)
+        </button>
+        <button onclick="setFilter('x')" class="tab-btn tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
+          X (<span id="count-x">0</span>)
+        </button>
+        <button onclick="setFilter('files')" class="tab-btn tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
+          ไฟล์ตรง (<span id="count-files">0</span>)
         </button>
         <button onclick="setFilter('converted')" class="tab-btn tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
           แปลงไฟล์ (<span id="count-converted">0</span>)
@@ -867,8 +911,103 @@
         </div>
       </div>
     </section>
+    </div><!-- end #workspace-grid -->
 
   </main>
+
+  <!-- Appearance & Workspace Studio Modal (4 Skins + 3 Layouts + Dark/Light) -->
+  <div id="appearance-modal" class="tesla-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4 hidden" onclick="if (event.target === this) closeAppearanceModal()">
+    <div class="tesla-modal-panel rounded-xl max-w-lg w-full p-5 sm:p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b tesla-divider">
+        <div class="flex items-center gap-2">
+          <i data-lucide="palette" class="w-5 h-5 text-[var(--tesla-accent)]" aria-hidden="true"></i>
+          <div>
+            <h3 class="text-base font-semibold tesla-text">ปรับแต่งหน้าตา &amp; รูปแบบการทำงาน</h3>
+            <p class="text-[11px] tesla-text-muted">เปลี่ยนสไตล์สีและเลย์เอาต์ได้ทันที ระบบจดจำค่าไว้ให้อัตโนมัติ</p>
+          </div>
+        </div>
+        <button onclick="closeAppearanceModal()" aria-label="ปิดหน้าต่างปรับแต่งหน้าตา" class="tesla-btn-secondary p-1.5 cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <!-- 4 Visual Skins -->
+      <div class="space-y-2.5">
+        <div class="text-xs font-semibold tesla-text">1. เลือกธีมหน้าตา (Visual Skin)</div>
+        <div class="grid grid-cols-2 gap-2.5" id="skin-picker-grid">
+          <button type="button" data-skin-opt="orbit" onclick="setSkin('orbit')" class="skin-option-card active">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold tesla-text">Orbit Glass</span>
+              <span class="flex gap-1"><span class="w-3 h-3 rounded-full bg-[#1A1918] border border-white/20"></span><span class="w-3 h-3 rounded-full bg-[#D97757]"></span></span>
+            </div>
+            <div class="text-[11px] tesla-text-muted">กระจกอุ่นสไตล์ OrbitPi</div>
+          </button>
+
+          <button type="button" data-skin-opt="cobalt" onclick="setSkin('cobalt')" class="skin-option-card">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold tesla-text">Cobalt Minimal</span>
+              <span class="flex gap-1"><span class="w-3 h-3 rounded-full bg-[#0A0B0E] border border-white/20"></span><span class="w-3 h-3 rounded-full bg-[#10B981]"></span></span>
+            </div>
+            <div class="text-[11px] tesla-text-muted">เรียบคมสไตล์ Cobalt / Linear</div>
+          </button>
+
+          <button type="button" data-skin-opt="studio" onclick="setSkin('studio')" class="skin-option-card">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold tesla-text">Mac Studio</span>
+              <span class="flex gap-1"><span class="w-3 h-3 rounded-full bg-[#0E131D] border border-white/20"></span><span class="w-3 h-3 rounded-full bg-[#0A84FF]"></span></span>
+            </div>
+            <div class="text-[11px] tesla-text-muted">หรูใสสไตล์ macOS / Downie</div>
+          </button>
+
+          <button type="button" data-skin-opt="neon" onclick="setSkin('neon')" class="skin-option-card">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold tesla-text">Cyber Neon</span>
+              <span class="flex gap-1"><span class="w-3 h-3 rounded-full bg-[#07080D] border border-white/20"></span><span class="w-3 h-3 rounded-full bg-[#8B5CF6]"></span></span>
+            </div>
+            <div class="text-[11px] tesla-text-muted">OLED ดำสนิท แสงนีออนโปร</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3 Workspace Layouts -->
+      <div class="space-y-2.5">
+        <div class="text-xs font-semibold tesla-text">2. เลือกรูปแบบการทำงาน (Workspace Layout)</div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="layout-picker-grid">
+          <button type="button" data-layout-opt="express" onclick="setWorkspaceLayout('express')" class="skin-option-card">
+            <div class="text-xs font-semibold tesla-text flex items-center gap-1.5 mb-1">
+              <i data-lucide="zap" class="w-3.5 h-3.5 text-[var(--tesla-accent)]" aria-hidden="true"></i> โหมดด่วน
+            </div>
+            <div class="text-[11px] tesla-text-muted">โล่งสะอาด วางแล้วโหลดทันที</div>
+          </button>
+          <button type="button" data-layout-opt="standard" onclick="setWorkspaceLayout('standard')" class="skin-option-card active">
+            <div class="text-xs font-semibold tesla-text flex items-center gap-1.5 mb-1">
+              <i data-lucide="layout-list" class="w-3.5 h-3.5 text-[var(--tesla-accent)]" aria-hidden="true"></i> มาตรฐาน
+            </div>
+            <div class="text-[11px] tesla-text-muted">สมดุล ครบทุกปุ่มเครื่องมือ</div>
+          </button>
+          <button type="button" data-layout-opt="split" onclick="setWorkspaceLayout('split')" class="skin-option-card">
+            <div class="text-xs font-semibold tesla-text flex items-center gap-1.5 mb-1">
+              <i data-lucide="columns-2" class="w-3.5 h-3.5 text-[var(--tesla-accent)]" aria-hidden="true"></i> โปร 2 จอ
+            </div>
+            <div class="text-[11px] tesla-text-muted">โหลดซ้าย + คลังไฟล์ขวาพร้อมกัน</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mode & Library View -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t tesla-divider">
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="toggleTheme()" class="tesla-btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer">
+            <i data-lucide="sun-moon" class="w-3.5 h-3.5 text-[var(--tesla-accent)]" aria-hidden="true"></i> สลับสว่าง / มืด
+          </button>
+          <button type="button" onclick="setLibraryView(currentLibraryView === 'grid' ? 'list' : 'grid')" class="tesla-btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer">
+            <i data-lucide="layout-grid" class="w-3.5 h-3.5 text-[var(--tesla-accent)]" aria-hidden="true"></i> สลับคลัง Grid / List
+          </button>
+        </div>
+        <button type="button" onclick="closeAppearanceModal()" class="tesla-btn-primary px-4 py-1.5 text-xs cursor-pointer">เสร็จสิ้น</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Cookies Guide & Upload Modal -->
   <div id="cookies-modal" class="tesla-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
@@ -887,7 +1026,7 @@
         <p>การสแกนทั้งโปรไฟล์ของ <span class="tesla-text font-semibold">Instagram / Facebook / TikTok (บางบัญชี)</span> หรือการโหลด Story/โพสต์ส่วนตัว จำเป็นต้องใช้คุกกี้จากเบราว์เซอร์ที่ล็อกอินไว้ คุณสามารถอัปโหลดไฟล์หรือวางข้อความคุกกี้ด้านล่างได้ทันที:</p>
 
         <!-- Per-platform Cookie Status -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1" id="cookies-platform-badges">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1" id="cookies-platform-badges">
           <div class="tesla-subpanel p-2 rounded flex items-center justify-between">
             <span class="text-[11px] tesla-text-secondary">รวมทุกเว็บ</span>
             <span id="cookie-badge-global" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded">ไม่มี</span>
@@ -904,6 +1043,10 @@
             <span class="text-[11px] tesla-text-secondary">Facebook</span>
             <span id="cookie-badge-facebook" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded">ไม่มี</span>
           </div>
+          <div class="tesla-subpanel p-2 rounded flex items-center justify-between">
+            <span class="text-[11px] tesla-text-secondary">X / Twitter</span>
+            <span id="cookie-badge-x" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded">ไม่มี</span>
+          </div>
         </div>
 
         <!-- Direct Upload / Paste Form -->
@@ -916,6 +1059,7 @@
                 <option value="instagram">เฉพาะ Instagram (cookies-instagram.txt)</option>
                 <option value="tiktok">เฉพาะ TikTok (cookies-tiktok.txt)</option>
                 <option value="facebook">เฉพาะ Facebook (cookies-facebook.txt)</option>
+                <option value="x">เฉพาะ X / Twitter (cookies-x.txt)</option>
               </select>
             </div>
             <div>
@@ -1139,6 +1283,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=20261213a"></script>
+  <script src="/static/app.js?v=20261227a"></script>
 </body>
 </html>

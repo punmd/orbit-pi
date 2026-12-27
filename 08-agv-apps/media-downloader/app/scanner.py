@@ -1,3 +1,4 @@
+import base64
 import html
 import json
 import re
@@ -27,7 +28,7 @@ except Exception:
     pass
 
 from app.config import get_cookies_for_platform
-from app.utils import detect_platform
+from app.utils import detect_platform, is_direct_file_url, normalize_cloud_direct_url
 
 # Server-side short-lived cache mapping UUID tokens -> extracted media stream/image URLs
 # Used exclusively by /api/preview-stream/{token} to prevent arbitrary URL proxying (no SSRF)
@@ -371,11 +372,69 @@ def _probe_http_with_browser(url: str, referer: Optional[str] = None, timeout: i
         return 0, "", "", safe_url
 
 
+def _base_n_encode(num: int, radix: int) -> str:
+    chars = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    if num == 0:
+        return "0"
+    out: List[str] = []
+    n = num
+    while n > 0:
+        out.append(chars[n % radix])
+        n //= radix
+    return "".join(reversed(out))
+
+
+def _unpack_js_packed(body: str) -> str:
+    """Unpack Dean Edwards eval(function(p,a,c,k,e,d)...) blocks used by many streaming embed players."""
+    if not body or "eval(function(p,a,c,k,e," not in body:
+        return ""
+    unpacked_chunks: List[str] = []
+    pat = re.compile(
+        r"eval\(function\(p,a,c,k,e,[dr]\)\{.*?\}\('((?:\\.|[^'\\])*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'((?:\\.|[^'\\])*)'\.split\('\|'\)",
+        re.DOTALL,
+    )
+    for m in pat.finditer(body):
+        try:
+            payload = m.group(1).replace("\\'", "'").replace("\\\\", "\\")
+            radix = max(2, min(62, int(m.group(2))))
+            count = int(m.group(3))
+            symtab = m.group(4).split("|")
+            lookup: Dict[str, str] = {}
+            for idx in range(min(count, len(symtab))):
+                word = symtab[idx]
+                if word:
+                    lookup[_base_n_encode(idx, radix)] = word
+            decoded = re.sub(r"\b[0-9a-zA-Z]+\b", lambda tok: lookup.get(tok.group(0), tok.group(0)), payload)
+            unpacked_chunks.append(decoded)
+        except Exception:
+            continue
+    return "\n".join(unpacked_chunks)
+
+
+def _decode_atob_urls(body: str) -> str:
+    """Decode base64 strings inside atob('...') calls that often hide .m3u8/.mp4 URLs."""
+    if not body or "atob(" not in body:
+        return ""
+    decoded_parts: List[str] = []
+    for m in re.finditer(r"""atob\(\s*["']([A-Za-z0-9+/=_-]{16,800})["']\s*\)""", body):
+        raw_b64 = m.group(1)
+        pad = "=" * ((4 - len(raw_b64) % 4) % 4)
+        try:
+            txt = base64.b64decode(raw_b64 + pad).decode("utf-8", errors="ignore")
+            if "http" in txt or ".m3u8" in txt or ".mp4" in txt or ".mpd" in txt:
+                decoded_parts.append(txt)
+        except Exception:
+            continue
+    return "\n".join(decoded_parts)
+
+
 def _extract_stream_urls_from_text(body: str, base_url: str) -> List[str]:
     if not body:
         return []
+    extra = "\n".join(p for p in (_unpack_js_packed(body), _decode_atob_urls(body)) if p)
+    combined = f"{body}\n{extra}" if extra else body
     unescaped = (
-        body.replace("\\/", "/")
+        combined.replace("\\/", "/")
         .replace("\\u002F", "/")
         .replace("\\u002f", "/")
         .replace("\\u0026", "&")
@@ -383,11 +442,13 @@ def _extract_stream_urls_from_text(body: str, base_url: str) -> List[str]:
     )
     found: List[str] = []
     seen: set[str] = set()
-    # Match absolute and protocol-relative/relative .m3u8 and direct .mp4 URLs in HTML/JS
+    # Match absolute and protocol-relative/relative .m3u8, .mpd, and direct .mp4/.webm URLs in HTML/JS
     patterns = [
-        r"""(?:https?:)?//[^\s"'`<>\\)]+\.m3u8(?:\?[^\s"'`<>\\)]*)?""",
-        r"""["']([^"'`<>\s]+\.m3u8(?:\?[^"'`<>\s]*)?)["']""",
-        r"""<(?:video|source)[^>]+src=["']([^"']+\.(?:m3u8|mp4|webm)(?:\?[^"']*)?)["']""",
+        r"""(?:https?:)?//[^\s"'`<>\\)]+\.(?:m3u8|mpd)(?:\?[^\s"'`<>\\)]*)?""",
+        r"""["']([^"'`<>\s]+\.(?:m3u8|mpd)(?:\?[^"'`<>\s]*)?)["']""",
+        r"""<(?:video|source)[^>]+src=["']([^"']+\.(?:m3u8|mpd|mp4|webm)(?:\?[^"']*)?)["']""",
+        r"""<meta[^>]+property=["']og:video(?::secure_url|:url)?["'][^>]+content=["']([^"']+)["']""",
+        r"""["']?(?:file|source|src|contentUrl|hlsUrl|video_url|stream_url)["']?\s*[:=]\s*["'](https?://[^"'`<>\s]+\.(?:m3u8|mpd|mp4|webm)(?:\?[^"'`<>\s]*)?)["']""",
     ]
     for pat in patterns:
         for m in re.finditer(pat, unescaped, re.IGNORECASE):
@@ -501,19 +562,20 @@ def extract_generic_webpage_streams(url: str, referer: Optional[str] = None) -> 
             seen_streams.add(su)
             candidates.append((su, final_url, ""))
 
-    # Inspect up to 3 embedded iframe player pages (very common on streaming sites)
+    # Inspect up to 5 embedded iframe player pages (and nested level-2 player iframes)
     if not candidates:
         iframe_urls: List[str] = []
-        for m in re.finditer(r"""<iframe[^>]+src=["']([^"']+)["']""", body, re.IGNORECASE):
+        for m in re.finditer(r"""<iframe[^>]+(?:src|data-src)=["']([^"']+)["']""", body, re.IGNORECASE):
             src = html.unescape(m.group(1).strip())
             if not src or src.startswith(("about:", "javascript:", "data:")):
                 continue
             abs_iframe = _safe_ascii_url(urljoin(final_url, src))
             if abs_iframe.startswith(("http://", "https://")) and abs_iframe not in iframe_urls:
                 iframe_urls.append(abs_iframe)
-            if len(iframe_urls) >= 3:
+            if len(iframe_urls) >= 5:
                 break
 
+        nested_iframes: List[tuple[str, str]] = []
         for ifr in iframe_urls:
             react_res = _resolve_bananaloves_react_player(ifr)
             if react_res and react_res["url"] not in seen_streams:
@@ -527,10 +589,35 @@ def extract_generic_webpage_streams(url: str, referer: Optional[str] = None) -> 
                     seen_streams.add(i_final)
                     candidates.append((i_final, final_url, ""))
             elif i_status == 200 and i_body:
-                for su in _extract_stream_urls_from_text(i_body, i_final):
+                found_here = _extract_stream_urls_from_text(i_body, i_final)
+                for su in found_here:
                     if su not in seen_streams:
                         seen_streams.add(su)
                         candidates.append((su, i_final, ""))
+                if not found_here:
+                    for m2 in re.finditer(r"""<iframe[^>]+(?:src|data-src)=["']([^"']+)["']""", i_body, re.IGNORECASE):
+                        src2 = html.unescape(m2.group(1).strip())
+                        if not src2 or src2.startswith(("about:", "javascript:", "data:")):
+                            continue
+                        abs2 = _safe_ascii_url(urljoin(i_final, src2))
+                        if abs2.startswith(("http://", "https://")) and abs2 not in iframe_urls:
+                            nested_iframes.append((abs2, i_final))
+                        if len(nested_iframes) >= 3:
+                            break
+
+        if not candidates and nested_iframes:
+            for n_ifr, n_ref in nested_iframes[:3]:
+                react_res = _resolve_bananaloves_react_player(n_ifr)
+                if react_res and react_res["url"] not in seen_streams:
+                    seen_streams.add(react_res["url"])
+                    candidates.append((react_res["url"], react_res["referer"], react_res["thumbnail"]))
+                    continue
+                n_status, n_ct, n_body, n_final = _probe_http_with_browser(n_ifr, referer=n_ref, timeout=10)
+                if n_status == 200 and n_body:
+                    for su in _extract_stream_urls_from_text(n_body, n_final):
+                        if su not in seen_streams:
+                            seen_streams.add(su)
+                            candidates.append((su, n_final, ""))
 
     items: List[Dict[str, Any]] = []
     # Prefer master/index playlists over chunk/sub-track URLs
@@ -2232,6 +2319,32 @@ def scan_profile_or_playlist(
                 }
             # Fallback to single video/post URL for that story ID
             clean_url = f"https://www.tiktok.com/@{s_user}/video/{s_id}"
+
+    if platform == "files":
+        resolved_u = normalize_cloud_direct_url(clean_url)
+        fname = Path(urlparse(resolved_u).path).name or urlparse(resolved_u).netloc or "Direct File"
+        ext = Path(fname).suffix.lower()
+        mtype = "photo" if ext in (".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg", ".avif") else (
+            "video" if ext in (".mp4", ".mkv", ".webm", ".mov") else "file"
+        )
+        return {
+            "platform": "files",
+            "source_title": fname,
+            "count": 1,
+            "offset": 0,
+            "has_more": False,
+            "items": [{
+                "id": uuid.uuid4().hex[:8],
+                "title": fname,
+                "url": clean_url,
+                "thumbnail": "",
+                "duration_str": "",
+                "duration_sec": 0,
+                "resolution": ext.lstrip(".").upper() if ext else "FILE",
+                "media_type": mtype,
+                "platform": "files",
+            }],
+        }
 
     use_gallery_dl_first = (
         (platform == "instagram" and bool(cookies and cookies.exists()))
