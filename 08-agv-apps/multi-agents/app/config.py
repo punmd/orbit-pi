@@ -38,6 +38,8 @@ class HubConfig:
     supabase_anon_key: str = field(default_factory=lambda: os.getenv("SUPABASE_ANON_KEY", "").strip())
     pos_backup_dir: Path = field(default_factory=lambda: Path(os.getenv("POS_BACKUP_DIR", "/pos-backups")))
     trading_url: str = field(default_factory=lambda: os.getenv("TRADING_API_URL", "http://127.0.0.1:8070").rstrip("/"))
+    media_url: str = field(default_factory=lambda: os.getenv("MEDIA_API_URL", "http://127.0.0.1:8088").rstrip("/"))
+    briefing_url: str = field(default_factory=lambda: os.getenv("BRIEFING_API_URL", "http://127.0.0.1:8080").rstrip("/"))
     briefing_path: Path = field(
         default_factory=lambda: Path(os.getenv("BRIEFING_DATA_PATH", str(DEFAULT_BRIEFING)))
     )
@@ -50,3 +52,4 @@ class AgentResult:
     summary: str
     data: Dict[str, Any] = field(default_factory=dict)
     tools_used: List[str] = field(default_factory=list)
+    duration_ms: int = 0

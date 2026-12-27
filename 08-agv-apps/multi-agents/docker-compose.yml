@@ -36,6 +36,8 @@ services:
       - /srv/orbit-pi/08-agv-apps/morning-briefing/dist:/briefing-dist:ro
       - /srv/orbit-pi/data/pos-supabase-backups:/pos-backups
       - /sys/class/thermal:/sys/class/thermal:ro
+      - /sys/class/hwmon:/sys/class/hwmon:ro
+      - /var/run/docker.sock:/var/run/docker.sock
     tmpfs:
       - /tmp
     logging:

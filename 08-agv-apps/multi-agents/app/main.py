@@ -1,4 +1,4 @@
-"""OrbitPi Unified Home Portal & Multi-Agent Command Hub — FastAPI Server."""
+"""OrbitPi Unified Mission Control & Multi-Agent Studio — FastAPI Server."""
 from __future__ import annotations
 
 import asyncio
@@ -6,27 +6,76 @@ import json
 import os
 import platform
 import shutil
+import time
 from collections import deque
 from pathlib import Path
-from typing import Any, Deque, Dict, Optional
+from typing import Any, Deque, Dict, List, Optional
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.config import HubConfig
-from app.orchestrator import clear_memory, handle_user_message
-from app.specialists import backup_supabase_pos, fetch_supabase_pos_summary
+from app.docker_client import get_container_logs, list_containers, restart_container
+from app.orchestrator import (
+    clear_memory,
+    get_provider_status,
+    handle_user_message,
+    send_telegram_message,
+    stream_user_message,
+)
+from app.specialists import backup_supabase_pos, fetch_supabase_pos_summary, read_under_voltage_alarm
 
 API_KEY = os.getenv("AGENT_HUB_API_KEY", "").strip()
 TEMP_HISTORY: Deque[float] = deque(maxlen=24)
-app = FastAPI(title="OrbitPi Command Center & Multi-Agent Hub", version="2.2.0")
+_NET_PREV: Dict[str, float] = {"ts": 0.0, "rx": 0.0, "tx": 0.0}
+
+app = FastAPI(title="OrbitPi Mission Control & Multi-Agent Studio", version="3.0.0")
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=2000)
+    message: str = Field(min_length=1, max_length=4000)
     model_override: Optional[str] = None
+    history: Optional[List[Dict[str, str]]] = None
+
+
+class TelegramSendRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=3900)
+    title: Optional[str] = None
+
+
+def _read_net_kbps() -> Dict[str, float]:
+    """Compute live network RX/TX KB/s across non-loopback interfaces from /proc/net/dev."""
+    net_file = Path("/proc/net/dev")
+    if not net_file.is_file():
+        return {"rx_kbps": 0.0, "tx_kbps": 0.0}
+    try:
+        rx_total = tx_total = 0.0
+        for line in net_file.read_text().splitlines()[2:]:
+            if ":" not in line:
+                continue
+            iface, rest = line.split(":", 1)
+            iface = iface.strip()
+            if iface == "lo" or iface.startswith(("veth", "br-", "docker")):
+                continue
+            parts = rest.split()
+            if len(parts) >= 9:
+                rx_total += float(parts[0])
+                tx_total += float(parts[8])
+        now = time.monotonic()
+        prev_ts = _NET_PREV["ts"]
+        rx_kbps = tx_kbps = 0.0
+        if prev_ts > 0 and now > prev_ts:
+            dt = now - prev_ts
+            rx_kbps = max(0.0, round((rx_total - _NET_PREV["rx"]) / 1024.0 / dt, 1))
+            tx_kbps = max(0.0, round((tx_total - _NET_PREV["tx"]) / 1024.0 / dt, 1))
+        _NET_PREV["ts"] = now
+        _NET_PREV["rx"] = rx_total
+        _NET_PREV["tx"] = tx_total
+        return {"rx_kbps": rx_kbps, "tx_kbps": tx_kbps}
+    except Exception:
+        return {"rx_kbps": 0.0, "tx_kbps": 0.0}
 
 
 def _read_pi_hardware() -> Dict[str, Any]:
@@ -78,11 +127,13 @@ def _read_pi_hardware() -> Dict[str, Any]:
     disk_total_gb = round(disk.total / (1024**3), 1)
     disk_used_gb = round(disk.used / (1024**3), 1)
     disk_pct = round((disk.used / disk.total) * 100.0, 1) if disk.total else 0.0
+    net = _read_net_kbps()
 
     return {
         "hostname": platform.node(),
         "arch": platform.machine(),
         "cpu_temp_c": cpu_temp_c,
+        "under_voltage": read_under_voltage_alarm(),
         "load_1m": load_1m,
         "cpu_cores": os.cpu_count() or 4,
         "mem_used_gb": mem_used_gb,
@@ -92,25 +143,31 @@ def _read_pi_hardware() -> Dict[str, Any]:
         "disk_total_gb": disk_total_gb,
         "disk_percent": disk_pct,
         "uptime_sec": uptime_sec,
+        "net_rx_kbps": net["rx_kbps"],
+        "net_tx_kbps": net["tx_kbps"],
     }
 
 
 async def _probe_json(client: httpx.AsyncClient, url: str) -> Dict[str, Any]:
+    t0 = time.perf_counter()
     try:
         r = await client.get(url)
+        ms = int((time.perf_counter() - t0) * 1000)
         if r.status_code < 400:
-            return {"online": True, "data": r.json()}
-        return {"online": False}
+            return {"online": True, "latency_ms": ms, "data": r.json()}
+        return {"online": False, "latency_ms": ms}
     except Exception:
-        return {"online": False}
+        return {"online": False, "latency_ms": None}
 
 
-async def _probe_http(client: httpx.AsyncClient, url: str) -> bool:
+async def _probe_http(client: httpx.AsyncClient, url: str) -> Dict[str, Any]:
+    t0 = time.perf_counter()
     try:
         r = await client.get(url)
-        return r.status_code < 500
+        ms = int((time.perf_counter() - t0) * 1000)
+        return {"online": r.status_code < 500, "latency_ms": ms}
     except Exception:
-        return False
+        return {"online": False, "latency_ms": None}
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -128,21 +185,29 @@ def health():
     cfg = HubConfig()
     return {
         "status": "ok",
-        "ai_enabled": bool(cfg.gemini_api_key),
-        "model": cfg.gemini_model if cfg.gemini_api_key else "fallback",
+        "version": "3.0.0",
+        "ai_enabled": bool(cfg.nvidia_api_key or cfg.gemini_api_key or cfg.openrouter_api_key),
+        "model": cfg.nvidia_model if cfg.nvidia_api_key else (cfg.gemini_model if cfg.gemini_api_key else "fallback"),
         "agents": [
             "Coordinator Agent",
+            "System & Docker Agent",
             "Ops & Adblock Agent",
             "POS & Business Agent",
             "Market & Trading Agent",
             "Briefing & Trends Agent",
+            "Media & Utility Agent",
         ],
     }
 
 
+@app.get("/api/providers")
+def api_providers():
+    return get_provider_status(HubConfig())
+
+
 @app.get("/api/overview")
 async def system_overview():
-    """Aggregated real-time Raspberry Pi 4 hardware + OrbitPi module status for Home Portal."""
+    """Aggregated real-time Raspberry Pi 4 hardware + Docker + OrbitPi module status for Mission Control."""
     cfg = HubConfig()
     hw = _read_pi_hardware()
     if hw["cpu_temp_c"] is not None:
@@ -150,7 +215,18 @@ async def system_overview():
     hw["temp_history"] = list(TEMP_HISTORY)
 
     async with httpx.AsyncClient(timeout=2.5) as client:
-        adblock, pos_http, trading, n8n_ok, portainer_ok, fb_ok, briefing_ok, media_ok, kuma_ok = await asyncio.gather(
+        (
+            adblock,
+            pos_http,
+            trading,
+            n8n_st,
+            portainer_st,
+            fb_st,
+            briefing_st,
+            media_st,
+            kuma_st,
+            docker_info,
+        ) = await asyncio.gather(
             _probe_json(client, f"{cfg.adblock_url}/stats"),
             _probe_http(client, cfg.pos_url),
             _probe_json(client, f"{cfg.trading_url}/status"),
@@ -158,12 +234,17 @@ async def system_overview():
             _probe_http(client, "http://127.0.0.1:9000"),
             _probe_http(client, "http://127.0.0.1:8085"),
             _probe_http(client, "http://127.0.0.1:8080"),
-            _probe_http(client, "http://127.0.0.1:8088/api/system-status"),
+            _probe_json(client, "http://127.0.0.1:8088/api/system-status"),
             _probe_http(client, "http://127.0.0.1:3001"),
+            list_containers(),
         )
         if cfg.supabase_url and cfg.supabase_anon_key:
             sb = await fetch_supabase_pos_summary(cfg)
-            pos = {"online": pos_http or sb.get("ok", False), "data": sb.get("data", {})}
+            pos = {
+                "online": pos_http["online"] or sb.get("ok", False),
+                "latency_ms": pos_http.get("latency_ms"),
+                "data": sb.get("data", {}),
+            }
         else:
             pos = await _probe_json(client, f"{cfg.pos_url}/api/summary/today")
 
@@ -183,23 +264,42 @@ async def system_overview():
 
     return {
         "hardware": hw,
-        "ai": {
-            "enabled": bool(cfg.gemini_api_key),
-            "model": cfg.gemini_model if cfg.gemini_api_key else "fallback",
-        },
+        "docker": docker_info,
+        "ai": get_provider_status(cfg),
         "modules": {
             "adblock": adblock,
             "pos": pos,
             "trading": trading,
-            "n8n": {"online": n8n_ok},
-            "portainer": {"online": portainer_ok},
-            "filebrowser": {"online": fb_ok},
-            "uptime_kuma": {"online": kuma_ok},
-            "briefing_web": {"online": briefing_ok},
-            "media_downloader": {"online": media_ok},
+            "n8n": n8n_st,
+            "portainer": portainer_st,
+            "filebrowser": fb_st,
+            "uptime_kuma": kuma_st,
+            "briefing_web": briefing_st,
+            "media_downloader": media_st,
         },
         "briefing": briefing_data,
     }
+
+
+@app.get("/api/docker/containers")
+async def api_docker_containers():
+    return await list_containers()
+
+
+@app.post("/api/docker/containers/{name}/restart")
+async def api_docker_restart(name: str):
+    res = await restart_container(name)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error", "Restart failed"))
+    return res
+
+
+@app.get("/api/docker/containers/{name}/logs")
+async def api_docker_logs(name: str, tail: int = Query(default=80, ge=10, le=300)):
+    res = await get_container_logs(name, tail=tail)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error", "Failed to read logs"))
+    return res
 
 
 @app.get("/api/adblock/stats")
@@ -275,12 +375,54 @@ async def quick_pos_backup():
         raise HTTPException(status_code=502, detail=f"POS backup failed: {exc}") from exc
 
 
+@app.post("/api/telegram/send")
+async def api_telegram_send(req: TelegramSendRequest):
+    cfg = HubConfig()
+    prefix = f"🤖 <b>{req.title}</b>\n\n" if req.title else ""
+    res = await send_telegram_message(cfg, prefix + req.text, parse_mode="")
+    if not res.get("ok"):
+        raise HTTPException(status_code=502, detail=res.get("error", "Telegram send failed"))
+    return {"ok": True}
+
+
+@app.post("/api/system/report-telegram")
+async def api_system_report_telegram():
+    cfg = HubConfig()
+    hw = _read_pi_hardware()
+    dk = await list_containers()
+    pwr = "✅ 5.1V Stable" if hw["under_voltage"] is False else ("🔴 Under-Voltage!" if hw["under_voltage"] is True else "ℹ️ N/A")
+    msg = (
+        "🛰️ <b>ORBITPI MISSION CONTROL • HEALTH SNAPSHOT</b>\n"
+        f"<blockquote><b>Host:</b> <code>{hw['hostname']}</code> ({hw['arch']})\n"
+        f"<b>CPU Temp:</b> {hw['cpu_temp_c']}°C | <b>Power:</b> {pwr}\n"
+        f"<b>RAM:</b> {hw['mem_used_gb']}/{hw['mem_total_gb']} GB ({hw['mem_percent']}%)\n"
+        f"<b>microSD:</b> {hw['disk_used_gb']}/{hw['disk_total_gb']} GB ({hw['disk_percent']}%)\n"
+        f"<b>Docker:</b> {dk.get('running', 0)}/{dk.get('total', 0)} Running</blockquote>"
+    )
+    res = await send_telegram_message(cfg, msg, parse_mode="HTML")
+    if not res.get("ok"):
+        raise HTTPException(status_code=502, detail=res.get("error", "Telegram report failed"))
+    return {"ok": True}
+
+
 @app.post("/api/chat")
 async def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)):
     if API_KEY and x_api_key != API_KEY:
         raise HTTPException(status_code=401, detail="Invalid X-API-Key")
     cfg = HubConfig()
     return await handle_user_message(req.message, cfg, model_override=req.model_override)
+
+
+@app.post("/api/chat/stream")
+async def chat_stream(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)):
+    if API_KEY and x_api_key != API_KEY:
+        raise HTTPException(status_code=401, detail="Invalid X-API-Key")
+    cfg = HubConfig()
+    return StreamingResponse(
+        stream_user_message(req.message, cfg, model_override=req.model_override, history=req.history),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/chat/reset")

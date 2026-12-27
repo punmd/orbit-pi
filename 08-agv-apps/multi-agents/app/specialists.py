@@ -1,13 +1,18 @@
-"""Specialist Agents for OrbitPi: Ops/Adblock, POS, Market/Trading, and Briefing/Trends."""
+"""Specialist Agents for OrbitPi: System/Docker, Ops/Adblock, POS, Market/Trading, Briefing/Trends, and Media."""
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Dict, List
 
 import httpx
 
 from app.config import AgentResult, HubConfig
+from app.docker_client import list_containers
 
 HTTP_TIMEOUT = 5.0
 BKK_TZ = timezone(timedelta(hours=7))
@@ -301,4 +306,134 @@ async def run_briefing_agent(message: str, cfg: HubConfig) -> AgentResult:
             "trends": {"x_top5": x_top, "google_top5": g_top},
         },
         tools_used=tools,
+    )
+
+
+def read_under_voltage_alarm() -> bool | None:
+    """Read Raspberry Pi rpi_volt hwmon alarm (0=OK, 1=Under-voltage)."""
+    hwmon_root = Path("/sys/class/hwmon")
+    if not hwmon_root.is_dir():
+        return None
+    for entry in hwmon_root.iterdir():
+        try:
+            name_file = entry / "name"
+            if name_file.is_file() and name_file.read_text().strip() == "rpi_volt":
+                alarm_file = entry / "in0_lcrit_alarm"
+                if alarm_file.is_file():
+                    return alarm_file.read_text().strip() != "0"
+        except Exception:
+            continue
+    return None
+
+
+async def run_system_agent(message: str, cfg: HubConfig) -> AgentResult:
+    """Inspects Raspberry Pi 4 hardware, power health, and all Docker containers."""
+    t0 = time.perf_counter()
+    tools: List[str] = ["pi4:sysfs/proc", "docker:GET /containers/json"]
+    notes: List[str] = []
+    data: Dict[str, Any] = {}
+
+    cpu_temp = None
+    temp_path = Path("/sys/class/thermal/thermal_zone0/temp")
+    if temp_path.is_file():
+        try:
+            cpu_temp = round(int(temp_path.read_text().strip()) / 1000.0, 1)
+        except Exception:
+            pass
+
+    under_volt = read_under_voltage_alarm()
+    mem_used_gb = mem_total_gb = mem_pct = 0.0
+    meminfo = Path("/proc/meminfo")
+    if meminfo.is_file():
+        try:
+            vals = {}
+            for line in meminfo.read_text().splitlines():
+                p = line.split()
+                if len(p) >= 2:
+                    vals[p[0].rstrip(":")] = int(p[1])
+            tot = vals.get("MemTotal", 0)
+            avail = vals.get("MemAvailable", vals.get("MemFree", 0))
+            if tot > 0:
+                used = max(tot - avail, 0)
+                mem_total_gb = round(tot / (1024 * 1024), 2)
+                mem_used_gb = round(used / (1024 * 1024), 2)
+                mem_pct = round((used / tot) * 100.0, 1)
+        except Exception:
+            pass
+
+    disk = shutil.disk_usage("/")
+    disk_free_gb = round(disk.free / (1024**3), 1)
+    disk_total_gb = round(disk.total / (1024**3), 1)
+
+    power_txt = "ไฟนิ่งปกติ (5.1V OK)" if under_volt is False else ("พบอาการไฟตก!" if under_volt is True else "ไม่ทราบสถานะไฟ")
+    temp_txt = f"{cpu_temp}°C" if cpu_temp is not None else "N/A"
+    notes.append(f"Pi 4: CPU {temp_txt} | {power_txt} | RAM {mem_used_gb}/{mem_total_gb} GB ({mem_pct}%) | พื้นที่ว่าง {disk_free_gb}/{disk_total_gb} GB")
+
+    docker_info = await list_containers()
+    data["hardware"] = {
+        "cpu_temp_c": cpu_temp,
+        "under_voltage": under_volt,
+        "mem_used_gb": mem_used_gb,
+        "mem_total_gb": mem_total_gb,
+        "mem_percent": mem_pct,
+        "disk_free_gb": disk_free_gb,
+        "disk_total_gb": disk_total_gb,
+        "cpu_cores": os.cpu_count() or 4,
+    }
+    data["docker"] = docker_info
+
+    if docker_info.get("available"):
+        running = docker_info.get("running", 0)
+        total = docker_info.get("total", 0)
+        stopped = [c["name"] for c in docker_info.get("containers", []) if c["state"] != "running"]
+        unhealthy = [c["name"] for c in docker_info.get("containers", []) if c["health"] == "unhealthy"]
+        if stopped or unhealthy:
+            notes.append(f"Docker {running}/{total} ทำงาน (หยุด: {', '.join(stopped) or '-'}, unhealthy: {', '.join(unhealthy) or '-'})")
+        else:
+            notes.append(f"Docker ทั้งหมด {running}/{total} คอนเทนเนอร์ทำงานปกติ")
+    else:
+        notes.append("ไม่สามารถเชื่อม Docker socket ได้")
+
+    return AgentResult(
+        agent="System & Docker Agent",
+        ok=True,
+        summary=" | ".join(notes),
+        data=data,
+        tools_used=tools,
+        duration_ms=int((time.perf_counter() - t0) * 1000),
+    )
+
+
+async def run_media_agent(message: str, cfg: HubConfig) -> AgentResult:
+    """Inspects Media Downloader Pro status, engines, disk space, and saved library count."""
+    t0 = time.perf_counter()
+    tools: List[str] = ["media:GET /api/system-status", "media:GET /api/files"]
+    st = await _safe_get(f"{cfg.media_url}/api/system-status")
+    files = await _safe_get(f"{cfg.media_url}/api/files")
+    notes: List[str] = []
+    data: Dict[str, Any] = {"status": st, "files": files}
+
+    if st["ok"]:
+        d = st["data"]
+        disk = d.get("disk") or {}
+        engines = d.get("engines") or {}
+        notes.append(
+            f"Media Downloader พร้อมใช้งาน (yt-dlp {engines.get('yt_dlp', '-')}, gallery-dl {engines.get('gallery_dl', '-')}) "
+            f"| พื้นที่ว่าง {disk.get('free_gb', '?')} GB"
+        )
+    else:
+        notes.append("Media Downloader ออฟไลน์")
+
+    if files["ok"]:
+        raw_files = files["data"]
+        items = raw_files.get("files", []) if isinstance(raw_files, dict) else (raw_files if isinstance(raw_files, list) else [])
+        notes.append(f"ไฟล์ในคลังทั้งหมด {len(items)} รายการ")
+
+    return AgentResult(
+        agent="Media & Utility Agent",
+        ok=bool(st["ok"]),
+        summary=" | ".join(notes),
+        data=data,
+        tools_used=tools,
+        duration_ms=int((time.perf_counter() - t0) * 1000),
     )
