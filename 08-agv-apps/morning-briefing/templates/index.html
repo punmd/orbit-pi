@@ -9,56 +9,114 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Noto+Serif+Thai:wght@500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg-base: #F5F2EB;
-      --mesh-1: rgba(217, 119, 87, 0.22);
-      --mesh-2: rgba(251, 191, 120, 0.20);
-      --mesh-3: rgba(147, 197, 253, 0.18);
+      /* Default: Editorial Paper / Ink News (Light Newsprint) */
+      --bg-base: #FAF8F4;
+      --mesh-1: rgba(29, 78, 216, 0.08);
+      --mesh-2: rgba(56, 189, 248, 0.08);
+      --mesh-3: rgba(148, 163, 184, 0.10);
 
-      --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.60) 100%);
-      --glass-solid: rgba(255, 255, 255, 0.78);
-      --glass-chip: rgba(255, 255, 255, 0.72);
-      --glass-hover: rgba(255, 255, 255, 0.96);
-      --glass-border: rgba(20, 20, 19, 0.09);
-      --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.92);
-      --glass-shadow: 0 10px 28px rgba(20, 20, 19, 0.06), 0 1px 4px rgba(20, 20, 19, 0.04);
+      --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(250, 248, 244, 0.88) 100%);
+      --glass-solid: rgba(255, 255, 255, 0.94);
+      --glass-chip: rgba(15, 23, 42, 0.045);
+      --glass-hover: rgba(15, 23, 42, 0.08);
+      --glass-border: rgba(15, 23, 42, 0.10);
+      --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.96);
+      --glass-shadow: 0 8px 24px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
 
-      --text-primary: #141413;
-      --text-secondary: #3D3B37;
-      --text-muted: #66635C;
-      --divider: rgba(20, 20, 19, 0.08);
-      --accent: #C96442;
-      --accent-soft: rgba(201, 100, 66, 0.14);
-      --green: #1B7A44;
-      --green-soft: rgba(27, 122, 68, 0.13);
-      --red: #B83D35;
-      --red-soft: rgba(184, 61, 53, 0.13);
+      --text-primary: #111827;
+      --text-secondary: #374151;
+      --text-muted: #6B7280;
+      --divider: rgba(15, 23, 42, 0.09);
+      --accent: #1D4ED8;
+      --accent-soft: rgba(29, 78, 216, 0.11);
+      --green: #15803D;
+      --green-soft: rgba(21, 128, 61, 0.12);
+      --red: #B91C1C;
+      --red-soft: rgba(185, 28, 28, 0.12);
+      --news-font-scale: 1;
     }
 
     [data-theme="dark"] {
-      --bg-base: #171615;
-      --mesh-1: rgba(217, 119, 87, 0.18);
-      --mesh-2: rgba(234, 179, 8, 0.10);
-      --mesh-3: rgba(99, 102, 241, 0.16);
+      /* Default Dark: Editorial Ink / Bloomberg-X Night */
+      --bg-base: #0E1117;
+      --mesh-1: rgba(56, 189, 248, 0.13);
+      --mesh-2: rgba(59, 130, 246, 0.10);
+      --mesh-3: rgba(99, 102, 241, 0.11);
 
-      --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.04) 100%);
-      --glass-solid: rgba(34, 33, 31, 0.82);
+      --glass-bg: linear-gradient(145deg, rgba(22, 27, 34, 0.92) 0%, rgba(16, 20, 27, 0.88) 100%);
+      --glass-solid: rgba(22, 27, 34, 0.92);
+      --glass-chip: rgba(255, 255, 255, 0.06);
+      --glass-hover: rgba(255, 255, 255, 0.11);
+      --glass-border: rgba(148, 163, 184, 0.16);
+      --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.10);
+      --glass-shadow: 0 16px 36px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.28);
+
+      --text-primary: #F0F6FC;
+      --text-secondary: #C9D1D9;
+      --text-muted: #8B949E;
+      --divider: rgba(148, 163, 184, 0.13);
+      --accent: #38BDF8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+      --green: #4ADE80;
+      --green-soft: rgba(74, 222, 128, 0.15);
+      --red: #F87171;
+      --red-soft: rgba(248, 113, 113, 0.15);
+    }
+
+    /* Reading Skin 2: Warm Paper Sepia (Book / Newspaper Comfort) */
+    html[data-skin="sepia"] {
+      --bg-base: #F3EAD8;
+      --mesh-1: rgba(180, 83, 9, 0.10);
+      --mesh-2: rgba(217, 119, 6, 0.08);
+      --mesh-3: transparent;
+      --glass-solid: rgba(249, 243, 230, 0.94);
+      --glass-chip: rgba(92, 64, 38, 0.07);
+      --glass-hover: rgba(92, 64, 38, 0.12);
+      --glass-border: rgba(92, 64, 38, 0.14);
+      --text-primary: #2B2118;
+      --text-secondary: #4E3E30;
+      --text-muted: #786452;
+      --divider: rgba(92, 64, 38, 0.12);
+      --accent: #B45309;
+      --accent-soft: rgba(180, 83, 9, 0.14);
+    }
+    html[data-theme="dark"][data-skin="sepia"] {
+      --bg-base: #1C1713;
+      --mesh-1: rgba(217, 119, 6, 0.14);
+      --mesh-2: rgba(180, 83, 9, 0.10);
+      --mesh-3: transparent;
+      --glass-solid: rgba(34, 28, 23, 0.92);
+      --glass-chip: rgba(245, 222, 179, 0.08);
+      --glass-hover: rgba(245, 222, 179, 0.14);
+      --glass-border: rgba(245, 222, 179, 0.14);
+      --text-primary: #F6EFE4;
+      --text-secondary: #D9CBB8;
+      --text-muted: #A69580;
+      --divider: rgba(245, 222, 179, 0.11);
+      --accent: #F59E0B;
+      --accent-soft: rgba(245, 158, 11, 0.18);
+    }
+
+    /* Reading Skin 3: Pure OLED X-Dark */
+    html[data-theme="dark"][data-skin="oled"] {
+      --bg-base: #000000;
+      --mesh-1: transparent;
+      --mesh-2: transparent;
+      --mesh-3: transparent;
+      --glass-solid: rgba(12, 12, 14, 0.96);
       --glass-chip: rgba(255, 255, 255, 0.07);
       --glass-hover: rgba(255, 255, 255, 0.13);
-      --glass-border: rgba(255, 255, 255, 0.12);
-      --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
-      --glass-shadow: 0 18px 40px rgba(0, 0, 0, 0.38), 0 2px 8px rgba(0, 0, 0, 0.22);
-
-      --text-primary: #F7F5F0;
-      --text-secondary: #D4D1C8;
-      --text-muted: #AEA99F;
-      --divider: rgba(255, 255, 255, 0.09);
-      --accent: #E88A6B;
-      --accent-soft: rgba(232, 138, 107, 0.18);
-      --green: #6EE09D;
-      --green-soft: rgba(110, 224, 157, 0.15);
-      --red: #F58981;
-      --red-soft: rgba(245, 137, 129, 0.15);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --text-primary: #E7E9EA;
+      --text-secondary: #B9C0C7;
+      --text-muted: #71767B;
+      --divider: rgba(255, 255, 255, 0.12);
+      --accent: #1D9BF0;
+      --accent-soft: rgba(29, 155, 240, 0.18);
     }
+
+    .x-post-title { font-size: calc(15px * var(--news-font-scale)) !important; }
+    .digest-bullets li { font-size: calc(13.5px * var(--news-font-scale)) !important; }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -1137,7 +1195,9 @@
             <div id="xFeedTitle" class="x-head-title font-serif">หน้าหลัก (ทั้งหมด)</div>
             <div id="xFeedSub" class="x-head-sub font-mono">{{ generated_at }} • {% if summary.is_ai %}AI Digest{% else %}Fallback{% endif %}</div>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <button id="xSkinBtn" type="button" class="mini-listen" style="padding:5px 10px;font-size:11.5px;" onclick="cycleNewsSkin()" title="สลับโทนสีการอ่านข่าว">🎨 Editorial</button>
+            <button id="xFontBtn" type="button" class="mini-listen font-mono" style="padding:5px 9px;font-size:11.5px;" onclick="cycleNewsFontSize()" title="ปรับขนาดตัวอักษร">A</button>
             <button id="xListenCatBtn" type="button" class="mini-listen" style="padding:5px 11px;font-size:12px;" onclick="listenActiveCategory()">▶ ฟังเสียง</button>
           </div>
         </div>
@@ -1414,6 +1474,40 @@
     }
 
     applyTheme(localStorage.getItem('orbitpi-theme') || 'dark');
+
+    const NEWS_SKINS = [
+      { id: 'editorial', label: '🎨 Editorial' },
+      { id: 'sepia', label: '📜 Sepia' },
+      { id: 'oled', label: '🖤 OLED X' },
+    ];
+    let newsSkinIdx = Math.max(0, NEWS_SKINS.findIndex(s => s.id === (localStorage.getItem('orbitpi-news-skin') || 'editorial')));
+    function applyNewsSkin(idx) {
+      newsSkinIdx = ((idx % NEWS_SKINS.length) + NEWS_SKINS.length) % NEWS_SKINS.length;
+      const s = NEWS_SKINS[newsSkinIdx];
+      document.documentElement.setAttribute('data-skin', s.id);
+      localStorage.setItem('orbitpi-news-skin', s.id);
+      const btn = document.getElementById('xSkinBtn');
+      if (btn) btn.textContent = s.label;
+    }
+    function cycleNewsSkin() { applyNewsSkin(newsSkinIdx + 1); }
+    applyNewsSkin(newsSkinIdx);
+
+    const NEWS_FONTS = [
+      { scale: 1.0, label: 'A' },
+      { scale: 1.12, label: 'A+' },
+      { scale: 0.92, label: 'A-' },
+    ];
+    let newsFontIdx = Number(localStorage.getItem('orbitpi-news-font-idx') || 0) % NEWS_FONTS.length;
+    function applyNewsFontSize(idx) {
+      newsFontIdx = ((idx % NEWS_FONTS.length) + NEWS_FONTS.length) % NEWS_FONTS.length;
+      const f = NEWS_FONTS[newsFontIdx];
+      document.documentElement.style.setProperty('--news-font-scale', String(f.scale));
+      localStorage.setItem('orbitpi-news-font-idx', String(newsFontIdx));
+      const btn = document.getElementById('xFontBtn');
+      if (btn) btn.textContent = f.label;
+    }
+    function cycleNewsFontSize() { applyNewsFontSize(newsFontIdx + 1); }
+    applyNewsFontSize(newsFontIdx);
 
     // Hide duplicate theme button when embedded inside OrbitPi Control Center iframe
     if (window.self !== window.top) {

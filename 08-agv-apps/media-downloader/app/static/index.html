@@ -15,7 +15,7 @@
         } else {
           document.documentElement.classList.remove('dark');
         }
-        var skin = localStorage.getItem('pmd_skin') || 'orbit';
+        var skin = localStorage.getItem('pmd_skin') || 'studio';
         if (['orbit', 'cobalt', 'studio', 'neon'].indexOf(skin) >= 0) {
           document.documentElement.setAttribute('data-skin', skin);
         }

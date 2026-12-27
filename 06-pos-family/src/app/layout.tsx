@@ -39,7 +39,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('orbitpi-theme');var r=(t==='light')?'light':'dark';document.documentElement.setAttribute('data-theme',r);document.documentElement.classList.toggle('dark',r==='dark');}catch(e){}})();`,
+            __html: `(function(){try{var t=localStorage.getItem('orbitpi-theme');var r=(t==='light')?'light':'dark';document.documentElement.setAttribute('data-theme',r);document.documentElement.classList.toggle('dark',r==='dark');var s=localStorage.getItem('orbitpi-pos-skin')||'emerald';document.documentElement.setAttribute('data-skin',s);}catch(e){}})();`,
           }}
         />
       </head>

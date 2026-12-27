@@ -11,7 +11,7 @@ let pollingInterval = null;
 let selectedMode = 'video';
 let selectedVideoQuality = localStorage.getItem('pmd_quality') || 'best';
 let autoSaveToDevice = localStorage.getItem('pmd_autosave') === '1';
-let currentSkin = localStorage.getItem('pmd_skin') || 'orbit';
+let currentSkin = localStorage.getItem('pmd_skin') || 'studio';
 let currentWorkspaceLayout = localStorage.getItem('pmd_layout') || 'standard';
 let currentLibraryView = localStorage.getItem('pmd_lib_view') || 'list';
 let selectedLibraryFiles = new Set();

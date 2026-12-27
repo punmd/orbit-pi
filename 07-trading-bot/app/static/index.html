@@ -9,51 +9,79 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:wght@500&family=Noto+Serif+Thai:wght@500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #F4F1EA;
-      --mesh-1: rgba(217, 119, 87, 0.24);
-      --mesh-2: rgba(234, 179, 8, 0.16);
-      --mesh-3: rgba(147, 197, 253, 0.18);
-      --glass: linear-gradient(145deg, rgba(255,255,255,0.82) 0%, rgba(255,255,255,0.52) 100%);
-      --chip: rgba(255,255,255,0.70);
-      --hover: rgba(255,255,255,0.94);
-      --border: rgba(20,20,19,0.10);
-      --spec: inset 0 1px 0 rgba(255,255,255,0.90);
-      --shadow: 0 12px 30px rgba(20,20,19,0.06);
-      --fg: #141413;
-      --fg2: #4A4843;
-      --muted: #6E6B64;
-      --accent: #D97757;
-      --accent-soft: rgba(217,119,87,0.16);
-      --green: #1E7B46;
-      --green-soft: rgba(30,123,70,0.14);
-      --red: #B8423A;
-      --red-soft: rgba(184,66,58,0.14);
+      /* Default Light: Clean Quant Silver + Bullion Gold */
+      --bg: #F4F6F9;
+      --mesh-1: rgba(183, 121, 31, 0.12);
+      --mesh-2: rgba(245, 183, 49, 0.14);
+      --mesh-3: rgba(30, 64, 175, 0.08);
+      --glass: linear-gradient(145deg, rgba(255,255,255,0.94) 0%, rgba(248,250,252,0.84) 100%);
+      --chip: rgba(15,23,42,0.05);
+      --hover: rgba(15,23,42,0.09);
+      --border: rgba(15,23,42,0.11);
+      --spec: inset 0 1px 0 rgba(255,255,255,0.96);
+      --shadow: 0 10px 26px rgba(15,23,42,0.06);
+      --fg: #0F172A;
+      --fg2: #334155;
+      --muted: #64748B;
+      --accent: #B7791F;
+      --accent-soft: rgba(183,121,31,0.14);
+      --green: #15803D;
+      --green-soft: rgba(21,128,61,0.14);
+      --red: #B91C1C;
+      --red-soft: rgba(185,28,28,0.14);
       --gold: #B7791F;
       --gold-soft: rgba(234,179,8,0.18);
     }
     [data-theme="dark"] {
+      /* Default Dark: Institutional Gold Terminal (Matches TradingView #131722) */
       color-scheme: dark;
-      --bg: #1A1918;
-      --mesh-1: rgba(217, 119, 87, 0.22);
-      --mesh-2: rgba(234, 179, 8, 0.14);
-      --mesh-3: rgba(99, 102, 241, 0.18);
-      --glass: linear-gradient(145deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.04) 100%);
-      --chip: rgba(255,255,255,0.075);
-      --hover: rgba(255,255,255,0.15);
-      --border: rgba(255,255,255,0.14);
-      --spec: inset 0 1px 0 rgba(255,255,255,0.20);
-      --shadow: 0 18px 40px rgba(0,0,0,0.40);
-      --fg: #F5F3EE;
-      --fg2: #C4C1B8;
-      --muted: #939087;
-      --accent: #E08263;
-      --accent-soft: rgba(224,130,99,0.20);
-      --green: #69D195;
-      --green-soft: rgba(105,209,149,0.16);
-      --red: #F08078;
-      --red-soft: rgba(240,128,120,0.16);
-      --gold: #F6C453;
-      --gold-soft: rgba(246,196,83,0.16);
+      --bg: #0B0E14;
+      --mesh-1: rgba(245, 183, 49, 0.13);
+      --mesh-2: rgba(234, 179, 8, 0.10);
+      --mesh-3: rgba(37, 99, 235, 0.12);
+      --glass: linear-gradient(145deg, rgba(19,23,34,0.94) 0%, rgba(14,18,27,0.88) 100%);
+      --chip: rgba(255,255,255,0.06);
+      --hover: rgba(255,255,255,0.12);
+      --border: rgba(245,183,49,0.16);
+      --spec: inset 0 1px 0 rgba(255,255,255,0.08);
+      --shadow: 0 18px 40px rgba(0,0,0,0.48);
+      --fg: #F1F5F9;
+      --fg2: #CBD5E1;
+      --muted: #8492A6;
+      --accent: #F5B731;
+      --accent-soft: rgba(245,183,49,0.18);
+      --green: #22C55E;
+      --green-soft: rgba(34,197,94,0.16);
+      --red: #EF4444;
+      --red-soft: rgba(239,68,68,0.16);
+      --gold: #F5B731;
+      --gold-soft: rgba(245,183,49,0.18);
+    }
+
+    /* Trading Skin 2: Bloomberg Amber Terminal */
+    html[data-theme="dark"][data-skin="bloomberg"] {
+      --bg: #080808;
+      --mesh-1: rgba(249, 115, 22, 0.10);
+      --mesh-2: transparent;
+      --mesh-3: transparent;
+      --glass: rgba(16, 16, 18, 0.96);
+      --border: rgba(249, 115, 22, 0.24);
+      --accent: #FB923C;
+      --accent-soft: rgba(251, 146, 60, 0.18);
+      --gold: #FB923C;
+      --gold-soft: rgba(251, 146, 60, 0.18);
+    }
+
+    /* Trading Skin 3: Clean Quant Cyan */
+    html[data-theme="dark"][data-skin="quant"] {
+      --bg: #090D16;
+      --mesh-1: rgba(6, 182, 212, 0.14);
+      --mesh-2: rgba(59, 130, 246, 0.12);
+      --mesh-3: transparent;
+      --glass: rgba(15, 23, 42, 0.90);
+      --border: rgba(56, 189, 248, 0.20);
+      --accent: #38BDF8;
+      --accent-soft: rgba(56, 189, 248, 0.18);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { max-width: 100%; overflow-x: hidden; }
@@ -100,8 +128,10 @@
       display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
     }
     .btn:hover { background: var(--hover); }
-    .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
-    .btn-accent { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+    .btn.active { background: var(--accent); color: #0B0E14; border-color: var(--accent); font-weight: 700; }
+    .btn-accent { background: var(--accent); color: #0B0E14; border-color: transparent; font-weight: 700; }
+    [data-theme="light"] .btn.active,
+    [data-theme="light"] .btn-accent { color: #FFFFFF; }
     .btn-accent:hover { filter: brightness(1.08); background: var(--accent); }
     .btn-green { background: var(--green-soft); color: var(--green); border-color: transparent; font-weight: 600; }
     .btn-red { background: var(--red-soft); color: var(--red); border-color: transparent; font-weight: 600; }
@@ -189,7 +219,8 @@
         <span class="pill paper" id="autoModePill">SCAN_ONLY</span>
         <button class="btn" onclick="scanNow(false)">สแกนตลาดสด</button>
         <button class="btn btn-accent" onclick="sendTelegramSummary()">ส่งสรุป Telegram</button>
-        <button class="btn" id="themeBtn" onclick="toggleTheme()">Light Glass</button>
+        <button class="btn" id="skinBtn" onclick="cycleTradingSkin()" title="สลับธีมโต๊ะเทรด">🪙 Gold Terminal</button>
+        <button class="btn" id="themeBtn" onclick="toggleTheme()">Light Mode</button>
       </div>
     </header>
 
@@ -963,7 +994,24 @@
       showNote(`Self-Test v4.1 Sniper: ${res.signal} @ ${res.price} | Lot ${res.lot} | SL ${res.sl} / TP ${res.tp} (${res.reason})`);
     }
 
+    const TRADING_SKINS = [
+      { id: 'terminal', label: '🪙 Gold Terminal' },
+      { id: 'bloomberg', label: '🟠 Bloomberg' },
+      { id: 'quant', label: '💠 Quant Cyan' },
+    ];
+    let tradingSkinIdx = Math.max(0, TRADING_SKINS.findIndex(s => s.id === (localStorage.getItem('orbitpi-trading-skin') || 'terminal')));
+    function applyTradingSkin(idx) {
+      tradingSkinIdx = ((idx % TRADING_SKINS.length) + TRADING_SKINS.length) % TRADING_SKINS.length;
+      const s = TRADING_SKINS[tradingSkinIdx];
+      document.documentElement.setAttribute('data-skin', s.id);
+      localStorage.setItem('orbitpi-trading-skin', s.id);
+      const btn = document.getElementById('skinBtn');
+      if (btn) btn.textContent = s.label;
+    }
+    function cycleTradingSkin() { applyTradingSkin(tradingSkinIdx + 1); }
+
     window.addEventListener('load', () => {
+      applyTradingSkin(tradingSkinIdx);
       renderMt5Replay(false);
       startMt5AutoRefresh();
       loadAll();
