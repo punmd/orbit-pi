@@ -263,7 +263,7 @@ async def run_pos_agent(message: str, cfg: HubConfig) -> AgentResult:
 
 
 async def run_market_agent(message: str, cfg: HubConfig) -> AgentResult:
-    """Handles 07-trading-bot status/PnL and market tickers from Morning Briefing."""
+    """Handles 07-trading-bot deep quant metrics (runner, adaptive health, shadow, backtest, AI models) + market tickers."""
     t0 = time.perf_counter()
     tools: List[str] = ["trading:GET /status", "briefing:read data.json"]
     data: Dict[str, Any] = {}
@@ -273,10 +273,64 @@ async def run_market_agent(message: str, cfg: HubConfig) -> AgentResult:
     data["trading_bot"] = bot_res
     if bot_res["ok"]:
         b = bot_res["data"]
+        runner = b.get("runner") or {}
+        risk = b.get("risk_limits") or {}
+        shadow = b.get("shadow_stats") or {}
+        bt = b.get("backtest_report") or {}
+        ai_models = b.get("ai_models") or {}
+
+        auto_mode = runner.get("auto_mode", "-")
+        mkt_status = runner.get("market_status") or ("ตลาดปิด" if runner.get("market_closed") else "ตลาดเปิด")
         notes.append(
-            f"Gold Bot ({b.get('mode')} / {b.get('symbol')}): "
-            f"เทรดวันนี้ {b.get('today_trades', 0)} ออเดอร์ | PnL ${b.get('today_pnl_usd', 0):+.2f}"
+            f"Gold Bot ({b.get('mode')} / {auto_mode} / {b.get('symbol')}): สถานะตลาด={mkt_status} | "
+            f"วันนี้ {b.get('today_trades', 0)} ออเดอร์ (PnL ${b.get('today_pnl_usd', 0):+.2f}) | "
+            f"Risk Limit: max_lot={risk.get('max_lot_size')}, max_daily_loss={risk.get('max_daily_loss_r')}R/{risk.get('max_daily_loss_pct')}%, "
+            f"AI Gatekeeper: {len(ai_models)} โมเดล LightGBM"
         )
+
+        # Adaptive health per bot
+        ah = runner.get("adaptive_health") or {}
+        if ah:
+            ah_bits = []
+            for k in ("portfolio", "xau_sniper", "xau_scalper", "xau_ny_night"):
+                item = ah.get(k)
+                if isinstance(item, dict):
+                    ah_bits.append(
+                        f"{k}={item.get('status')}({item.get('wins',0)}W/{item.get('losses',0)}L, WR {item.get('win_rate',0)}%, Net {item.get('net_r',0):+.2f}R)"
+                    )
+            if ah_bits:
+                notes.append("Adaptive Health: " + " | ".join(ah_bits))
+
+        # Shadow stats + AI/Guard blocked saves
+        if shadow:
+            blk = shadow.get("blocked_stats") or {}
+            notes.append(
+                f"Shadow Live ({shadow.get('closed', 0)} ไม้ปิด): WR {shadow.get('win_rate', 0)}%, "
+                f"PF {shadow.get('profit_factor', 0)}, Net {shadow.get('net_r', 0):+.2f}R | "
+                f"AI/Guard บล็อกไว้ {blk.get('total', 0)} สัญญาณ (ช่วยเซฟไม้แพ้ {blk.get('saved_losses', 0)} ไม้, เซฟขาดทุน {blk.get('net_r', 0):+.2f}R)"
+            )
+
+        # Backtest report summary
+        bt_port = bt.get("portfolio_raw") or {}
+        bt_bots = bt.get("bots") or {}
+        if bt_port:
+            bt_bits = [
+                f"รวม {bt_port.get('trades')} ไม้ WR {bt_port.get('win_rate')}% PF {bt_port.get('profit_factor')} Net {bt_port.get('net_r'):+.2f}R MaxDD {bt_port.get('max_dd_r')}R"
+            ]
+            for bk in ("xau_sniper", "xau_scalper", "xau_ny_night", "usoil_ft"):
+                bi = (bt_bots.get(bk) or {}).get("with_adaptive_guard") or (bt_bots.get(bk) or {}).get("raw")
+                if isinstance(bi, dict):
+                    bt_bits.append(
+                        f"{bk}: {bi.get('trades')}ไม้ WR {bi.get('win_rate')}% PF {bi.get('profit_factor')} Net {bi.get('net_r'):+.2f}R MaxDD {bi.get('max_dd_r')}R"
+                    )
+            notes.append("Backtest (M15 730d / M5 365d): " + " | ".join(bt_bits))
+
+        # Latest technical signals
+        sigs = runner.get("last_signals") or {}
+        if sigs:
+            sig_bits = [f"{k}:{v.get('signal')}({v.get('reason')})" for k, v in sigs.items() if isinstance(v, dict)]
+            if sig_bits:
+                notes.append("สัญญาณล่าสุดก่อนตลาดปิด: " + " | ".join(sig_bits))
     else:
         notes.append("Gold Trading Bot ยังไม่ได้เปิดรันบนเครื่องนี้ (ออฟไลน์)")
 
@@ -295,7 +349,7 @@ async def run_market_agent(message: str, cfg: HubConfig) -> AgentResult:
     return AgentResult(
         agent="Market & Trading Agent",
         ok=bool(bot_res["ok"] or briefing),
-        summary=" | ".join(notes),
+        summary="\n".join(notes),
         data=data,
         tools_used=tools,
         duration_ms=int((time.perf_counter() - t0) * 1000),
