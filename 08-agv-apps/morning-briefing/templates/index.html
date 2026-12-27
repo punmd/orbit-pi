@@ -237,16 +237,46 @@
     }
     #ttsBtn:hover { filter: brightness(1.07); }
     .mini-dock {
-      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%) translateY(120%);
-      z-index: 60; width: min(560px, calc(100vw - 24px));
-      padding: 9px 14px; border-radius: 999px;
-      background: var(--glass-solid); backdrop-filter: blur(24px) saturate(180%);
+      position: fixed;
+      bottom: max(12px, env(safe-area-inset-bottom, 12px));
+      left: 50%;
+      transform: translateX(-50%) translateY(130%);
+      z-index: 80;
+      width: min(560px, calc(100vw - 20px));
+      padding: 10px 14px 11px;
+      border-radius: 18px;
+      background: var(--glass-solid);
+      backdrop-filter: blur(24px) saturate(180%);
       -webkit-backdrop-filter: blur(24px) saturate(180%);
-      border: 1px solid var(--accent); box-shadow: 0 12px 32px rgba(0,0,0,0.42);
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      opacity: 0; pointer-events: none; transition: all 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      border: 1px solid var(--accent);
+      box-shadow: 0 14px 36px rgba(0,0,0,0.48);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
     }
     .mini-dock.show { transform: translateX(-50%) translateY(0); opacity: 1; pointer-events: auto; }
+    .mini-dock-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+    }
+    .mini-dock-seek-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .mini-dock-seek {
+      flex: 1;
+      height: 6px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
     .news-search-wrap { margin-left: auto; display: flex; align-items: center; }
     .news-search {
       height: 34px; width: 210px; max-width: 100%; padding: 0 12px; border-radius: 999px;
@@ -1742,6 +1772,8 @@
       speedIdx = (speedIdx + 1) % speeds.length;
       const spd = speeds[speedIdx];
       document.getElementById('speedBtn').textContent = spd + 'x';
+      const miniSpd = document.getElementById('miniSpeedBtn');
+      if (miniSpd) miniSpd.textContent = spd + 'x';
       if (audioEl) audioEl.playbackRate = spd;
     }
 
@@ -1751,13 +1783,18 @@
       const topBtn = document.getElementById('topPlayBtn');
       const topTxt = document.getElementById('topPlayText');
       const stopBtn = document.getElementById('ttsStopBtn');
+      const headListenBtn = document.getElementById('xListenCatBtn');
       btn.classList.toggle('speaking', active);
       topBtn.classList.toggle('speaking', active);
       stopBtn.style.display = active ? 'inline-flex' : 'none';
       const label = !active ? ('▶ ' + PLAY_IDLE_LABEL) : (paused ? '▶ ฟังต่อ' : '⏸ พักเสียง');
       txt.textContent = label;
       topTxt.textContent = !active ? PLAY_IDLE_LABEL : (paused ? 'ฟังต่อ' : 'กำลังอ่าน...');
+      if (headListenBtn) {
+        headListenBtn.textContent = !active ? '▶ ฟังเสียง' : (paused ? '▶ ฟังต่อ' : '⏸ พักเสียง');
+      }
       if (!active) highlightChapter(-1);
+      if (typeof syncMiniDock === 'function') syncMiniDock();
     }
 
     function highlightChapter(idx) {
@@ -1782,9 +1819,15 @@
       if (!audioEl) return;
       const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : (voiceCfg.duration || 0);
       const cur = audioEl.currentTime || 0;
+      const pctStr = dur > 0 ? ((cur / dur) * 100).toFixed(1) : '0';
+      const timeStr = `${fmtSec(cur)} / ${fmtSec(dur)}`;
       const seek = document.getElementById('audioSeek');
-      if (dur > 0) seek.value = ((cur / dur) * 100).toFixed(1);
-      document.getElementById('audioTime').textContent = `${fmtSec(cur)} / ${fmtSec(dur)}`;
+      if (seek && dur > 0) seek.value = pctStr;
+      const miniSeek = document.getElementById('miniSeek');
+      if (miniSeek && dur > 0) miniSeek.value = pctStr;
+      document.getElementById('audioTime').textContent = timeStr;
+      const miniTime = document.getElementById('miniTime');
+      if (miniTime) miniTime.textContent = timeStr;
       if (chapters.length && cur > 0) {
         let found = -1;
         for (let i = 0; i < chapters.length; i++) {
@@ -1889,7 +1932,12 @@
         audioEl.currentTime = 0;
         document.getElementById('audioSeek').value = '0';
         const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : (voiceCfg.duration || 0);
-        document.getElementById('audioTime').textContent = `0:00 / ${fmtSec(dur)}`;
+        const zeroStr = `0:00 / ${fmtSec(dur)}`;
+        document.getElementById('audioTime').textContent = zeroStr;
+        const miniSeek = document.getElementById('miniSeek');
+        if (miniSeek) miniSeek.value = '0';
+        const miniTime = document.getElementById('miniTime');
+        if (miniTime) miniTime.textContent = zeroStr;
       }
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       isUsingSpeech = false;
@@ -2249,33 +2297,44 @@
     // Instant News Search filter delegates to X-style feed view
     function filterNewsRows() { applyFeedView(); }
 
-    // Sticky Mini Audio Player Dock when scrolling down while playing
+    // Floating Audio Player Dock (Always appears on mobile & when main player is scrolled out of view)
     const miniDock = document.createElement('div');
     miniDock.id = 'miniPlayerDock';
     miniDock.className = 'mini-dock';
+    miniDock.setAttribute('role', 'region');
+    miniDock.setAttribute('aria-label', 'แถบควบคุมเสียงอ่านข่าว');
     miniDock.innerHTML = `
-      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-        <button type="button" class="btn" style="min-height:30px;padding:4px 12px;background:var(--accent);color:#fff;border-color:transparent;" onclick="toggleSpeak()"><span id="miniPlayTxt">⏸ พัก</span></button>
-        <span id="miniChapTxt" style="font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">กำลังอ่านข่าว...</span>
+      <div class="mini-dock-row">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+          <button type="button" class="btn" style="min-height:32px;padding:4px 12px;background:var(--accent);color:#fff;border-color:transparent;flex-shrink:0;" onclick="toggleSpeak()"><span id="miniPlayTxt">⏸ พัก</span></button>
+          <span id="miniChapTxt" style="font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-primary);">🎙️ กำลังอ่านข่าว...</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+          <button type="button" class="vol-btn" onclick="jumpRelativeChapter(-1)" title="หมวดก่อนหน้า" aria-label="หมวดก่อนหน้า">«</button>
+          <button type="button" class="vol-btn" onclick="jumpRelativeChapter(1)" title="หมวดถัดไป" aria-label="หมวดถัดไป">»</button>
+          <button id="miniSpeedBtn" type="button" class="speed-btn font-mono" style="min-height:28px;padding:2px 7px;font-size:11px;" onclick="cycleSpeed()" title="ความเร็ว">1.0x</button>
+          <button id="miniStopBtn" type="button" class="vol-btn" style="background:var(--red-soft);color:var(--red);border-color:transparent;font-weight:700;" onclick="stopSpeak()" title="หยุดเสียง" aria-label="หยุดเสียง">■</button>
+        </div>
       </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-        <button type="button" class="vol-btn" onclick="jumpRelativeChapter(-1)" title="ก่อนหน้า">«</button>
-        <button type="button" class="vol-btn" onclick="jumpRelativeChapter(1)" title="ถัดไป">»</button>
-        <button type="button" class="vol-btn" onclick="stopSpeak()" title="หยุด">■</button>
+      <div class="mini-dock-seek-row">
+        <input id="miniSeek" class="mini-dock-seek" type="range" min="0" max="100" step="0.5" value="0" aria-label="เลื่อนเวลาเสียงข่าว" oninput="seekAudio(this.value)" />
+        <span id="miniTime" class="font-mono" style="font-size:11px;color:var(--text-muted);white-space:nowrap;flex-shrink:0;">0:00 / ${fmtSec(voiceCfg.duration || 0)}</span>
       </div>`;
     document.body.appendChild(miniDock);
     function syncMiniDock() {
       const bc = document.querySelector('.broadcast-bar');
       const isPlaying = document.getElementById('ttsBtn')?.classList.contains('speaking');
-      const scrolledPast = bc ? (bc.getBoundingClientRect().bottom < 20) : false;
-      miniDock.classList.toggle('show', Boolean(isPlaying && scrolledPast));
+      const rect = bc ? bc.getBoundingClientRect() : null;
+      const bcVisible = rect ? (rect.bottom > 40 && rect.top < (window.innerHeight - 40)) : false;
+      miniDock.classList.toggle('show', Boolean(isPlaying && !bcVisible));
       const activeCh = document.querySelector('.ch-pill.active');
       if (activeCh) document.getElementById('miniChapTxt').textContent = '🎙️ ' + activeCh.textContent;
       const t = document.getElementById('ttsText')?.textContent || '';
       document.getElementById('miniPlayTxt').textContent = t.includes('พัก') ? '⏸ พัก' : '▶ เล่น';
     }
     window.addEventListener('scroll', syncMiniDock, { passive: true });
-    setInterval(syncMiniDock, 700);
+    window.addEventListener('resize', syncMiniDock, { passive: true });
+    setInterval(syncMiniDock, 600);
   </script>
 </body>
 </html>
