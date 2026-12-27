@@ -53,3 +53,4 @@ class AgentResult:
     data: Dict[str, Any] = field(default_factory=dict)
     tools_used: List[str] = field(default_factory=list)
     duration_ms: int = 0
+    suggested_actions: List[Dict[str, str]] = field(default_factory=list)

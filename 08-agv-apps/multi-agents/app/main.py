@@ -8,6 +8,7 @@ import platform
 import shutil
 import time
 from collections import deque
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional
 
@@ -25,13 +26,48 @@ from app.orchestrator import (
     send_telegram_message,
     stream_user_message,
 )
-from app.specialists import backup_supabase_pos, fetch_supabase_pos_summary, read_under_voltage_alarm
+from app.security import ACTION_LIMITER, AUDIT_LOG, CHAT_LIMITER
+from app.specialists import (
+    backup_supabase_pos,
+    close_http_client,
+    fetch_supabase_pos_summary,
+    get_http_client,
+    init_http_client,
+    read_under_voltage_alarm,
+)
 
 API_KEY = os.getenv("AGENT_HUB_API_KEY", "").strip()
 TEMP_HISTORY: Deque[float] = deque(maxlen=24)
 _NET_PREV: Dict[str, float] = {"ts": 0.0, "rx": 0.0, "tx": 0.0}
 
-app = FastAPI(title="OrbitPi Mission Control & Multi-Agent Studio", version="3.0.0")
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    init_http_client()
+    try:
+        yield
+    finally:
+        await close_http_client()
+
+
+app = FastAPI(title="OrbitPi Mission Control & AI Engine Pro", version="4.0.0", lifespan=_lifespan)
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return fwd or (request.client.host if request.client else "unknown")
+
+
+def _enforce_rate_limit(limiter, request: Request) -> str:
+    ip = _client_ip(request)
+    if not limiter.allow(ip):
+        raise HTTPException(status_code=429, detail="ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่")
+    return ip
+
+
+def _enforce_api_key(x_api_key: Optional[str]) -> None:
+    if API_KEY and x_api_key != API_KEY:
+        raise HTTPException(status_code=401, detail="Invalid X-API-Key")
 
 
 class ChatRequest(BaseModel):
@@ -185,7 +221,7 @@ def health():
     cfg = HubConfig()
     return {
         "status": "ok",
-        "version": "3.0.0",
+        "version": "4.0.0",
         "ai_enabled": bool(cfg.nvidia_api_key or cfg.gemini_api_key or cfg.openrouter_api_key),
         "model": cfg.nvidia_model if cfg.nvidia_api_key else (cfg.gemini_model if cfg.gemini_api_key else "fallback"),
         "agents": [
@@ -198,6 +234,11 @@ def health():
             "Media & Utility Agent",
         ],
     }
+
+
+@app.get("/api/audit")
+def api_audit(limit: int = Query(default=30, ge=1, le=80)):
+    return {"entries": AUDIT_LOG.recent(limit=limit)}
 
 
 @app.get("/api/providers")
@@ -214,39 +255,39 @@ async def system_overview():
         TEMP_HISTORY.append(hw["cpu_temp_c"])
     hw["temp_history"] = list(TEMP_HISTORY)
 
-    async with httpx.AsyncClient(timeout=2.5) as client:
-        (
-            adblock,
-            pos_http,
-            trading,
-            n8n_st,
-            portainer_st,
-            fb_st,
-            briefing_st,
-            media_st,
-            kuma_st,
-            docker_info,
-        ) = await asyncio.gather(
-            _probe_json(client, f"{cfg.adblock_url}/stats"),
-            _probe_http(client, cfg.pos_url),
-            _probe_json(client, f"{cfg.trading_url}/status"),
-            _probe_http(client, "http://127.0.0.1:5678/healthz"),
-            _probe_http(client, "http://127.0.0.1:9000"),
-            _probe_http(client, "http://127.0.0.1:8085"),
-            _probe_http(client, "http://127.0.0.1:8080"),
-            _probe_json(client, "http://127.0.0.1:8088/api/system-status"),
-            _probe_http(client, "http://127.0.0.1:3001"),
-            list_containers(),
-        )
-        if cfg.supabase_url and cfg.supabase_anon_key:
-            sb = await fetch_supabase_pos_summary(cfg)
-            pos = {
-                "online": pos_http["online"] or sb.get("ok", False),
-                "latency_ms": pos_http.get("latency_ms"),
-                "data": sb.get("data", {}),
-            }
-        else:
-            pos = await _probe_json(client, f"{cfg.pos_url}/api/summary/today")
+    client = get_http_client()
+    (
+        adblock,
+        pos_http,
+        trading,
+        n8n_st,
+        portainer_st,
+        fb_st,
+        briefing_st,
+        media_st,
+        kuma_st,
+        docker_info,
+    ) = await asyncio.gather(
+        _probe_json(client, f"{cfg.adblock_url}/stats"),
+        _probe_http(client, cfg.pos_url),
+        _probe_json(client, f"{cfg.trading_url}/status"),
+        _probe_http(client, "http://127.0.0.1:5678/healthz"),
+        _probe_http(client, "http://127.0.0.1:9000"),
+        _probe_http(client, "http://127.0.0.1:8085"),
+        _probe_http(client, "http://127.0.0.1:8080"),
+        _probe_json(client, "http://127.0.0.1:8088/api/system-status"),
+        _probe_http(client, "http://127.0.0.1:3001"),
+        list_containers(),
+    )
+    if cfg.supabase_url and cfg.supabase_anon_key:
+        sb = await fetch_supabase_pos_summary(cfg)
+        pos = {
+            "online": pos_http["online"] or sb.get("ok", False),
+            "latency_ms": pos_http.get("latency_ms"),
+            "data": sb.get("data", {}),
+        }
+    else:
+        pos = await _probe_json(client, f"{cfg.pos_url}/api/summary/today")
 
     briefing_data = None
     if cfg.briefing_path.is_file():
@@ -287,16 +328,22 @@ async def api_docker_containers():
 
 
 @app.post("/api/docker/containers/{name}/restart")
-async def api_docker_restart(name: str):
+async def api_docker_restart(name: str, request: Request, x_api_key: Optional[str] = Header(default=None)):
+    _enforce_api_key(x_api_key)
+    ip = _enforce_rate_limit(ACTION_LIMITER, request)
     res = await restart_container(name)
+    AUDIT_LOG.record("docker.restart", target=name, ok=bool(res.get("ok")), client_ip=ip, detail=str(res.get("error", "")))
     if not res.get("ok"):
         raise HTTPException(status_code=400, detail=res.get("error", "Restart failed"))
     return res
 
 
 @app.get("/api/docker/containers/{name}/logs")
-async def api_docker_logs(name: str, tail: int = Query(default=80, ge=10, le=300)):
+async def api_docker_logs(name: str, request: Request, tail: int = Query(default=80, ge=10, le=300), x_api_key: Optional[str] = Header(default=None)):
+    _enforce_api_key(x_api_key)
+    ip = _enforce_rate_limit(ACTION_LIMITER, request)
     res = await get_container_logs(name, tail=tail)
+    AUDIT_LOG.record("docker.logs", target=name, ok=bool(res.get("ok")), client_ip=ip)
     if not res.get("ok"):
         raise HTTPException(status_code=400, detail=res.get("error", "Failed to read logs"))
     return res
@@ -315,28 +362,34 @@ async def get_adblock_stats():
 
 
 @app.post("/api/adblock/toggle")
-async def toggle_adblock():
+async def toggle_adblock(request: Request, x_api_key: Optional[str] = Header(default=None)):
+    _enforce_api_key(x_api_key)
+    ip = _enforce_rate_limit(ACTION_LIMITER, request)
     cfg = HubConfig()
     headers = {"X-API-Key": cfg.adblock_admin_key} if cfg.adblock_admin_key else {}
     try:
-        async with httpx.AsyncClient(timeout=4.0) as client:
-            r = await client.post(f"{cfg.adblock_url}/toggle", headers=headers)
-            r.raise_for_status()
-            return r.json()
+        r = await get_http_client().post(f"{cfg.adblock_url}/toggle", headers=headers, timeout=4.0)
+        r.raise_for_status()
+        AUDIT_LOG.record("adblock.toggle", target="orbit-adblock", ok=True, client_ip=ip)
+        return r.json()
     except Exception as exc:
+        AUDIT_LOG.record("adblock.toggle", target="orbit-adblock", ok=False, client_ip=ip, detail=str(exc))
         raise HTTPException(status_code=502, detail=f"Ad Blocker toggle failed: {exc}") from exc
 
 
 @app.post("/api/adblock/reload")
-async def reload_adblock():
+async def reload_adblock(request: Request, x_api_key: Optional[str] = Header(default=None)):
+    _enforce_api_key(x_api_key)
+    ip = _enforce_rate_limit(ACTION_LIMITER, request)
     cfg = HubConfig()
     headers = {"X-API-Key": cfg.adblock_admin_key} if cfg.adblock_admin_key else {}
     try:
-        async with httpx.AsyncClient(timeout=25.0) as client:
-            r = await client.post(f"{cfg.adblock_url}/reload", headers=headers)
-            r.raise_for_status()
-            return r.json()
+        r = await get_http_client().post(f"{cfg.adblock_url}/reload", headers=headers, timeout=25.0)
+        r.raise_for_status()
+        AUDIT_LOG.record("adblock.reload", target="orbit-adblock", ok=True, client_ip=ip)
+        return r.json()
     except Exception as exc:
+        AUDIT_LOG.record("adblock.reload", target="orbit-adblock", ok=False, client_ip=ip, detail=str(exc))
         raise HTTPException(status_code=502, detail=f"Ad Blocker reload failed: {exc}") from exc
 
 
@@ -358,35 +411,44 @@ async def whitelist_adblock(req: WhitelistRequest):
 
 
 @app.post("/api/pos/backup")
-async def quick_pos_backup():
+async def quick_pos_backup(request: Request, x_api_key: Optional[str] = Header(default=None)):
+    _enforce_api_key(x_api_key)
+    ip = _enforce_rate_limit(ACTION_LIMITER, request)
     cfg = HubConfig()
     if cfg.supabase_url and cfg.supabase_anon_key:
         res = await backup_supabase_pos(cfg)
+        AUDIT_LOG.record("pos.backup", target="supabase", ok=bool(res.get("ok")), client_ip=ip, detail=str(res.get("error", "")))
         if res.get("ok"):
             return res["data"]
         raise HTTPException(status_code=502, detail=f"Supabase POS backup failed: {res.get('error')}")
     headers = {"X-API-Key": cfg.pos_backup_key} if cfg.pos_backup_key else {}
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            r = await client.post(f"{cfg.pos_url}/api/backup", headers=headers)
-            r.raise_for_status()
-            return r.json()
+        r = await get_http_client().post(f"{cfg.pos_url}/api/backup", headers=headers, timeout=10.0)
+        r.raise_for_status()
+        AUDIT_LOG.record("pos.backup", target="local-pos", ok=True, client_ip=ip)
+        return r.json()
     except Exception as exc:
+        AUDIT_LOG.record("pos.backup", target="local-pos", ok=False, client_ip=ip, detail=str(exc))
         raise HTTPException(status_code=502, detail=f"POS backup failed: {exc}") from exc
 
 
 @app.post("/api/telegram/send")
-async def api_telegram_send(req: TelegramSendRequest):
+async def api_telegram_send(req: TelegramSendRequest, request: Request, x_api_key: Optional[str] = Header(default=None)):
+    _enforce_api_key(x_api_key)
+    ip = _enforce_rate_limit(ACTION_LIMITER, request)
     cfg = HubConfig()
     prefix = f"🤖 <b>{req.title}</b>\n\n" if req.title else ""
     res = await send_telegram_message(cfg, prefix + req.text, parse_mode="")
+    AUDIT_LOG.record("telegram.send", target="chat", ok=bool(res.get("ok")), client_ip=ip)
     if not res.get("ok"):
         raise HTTPException(status_code=502, detail=res.get("error", "Telegram send failed"))
     return {"ok": True}
 
 
 @app.post("/api/system/report-telegram")
-async def api_system_report_telegram():
+async def api_system_report_telegram(request: Request, x_api_key: Optional[str] = Header(default=None)):
+    _enforce_api_key(x_api_key)
+    ip = _enforce_rate_limit(ACTION_LIMITER, request)
     cfg = HubConfig()
     hw = _read_pi_hardware()
     dk = await list_containers()
@@ -400,23 +462,24 @@ async def api_system_report_telegram():
         f"<b>Docker:</b> {dk.get('running', 0)}/{dk.get('total', 0)} Running</blockquote>"
     )
     res = await send_telegram_message(cfg, msg, parse_mode="HTML")
+    AUDIT_LOG.record("telegram.health_report", target="system", ok=bool(res.get("ok")), client_ip=ip)
     if not res.get("ok"):
         raise HTTPException(status_code=502, detail=res.get("error", "Telegram report failed"))
     return {"ok": True}
 
 
 @app.post("/api/chat")
-async def chat(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)):
-    if API_KEY and x_api_key != API_KEY:
-        raise HTTPException(status_code=401, detail="Invalid X-API-Key")
+async def chat(req: ChatRequest, request: Request, x_api_key: Optional[str] = Header(default=None)):
+    _enforce_api_key(x_api_key)
+    _enforce_rate_limit(CHAT_LIMITER, request)
     cfg = HubConfig()
     return await handle_user_message(req.message, cfg, model_override=req.model_override)
 
 
 @app.post("/api/chat/stream")
-async def chat_stream(req: ChatRequest, x_api_key: Optional[str] = Header(default=None)):
-    if API_KEY and x_api_key != API_KEY:
-        raise HTTPException(status_code=401, detail="Invalid X-API-Key")
+async def chat_stream(req: ChatRequest, request: Request, x_api_key: Optional[str] = Header(default=None)):
+    _enforce_api_key(x_api_key)
+    _enforce_rate_limit(CHAT_LIMITER, request)
     cfg = HubConfig()
     return StreamingResponse(
         stream_user_message(req.message, cfg, model_override=req.model_override, history=req.history),

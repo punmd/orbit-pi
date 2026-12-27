@@ -3,12 +3,48 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import httpx
 
+from app.security import redact_secrets
+
 DOCKER_SOCK = Path("/var/run/docker.sock")
 SAFE_CONTAINER_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$")
+
+KNOWN_CONTAINER_ALIASES = {
+    "gold": "orbit-gold-bot",
+    "trading": "orbit-gold-bot",
+    "ทอง": "orbit-gold-bot",
+    "pos": "orbit-family-pos",
+    "หน้าร้าน": "orbit-family-pos",
+    "briefing": "orbit-briefing-web",
+    "ข่าว": "orbit-briefing-web",
+    "media": "orbit-media-downloader",
+    "downloader": "orbit-media-downloader",
+    "adblock": "orbit-adblock",
+    "dns": "orbit-adblock",
+    "n8n": "orbit-n8n",
+    "portainer": "orbit-portainer",
+    "filebrowser": "orbit-filebrowser",
+    "kuma": "orbit-uptime-kuma",
+    "uptime": "orbit-uptime-kuma",
+    "samba": "orbit-samba",
+    "okam": "orbit-okam-bridge",
+    "multi-agents": "orbit-multi-agents",
+}
+
+
+def find_container_in_text(message: str) -> Optional[str]:
+    """Identify a specific OrbitPi container mentioned by name or alias in user text."""
+    low = message.lower()
+    explicit = re.search(r"\b(orbit-[a-z0-9-]+)\b", low)
+    if explicit:
+        return explicit.group(1)
+    for alias, cname in KNOWN_CONTAINER_ALIASES.items():
+        if alias in low:
+            return cname
+    return None
 
 
 def _docker_client(timeout: float = 6.0) -> httpx.AsyncClient:
@@ -111,7 +147,7 @@ async def get_container_logs(name: str, tail: int = 80) -> Dict[str, Any]:
             )
             if r.status_code >= 400:
                 return {"ok": False, "error": f"HTTP {r.status_code}", "logs": ""}
-            text = _strip_docker_log_headers(r.content)
+            text = redact_secrets(_strip_docker_log_headers(r.content))
             return {"ok": True, "name": name, "logs": text}
     except Exception as exc:
         return {"ok": False, "error": str(exc), "logs": ""}

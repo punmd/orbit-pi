@@ -1,4 +1,4 @@
-"""Specialist Agents for OrbitPi: System/Docker, Ops/Adblock, POS, Market/Trading, Briefing/Trends, and Media."""
+"""Specialist Agents for OrbitPi: System/Docker (+Logs), Ops/Adblock, POS, Market/Trading, Briefing, and Media."""
 from __future__ import annotations
 
 import json
@@ -7,15 +7,44 @@ import shutil
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
 from app.config import AgentResult, HubConfig
-from app.docker_client import list_containers
+from app.docker_client import find_container_in_text, get_container_logs, list_containers
+from app.security import redact_secrets
 
 HTTP_TIMEOUT = 5.0
+CACHE_TTL_SEC = 10.0
 BKK_TZ = timezone(timedelta(hours=7))
+
+# Shared HTTP connection pool (managed via FastAPI lifespan) + short-TTL RAM cache
+_SHARED_CLIENT: Optional[httpx.AsyncClient] = None
+_GET_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+
+
+def init_http_client() -> httpx.AsyncClient:
+    global _SHARED_CLIENT
+    if _SHARED_CLIENT is None or _SHARED_CLIENT.is_closed:
+        limits = httpx.Limits(max_keepalive_connections=20, max_connections=40, keepalive_expiry=30.0)
+        _SHARED_CLIENT = httpx.AsyncClient(timeout=HTTP_TIMEOUT, limits=limits)
+    return _SHARED_CLIENT
+
+
+async def close_http_client() -> None:
+    global _SHARED_CLIENT
+    if _SHARED_CLIENT is not None and not _SHARED_CLIENT.is_closed:
+        await _SHARED_CLIENT.aclose()
+    _SHARED_CLIENT = None
+
+
+def get_http_client() -> httpx.AsyncClient:
+    return init_http_client()
+
+
+def clear_specialist_cache() -> None:
+    _GET_CACHE.clear()
 
 
 async def fetch_supabase_pos_summary(cfg: HubConfig) -> Dict[str, Any]:
@@ -29,14 +58,15 @@ async def fetch_supabase_pos_summary(cfg: HubConfig) -> Dict[str, Any]:
         "Authorization": f"Bearer {cfg.supabase_anon_key}",
     }
     try:
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
-            r = await client.get(
-                f"{cfg.supabase_url}/rest/v1/transactions",
-                params={"select": "amount,type,payment_method,category,created_at", "created_at": f"gte.{today_start}"},
-                headers=headers,
-            )
-            r.raise_for_status()
-            rows = r.json()
+        client = get_http_client()
+        r = await client.get(
+            f"{cfg.supabase_url}/rest/v1/transactions",
+            params={"select": "amount,type,payment_method,category,created_at", "created_at": f"gte.{today_start}"},
+            headers=headers,
+            timeout=HTTP_TIMEOUT,
+        )
+        r.raise_for_status()
+        rows = r.json()
         income = sum(float(x.get("amount") or 0) for x in rows if x.get("type") == "income")
         expense = sum(float(x.get("amount") or 0) for x in rows if x.get("type") == "expense")
         orders_count = sum(1 for x in rows if x.get("type") == "income")
@@ -54,7 +84,7 @@ async def fetch_supabase_pos_summary(cfg: HubConfig) -> Dict[str, Any]:
             },
         }
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "error": redact_secrets(str(exc))}
 
 
 async def backup_supabase_pos(cfg: HubConfig) -> Dict[str, Any]:
@@ -66,16 +96,17 @@ async def backup_supabase_pos(cfg: HubConfig) -> Dict[str, Any]:
         "Authorization": f"Bearer {cfg.supabase_anon_key}",
     }
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            r_set = await client.get(f"{cfg.supabase_url}/rest/v1/shop_settings?select=*", headers=headers)
-            r_tx = await client.get(
-                f"{cfg.supabase_url}/rest/v1/transactions?select=*&order=created_at.desc&limit=5000",
-                headers=headers,
-            )
-            r_set.raise_for_status()
-            r_tx.raise_for_status()
-            settings_rows = r_set.json()
-            tx_rows = r_tx.json()
+        client = get_http_client()
+        r_set = await client.get(f"{cfg.supabase_url}/rest/v1/shop_settings?select=*", headers=headers, timeout=15.0)
+        r_tx = await client.get(
+            f"{cfg.supabase_url}/rest/v1/transactions?select=*&order=created_at.desc&limit=5000",
+            headers=headers,
+            timeout=15.0,
+        )
+        r_set.raise_for_status()
+        r_tx.raise_for_status()
+        settings_rows = r_set.json()
+        tx_rows = r_tx.json()
 
         cfg.pos_backup_dir.mkdir(parents=True, exist_ok=True)
         now_bkk = datetime.now(BKK_TZ)
@@ -100,17 +131,27 @@ async def backup_supabase_pos(cfg: HubConfig) -> Dict[str, Any]:
             },
         }
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "error": redact_secrets(str(exc))}
 
 
-async def _safe_get(url: str, headers: Dict[str, str] | None = None) -> Dict[str, Any]:
+async def _safe_get(url: str, headers: Dict[str, str] | None = None, use_cache: bool = True) -> Dict[str, Any]:
+    now = time.monotonic()
+    if use_cache and not headers:
+        cached = _GET_CACHE.get(url)
+        if cached and (now - cached[0]) < CACHE_TTL_SEC:
+            return cached[1]
     try:
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
-            r = await client.get(url, headers=headers or {})
-            r.raise_for_status()
-            return {"ok": True, "data": r.json()}
+        client = get_http_client()
+        r = await client.get(url, headers=headers or {}, timeout=HTTP_TIMEOUT)
+        r.raise_for_status()
+        res = {"ok": True, "data": r.json()}
+        if use_cache and not headers:
+            if len(_GET_CACHE) > 64:
+                _GET_CACHE.clear()
+            _GET_CACHE[url] = (now, res)
+        return res
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "error": redact_secrets(str(exc))}
 
 
 async def _safe_post(
@@ -119,12 +160,12 @@ async def _safe_post(
     headers: Dict[str, str] | None = None,
 ) -> Dict[str, Any]:
     try:
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
-            r = await client.post(url, json=payload, headers=headers or {})
-            r.raise_for_status()
-            return {"ok": True, "data": r.json()}
+        client = get_http_client()
+        r = await client.post(url, json=payload, headers=headers or {}, timeout=HTTP_TIMEOUT)
+        r.raise_for_status()
+        return {"ok": True, "data": r.json()}
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "error": redact_secrets(str(exc))}
 
 
 def _load_briefing_json(cfg: HubConfig) -> Dict[str, Any] | None:
@@ -137,94 +178,78 @@ def _load_briefing_json(cfg: HubConfig) -> Dict[str, Any] | None:
 
 
 async def run_ops_agent(message: str, cfg: HubConfig) -> AgentResult:
-    """Handles 03-adblock (stats/reload)."""
+    """Handles 03-adblock stats and safe action proposals (toggle/reload)."""
+    t0 = time.perf_counter()
     msg = message.lower()
-    tools: List[str] = []
+    tools: List[str] = ["adblock:GET /stats"]
     data: Dict[str, Any] = {}
     notes: List[str] = []
+    actions: List[Dict[str, str]] = []
 
-    if any(k in msg for k in ("adblock", "dns", "โฆษณา", "บล็อก", "ทั้งหมด", "สถานะ")):
-        if any(k in msg for k in ("reload", "รีโหลด", "อัปเดตกฎ")):
-            tools.append("adblock:POST /reload")
-            res = await _safe_post(f"{cfg.adblock_url}/reload")
-            data["adblock_reload"] = res
-            notes.append("รีโหลดกฎ Ad Blocker สำเร็จ" if res["ok"] else f"Ad Blocker ออฟไลน์ ({res['error']})")
-        else:
-            tools.append("adblock:GET /stats")
-            res = await _safe_get(f"{cfg.adblock_url}/stats")
-            data["adblock_stats"] = res
-            if res["ok"]:
-                st = res["data"]
-                notes.append(
-                    f"Ad Blocker ทำงานปกติ: บล็อกไปแล้ว {st.get('blocked_queries', 0):,} / "
-                    f"{st.get('total_queries', 0):,} queries ({st.get('blocked_domains', 0):,} โดเมนในลิสต์)"
-                )
-            else:
-                notes.append("Ad Blocker ยังไม่ได้เปิดรันบนเครื่องนี้ (ออฟไลน์)")
+    res = await _safe_get(f"{cfg.adblock_url}/stats")
+    data["adblock_stats"] = res
+    if res["ok"]:
+        st = res["data"]
+        enabled = st.get("enabled", True)
+        state_txt = "เปิดใช้งานปกติ" if enabled else "พักการบล็อกชั่วคราว"
+        notes.append(
+            f"Ad Blocker ({state_txt}): บล็อกไปแล้ว {st.get('blocked_queries', 0):,} / "
+            f"{st.get('total_queries', 0):,} queries ({st.get('blocked_domains', 0):,} โดเมนในลิสต์)"
+        )
+    else:
+        notes.append("Ad Blocker ยังไม่ได้เปิดรันบนเครื่องนี้ (ออฟไลน์)")
+
+    if any(k in msg for k in ("reload", "รีโหลด", "อัปเดตกฎ")):
+        actions.append({"label": "🔄 ยืนยันอัปเดตกฎ Ad Blocker", "method": "POST", "url": "/api/adblock/reload"})
+    if any(k in msg for k in ("ปิด", "พัก", "เปิด", "toggle", "สลับ")):
+        actions.append({"label": "🛡️ ยืนยันสลับเปิด/ปิด Ad Blocker", "method": "POST", "url": "/api/adblock/toggle"})
 
     return AgentResult(
         agent="Ops & Adblock Agent",
-        ok=any(v.get("ok") for v in data.values()) if data else True,
-        summary=" | ".join(notes) if notes else "ตรวจสอบสถานะ Ops & Adblock เรียบร้อย",
+        ok=bool(res["ok"]),
+        summary=" | ".join(notes),
         data=data,
         tools_used=tools,
+        duration_ms=int((time.perf_counter() - t0) * 1000),
+        suggested_actions=actions,
     )
 
 
 async def run_pos_agent(message: str, cfg: HubConfig) -> AgentResult:
-    """Handles Zero-Token POS (Supabase) or fallback local POS (sales, expenses, backup)."""
+    """Handles Zero-Token POS (Supabase) or fallback local POS (sales, expenses, backup proposal)."""
+    t0 = time.perf_counter()
     msg = message.lower()
     tools: List[str] = []
     data: Dict[str, Any] = {}
     notes: List[str] = []
+    actions: List[Dict[str, str]] = []
     use_supabase = bool(cfg.supabase_url and cfg.supabase_anon_key)
 
     if any(k in msg for k in ("backup", "สำรอง")):
-        if use_supabase:
-            tools.append("supabase:backup_pos_snapshot")
-            res = await backup_supabase_pos(cfg)
-        else:
-            tools.append("pos:POST /api/backup")
-            headers = {"X-API-Key": cfg.pos_backup_key} if cfg.pos_backup_key else {}
-            res = await _safe_post(f"{cfg.pos_url}/api/backup", headers=headers)
-        data["pos_backup"] = res
-        if res["ok"]:
-            b = res["data"]
-            extra = f" ({b.get('transactions_count')} รายการ)" if "transactions_count" in b else ""
-            notes.append(f"สำรองฐานข้อมูล POS สำเร็จ: {b.get('backup_file')} ({b.get('size_kb')} KB){extra}")
-        else:
-            notes.append(f"ไม่สามารถสำรอง POS ได้ ({res['error']})")
-    else:
-        if use_supabase:
-            tools.append("supabase:GET /rest/v1/transactions (today)")
-            res = await fetch_supabase_pos_summary(cfg)
-            data["pos_summary"] = res
-            if res["ok"]:
-                s = res["data"]
-                notes.append(
-                    f"ยอดขายร้านวันนี้ ({s.get('date')}): รายรับ ฿{s.get('revenue', 0):,.2f} "
-                    f"({s.get('orders_count', 0)} บิล) | รายจ่าย ฿{s.get('expense', 0):,.2f} "
-                    f"| คงเหลือสุทธิ ฿{s.get('net', 0):,.2f}"
-                )
-            else:
-                notes.append(f"ไม่สามารถเชื่อมต่อ Supabase POS ได้ ({res['error']})")
-        else:
-            tools.append("pos:GET /api/summary/today")
-            res = await _safe_get(f"{cfg.pos_url}/api/summary/today")
-            data["pos_summary"] = res
-            if res["ok"]:
-                s = res["data"]
-                notes.append(f"ยอดขาย POS วันนี้ ({s.get('date')}): ฿{s.get('revenue', 0):,.2f} ({s.get('orders_count', 0)} บิล)")
-            else:
-                notes.append("ระบบ POS ยังไม่ได้เปิดรันบนเครื่องนี้ (ออฟไลน์)")
+        actions.append({"label": "💾 ยืนยันสำรองข้อมูล POS (Supabase Snapshot)", "method": "POST", "url": "/api/pos/backup"})
 
-            if any(k in msg for k in ("สต็อก", "สินค้า", "stock", "ใกล้หมด")):
-                tools.append("pos:GET /api/products")
-                prod_res = await _safe_get(f"{cfg.pos_url}/api/products")
-                data["pos_products"] = prod_res
-                if prod_res["ok"]:
-                    low = [p["name"] for p in prod_res["data"] if p.get("stock", 0) <= 10]
-                    notes.append(f"สินค้าใกล้หมด (<=10 ชิ้น): {', '.join(low)}" if low else "สต็อกสินค้าทุกรายการอยู่ในเกณฑ์ปกติ")
+    if use_supabase:
+        tools.append("supabase:GET /rest/v1/transactions (today)")
+        res = await fetch_supabase_pos_summary(cfg)
+        data["pos_summary"] = res
+        if res["ok"]:
+            s = res["data"]
+            notes.append(
+                f"ยอดขายร้านวันนี้ ({s.get('date')}): รายรับ ฿{s.get('revenue', 0):,.2f} "
+                f"({s.get('orders_count', 0)} บิล) | รายจ่าย ฿{s.get('expense', 0):,.2f} "
+                f"| คงเหลือสุทธิ ฿{s.get('net', 0):,.2f}"
+            )
+        else:
+            notes.append(f"ไม่สามารถเชื่อมต่อ Supabase POS ได้ ({res['error']})")
+    else:
+        tools.append("pos:GET /api/summary/today")
+        res = await _safe_get(f"{cfg.pos_url}/api/summary/today")
+        data["pos_summary"] = res
+        if res["ok"]:
+            s = res["data"]
+            notes.append(f"ยอดขาย POS วันนี้ ({s.get('date')}): ฿{s.get('revenue', 0):,.2f} ({s.get('orders_count', 0)} บิล)")
+        else:
+            notes.append("ระบบ POS ยังไม่ได้เปิดรันบนเครื่องนี้ (ออฟไลน์)")
 
     return AgentResult(
         agent="POS & Business Agent",
@@ -232,11 +257,14 @@ async def run_pos_agent(message: str, cfg: HubConfig) -> AgentResult:
         summary=" | ".join(notes),
         data=data,
         tools_used=tools,
+        duration_ms=int((time.perf_counter() - t0) * 1000),
+        suggested_actions=actions,
     )
 
 
 async def run_market_agent(message: str, cfg: HubConfig) -> AgentResult:
     """Handles 07-trading-bot status/PnL and market tickers from Morning Briefing."""
+    t0 = time.perf_counter()
     tools: List[str] = ["trading:GET /status", "briefing:read data.json"]
     data: Dict[str, Any] = {}
     notes: List[str] = []
@@ -270,11 +298,13 @@ async def run_market_agent(message: str, cfg: HubConfig) -> AgentResult:
         summary=" | ".join(notes),
         data=data,
         tools_used=tools,
+        duration_ms=int((time.perf_counter() - t0) * 1000),
     )
 
 
 async def run_briefing_agent(message: str, cfg: HubConfig) -> AgentResult:
     """Reads Morning Briefing data.json for news, executive summary, and Thailand trends."""
+    t0 = time.perf_counter()
     tools = ["briefing:read data.json"]
     briefing = _load_briefing_json(cfg)
     if not briefing:
@@ -283,6 +313,7 @@ async def run_briefing_agent(message: str, cfg: HubConfig) -> AgentResult:
             ok=False,
             summary="ไม่พบไฟล์ Morning Briefing (dist/data.json) — กรุณารัน briefing.py ก่อน",
             tools_used=tools,
+            duration_ms=int((time.perf_counter() - t0) * 1000),
         )
 
     trends = briefing.get("trends", {})
@@ -306,6 +337,7 @@ async def run_briefing_agent(message: str, cfg: HubConfig) -> AgentResult:
             "trends": {"x_top5": x_top, "google_top5": g_top},
         },
         tools_used=tools,
+        duration_ms=int((time.perf_counter() - t0) * 1000),
     )
 
 
@@ -327,11 +359,13 @@ def read_under_voltage_alarm() -> bool | None:
 
 
 async def run_system_agent(message: str, cfg: HubConfig) -> AgentResult:
-    """Inspects Raspberry Pi 4 hardware, power health, and all Docker containers."""
+    """Inspects Raspberry Pi 4 hardware, power health, Docker containers, and self-diagnostic logs."""
     t0 = time.perf_counter()
+    msg = message.lower()
     tools: List[str] = ["pi4:sysfs/proc", "docker:GET /containers/json"]
     notes: List[str] = []
     data: Dict[str, Any] = {}
+    actions: List[Dict[str, str]] = []
 
     cpu_temp = None
     temp_path = Path("/sys/class/thermal/thermal_zone0/temp")
@@ -382,6 +416,10 @@ async def run_system_agent(message: str, cfg: HubConfig) -> AgentResult:
     }
     data["docker"] = docker_info
 
+    mentioned = find_container_in_text(message)
+    wants_diag = any(k in msg for k in ("log", "error", "err", "พัง", "ค้าง", "ทำไม", "ไม่ทำงาน", "ไม่เทรด", "ปัญหา", "วิเคราะห์"))
+    wants_restart = any(k in msg for k in ("restart", "รีสตาร์ท", "เริ่มใหม่"))
+
     if docker_info.get("available"):
         running = docker_info.get("running", 0)
         total = docker_info.get("total", 0)
@@ -391,6 +429,26 @@ async def run_system_agent(message: str, cfg: HubConfig) -> AgentResult:
             notes.append(f"Docker {running}/{total} ทำงาน (หยุด: {', '.join(stopped) or '-'}, unhealthy: {', '.join(unhealthy) or '-'})")
         else:
             notes.append(f"Docker ทั้งหมด {running}/{total} คอนเทนเนอร์ทำงานปกติ")
+
+        # Self-diagnostic redacted log fetch
+        diag_target = mentioned or (stopped[0] if stopped else (unhealthy[0] if unhealthy else None))
+        if wants_diag and diag_target:
+            tools.append(f"docker:GET /containers/{diag_target}/logs?tail=35")
+            log_res = await get_container_logs(diag_target, tail=35)
+            if log_res.get("ok"):
+                snippet = (log_res.get("logs") or "").strip()[-1400:]
+                data["diagnostic_logs"] = {"container": diag_target, "tail": snippet}
+                notes.append(f"Log ล่าสุดของ {diag_target} (คัดกรองความลับแล้ว):\n{snippet}")
+
+        # Safe confirmation button for restart requests (never auto-executes)
+        if wants_restart and mentioned and mentioned != "orbit-multi-agents":
+            actions.append(
+                {
+                    "label": f"🔄 ยืนยันรีสตาร์ท {mentioned}",
+                    "method": "POST",
+                    "url": f"/api/docker/containers/{mentioned}/restart",
+                }
+            )
     else:
         notes.append("ไม่สามารถเชื่อม Docker socket ได้")
 
@@ -401,6 +459,7 @@ async def run_system_agent(message: str, cfg: HubConfig) -> AgentResult:
         data=data,
         tools_used=tools,
         duration_ms=int((time.perf_counter() - t0) * 1000),
+        suggested_actions=actions,
     )
 
 
