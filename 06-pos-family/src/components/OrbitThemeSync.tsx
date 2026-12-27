@@ -10,10 +10,12 @@ const POS_SKINS = [
 
 export default function OrbitThemeSync() {
   const [skinIdx, setSkinIdx] = useState(0);
+  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
 
   useEffect(() => {
-    const apply = (theme: string | null) => {
-      const resolved = theme === 'light' ? 'light' : 'dark';
+    const apply = (nextTheme: string | null) => {
+      const resolved: 'light' | 'dark' = nextTheme === 'light' ? 'light' : 'dark';
+      setTheme(resolved);
       document.documentElement.setAttribute('data-theme', resolved);
       document.documentElement.classList.toggle('dark', resolved === 'dark');
       try {
@@ -43,6 +45,18 @@ export default function OrbitThemeSync() {
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
+  const toggleTheme = () => {
+    const next: 'light' | 'dark' = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    document.documentElement.setAttribute('data-theme', next);
+    document.documentElement.classList.toggle('dark', next === 'dark');
+    try {
+      localStorage.setItem('orbitpi-theme', next);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const cycleSkin = () => {
     const next = (skinIdx + 1) % POS_SKINS.length;
     setSkinIdx(next);
@@ -56,7 +70,20 @@ export default function OrbitThemeSync() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-3 sm:px-6 pt-2 flex justify-end">
+    <div className="max-w-3xl mx-auto px-3 sm:px-6 pt-2 flex justify-end gap-1.5">
+      <button
+        type="button"
+        onClick={toggleTheme}
+        title={theme === 'dark' ? 'สลับเป็นโหมดสว่าง (White Mode)' : 'สลับเป็นโหมดมืด (Dark Mode)'}
+        className="text-[11px] font-medium px-2.5 py-1 rounded-full border transition cursor-pointer"
+        style={{
+          background: 'var(--orbit-chip)',
+          borderColor: 'var(--orbit-border)',
+          color: 'var(--orbit-fg2)',
+        }}
+      >
+        {theme === 'dark' ? '☀️ โหมดสว่าง' : '🌙 โหมดมืด'}
+      </button>
       <button
         type="button"
         onClick={cycleSkin}
