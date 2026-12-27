@@ -17,7 +17,10 @@ import {
   Upload,
   QrCode,
   AlertCircle,
-  FileImage,
+  Eye,
+  EyeOff,
+  Lock,
+  ArrowLeft,
 } from 'lucide-react';
 import Link from 'next/link';
 import { QRCodeSVG } from 'qrcode.react';
@@ -29,9 +32,9 @@ import {
   generatePosQrPayload,
 } from '@/lib/emvco';
 
-// Known raw EMVCo payload from Bangkok Bank QR in public folder
+// Official Bangkok Bank Merchant Pro QR EMVCo payload (Merchant ID: 3441756)
 const DETECTED_BBL_EMVCO_PAYLOAD =
-  '00020101021229370016A0000006770101110213116010195256053037645802TH630439B8';
+  '00020101021130820016A000000677010112011501075360003740602150060000034417560320261227L600000000000053037645802TH5911Meedech fam62200716E576903B58838CE463046242';
 
 export default function SettingsPage() {
   const [shopName, setShopName] = useState<string>('ร้านค้าครอบครัว');
@@ -65,6 +68,13 @@ export default function SettingsPage() {
 
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
   const [copiedJson, setCopiedJson] = useState<boolean>(false);
+  const [showSecret, setShowSecret] = useState<boolean>(false);
+
+  // Admin Gate state (uses shop's webhook_secret so storefront staff cannot accidentally edit settings)
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
+  const [pinInput, setPinInput] = useState<string>('');
+  const [pinError, setPinError] = useState<string>('');
+  const [settingsLoaded, setSettingsLoaded] = useState<boolean>(false);
 
   useEffect(() => {
     if (
@@ -86,10 +96,36 @@ export default function SettingsPage() {
         setPromptpayId(data.promptpay_id || DETECTED_BBL_EMVCO_PAYLOAD);
         setWebhookSecret(data.webhook_secret || 'shop1234');
       }
+      if (typeof window !== 'undefined' && sessionStorage.getItem('pos_admin_unlocked') === '1') {
+        setIsUnlocked(true);
+      }
+      setSettingsLoaded(true);
     }
 
     loadShopSettings();
   }, []);
+
+  const handleUnlockAdmin = (e: React.FormEvent) => {
+    e.preventDefault();
+    const expected = (webhookSecret || 'shop1234').trim();
+    if (pinInput.trim() === expected) {
+      setIsUnlocked(true);
+      setPinError('');
+      setPinInput('');
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('pos_admin_unlocked', '1');
+      }
+    } else {
+      setPinError('รหัสผู้ดูแลไม่ถูกต้อง กรุณาลองใหม่');
+    }
+  };
+
+  const handleLockAdmin = () => {
+    setIsUnlocked(false);
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem('pos_admin_unlocked');
+    }
+  };
 
   const handleQrFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -137,7 +173,7 @@ export default function SettingsPage() {
     setPromptpayId(DETECTED_BBL_EMVCO_PAYLOAD);
     setDecodeStatus({
       type: 'success',
-      text: 'โหลดรหัส QR ธนาคารกรุงเทพของร้าน (Merchant ID: 1160101952560) เรียบร้อยแล้ว อย่าลืมกดบันทึกด้านล่าง',
+      text: 'โหลดรหัส QR ร้านค้า Bangkok Bank Merchant Pro (รหัส 3441756) เรียบร้อยแล้ว อย่าลืมกดบันทึกด้านล่าง',
     });
   };
 
@@ -249,7 +285,9 @@ export default function SettingsPage() {
           text: sampleNotificationText,
           package:
             testBank === 'Bangkok Bank'
-              ? 'com.bangkokbank.mobilebanking'
+              ? isIncome
+                ? 'com.bangkokbank.mcpro'
+                : 'com.bbl.mobilebanking'
               : 'com.kasikorn.retail.mbanking.wap',
         }),
       });
@@ -287,10 +325,84 @@ export default function SettingsPage() {
   const isCurrentEmvco = isEmvcoPayload(promptpayId);
   const previewPayload = generatePosQrPayload(promptpayId, 150.0);
 
+  if (!isUnlocked) {
+    return (
+      <div className="max-w-md mx-auto pt-6 space-y-4">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white px-3.5 py-2 rounded-xl border border-slate-200 shadow-sm transition"
+        >
+          <ArrowLeft className="w-4 h-4" /> กลับไปหน้าร้าน POS
+        </Link>
+
+        <form
+          onSubmit={handleUnlockAdmin}
+          className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200/80 space-y-4 text-center"
+        >
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-900 text-white flex items-center justify-center shadow-md">
+            <Lock className="w-7 h-7" />
+          </div>
+          <div>
+            <h1 className="font-bold text-base text-slate-900">
+              ตั้งค่าระบบ (สำหรับผู้ดูแลร้าน)
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
+              กรอกรหัสผู้ดูแลเพื่อเข้าแก้ไข QR ร้านค้า, Webhook และตั้งค่าการเชื่อมต่อ
+            </p>
+          </div>
+
+          <input
+            type="password"
+            required
+            autoFocus
+            value={pinInput}
+            onChange={(e) => {
+              setPinInput(e.target.value);
+              setPinError('');
+            }}
+            placeholder="กรอกรหัสผู้ดูแล (Webhook Secret)"
+            className="w-full px-4 py-3 rounded-xl border border-slate-300 text-center font-mono text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+
+          {pinError && (
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+              {pinError}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={!settingsLoaded}
+            className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition active:scale-95"
+          >
+            ปลดล็อกเข้าหน้าตั้งค่า
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Hidden container for Html5Qrcode DOM requirements */}
       <div id="qr-reader-hidden-settings" style={{ display: 'none' }} />
+
+      {/* SEPARATE ADMIN TOP BAR */}
+      <div className="flex items-center justify-between gap-2">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 bg-white px-3.5 py-2 rounded-xl border border-slate-200 shadow-sm transition"
+        >
+          <ArrowLeft className="w-4 h-4" /> กลับไปหน้าร้าน POS
+        </Link>
+        <button
+          type="button"
+          onClick={handleLockAdmin}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 px-3.5 py-2 rounded-xl border border-rose-200 transition"
+        >
+          <Lock className="w-3.5 h-3.5" /> ล็อกหน้าตั้งค่า
+        </button>
+      </div>
 
       {/* HEADER */}
       <header className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex items-center gap-3">
@@ -396,7 +508,7 @@ export default function SettingsPage() {
               className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-semibold text-xs inline-flex items-center gap-1.5 transition active:scale-95"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              ⚡ ใช้ QR ธ.กรุงเทพ ของร้าน (ตรวจพบในโฟลเดอร์ public)
+              ⚡ ใช้ QR ร้านค้า Merchant Pro (รหัส 3441756)
             </button>
           </div>
 
@@ -439,14 +551,24 @@ export default function SettingsPage() {
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
             รหัสลับ Webhook (`webhook_secret`)
           </label>
-          <input
-            type="text"
-            required
-            value={webhookSecret}
-            onChange={(e) => setWebhookSecret(e.target.value)}
-            placeholder="shop1234"
-            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
+          <div className="relative">
+            <input
+              type={showSecret ? 'text' : 'password'}
+              required
+              value={webhookSecret}
+              onChange={(e) => setWebhookSecret(e.target.value)}
+              placeholder="shop1234"
+              className="w-full px-4 py-2.5 pr-11 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <button
+              type="button"
+              onClick={() => setShowSecret((prev) => !prev)}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 transition"
+              title={showSecret ? 'ซ่อนรหัสลับ' : 'แสดงรหัสลับ'}
+            >
+              {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
 
         {saveMessage && (

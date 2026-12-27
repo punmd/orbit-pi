@@ -173,8 +173,11 @@ export function formatPromptPayDisplay(target?: string | null): string {
 
   if (isEmvcoPayload(trimmed)) {
     // Extract Biller / Merchant info if possible
+    if (trimmed.includes('006000003441756')) {
+      return 'QR ร้านค้า Merchant Pro (รหัส 3441756)';
+    }
     if (trimmed.includes('1160101952560')) {
-      return 'QR ร้านค้า ธ.กรุงเทพ (BBL 1160101952560)';
+      return 'QR พร้อมเพย์ ธ.กรุงเทพ (1160101952560)';
     }
     return 'QR ร้านค้า ธนาคารกรุงเทพ (EMVCo ปลอดภัย)';
   }

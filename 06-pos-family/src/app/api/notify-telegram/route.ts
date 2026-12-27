@@ -4,20 +4,26 @@ import { sendTelegramNotificationServer } from '@/lib/telegram';
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    if (!body || typeof body.amount === 'undefined' || !body.type) {
+    const amount = Number(body?.amount);
+    if (
+      !body ||
+      (body.type !== 'income' && body.type !== 'expense') ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
       return NextResponse.json(
-        { ok: false, error: 'Missing required transaction fields (type, amount)' },
+        { ok: false, error: 'Invalid transaction payload (type must be income/expense and amount > 0)' },
         { status: 400 }
       );
     }
 
     const result = await sendTelegramNotificationServer({
       type: body.type,
-      amount: Number(body.amount),
-      payment_method: body.payment_method,
-      category: body.category,
-      sender_or_note: body.sender_or_note,
-      recorded_by: body.recorded_by,
+      amount,
+      payment_method: typeof body.payment_method === 'string' ? body.payment_method.slice(0, 40) : undefined,
+      category: typeof body.category === 'string' ? body.category.slice(0, 80) : undefined,
+      sender_or_note: typeof body.sender_or_note === 'string' ? body.sender_or_note.slice(0, 255) : undefined,
+      recorded_by: typeof body.recorded_by === 'string' ? body.recorded_by.slice(0, 80) : undefined,
       created_at: body.created_at,
     });
 

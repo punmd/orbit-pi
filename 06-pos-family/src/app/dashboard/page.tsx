@@ -25,7 +25,9 @@ import {
   Trash2,
   ChevronDown,
   ChevronUp,
+  Settings,
 } from 'lucide-react';
+import Link from 'next/link';
 import {
   ResponsiveContainer,
   BarChart,
@@ -59,13 +61,19 @@ export default function DashboardPage() {
     text: string;
   } | null>(null);
 
-  // Collapsible Accordion State for Mobile Tax Meter
-  const [isTaxMeterOpen, setIsTaxMeterOpen] = useState<boolean>(false);
+  // Collapsible Accordion State for Tax Meter (open by default on desktop via effect or closed on mobile)
+  const [isTaxMeterOpen, setIsTaxMeterOpen] = useState<boolean>(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [shopName, setShopName] = useState<string>('ร้านค้าครอบครัวมีเดช');
+
+  // Helper: current year in Asia/Bangkok timezone
+  const currentBangkokYear = Number(
+    new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }).slice(0, 4)
+  );
 
   // Year-to-Date (YTD) Tax & e-Payment Quota Stats
   const [ytdTaxStats, setYtdTaxStats] = useState({
-    year: new Date().getFullYear(),
+    year: currentBangkokYear,
     totalIncome: 0,
     totalTxCount: 0,
     bankIncome: 0,
@@ -75,8 +83,21 @@ export default function DashboardPage() {
 
   const fetchTransactions = useCallback(async () => {
     setLoading(true);
-    const currentYear = new Date().getFullYear();
-    const startOfYearIso = `${currentYear}-01-01T00:00:00.000Z`;
+    const currentYear = Number(
+      new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }).slice(0, 4)
+    );
+    const startOfYearIso = `${currentYear}-01-01T00:00:00+07:00`;
+    const nextYearIso = `${currentYear + 1}-01-01T00:00:00+07:00`;
+
+    // 0. Load shop_name from shop_settings
+    const { data: settingsRow } = await supabase
+      .from('shop_settings')
+      .select('shop_name')
+      .eq('id', 1)
+      .maybeSingle();
+    if (settingsRow?.shop_name) {
+      setShopName(settingsRow.shop_name);
+    }
 
     // 1. Fetch recent transactions for dashboard table & charts
     const { data, error } = await supabase
@@ -89,21 +110,30 @@ export default function DashboardPage() {
       setTransactions(data as Transaction[]);
     }
 
-    // 2. Fetch full YTD stats for accurate tax & e-payment tracking
+    // 2. Fetch ALL YTD income rows via pagination (avoid PostgREST 1,000-row cap)
     try {
-      const { data: ytdRows } = await supabase
-        .from('transactions')
-        .select('type, payment_method, amount')
-        .gte('created_at', startOfYearIso);
-
       let totIncome = 0;
       let totTx = 0;
       let bnkIncome = 0;
       let bnkTx = 0;
       let cshIncome = 0;
 
-      for (const r of ytdRows || []) {
-        if (r.type === 'income') {
+      const pageSize = 1000;
+      let from = 0;
+      while (true) {
+        const { data: ytdRows, error: ytdErr } = await supabase
+          .from('transactions')
+          .select('type, payment_method, amount, category')
+          .eq('type', 'income')
+          .gte('created_at', startOfYearIso)
+          .lt('created_at', nextYearIso)
+          .range(from, from + pageSize - 1);
+
+        if (ytdErr || !ytdRows || ytdRows.length === 0) break;
+
+        for (const r of ytdRows) {
+          // Exclude non-revenue cash float top-ups from taxable sales
+          if (r.category === 'เติมเงินทอนเข้าเก๊ะ') continue;
           const amt = Number(r.amount) || 0;
           totIncome += amt;
           totTx += 1;
@@ -114,15 +144,18 @@ export default function DashboardPage() {
             bnkTx += 1;
           }
         }
+
+        if (ytdRows.length < pageSize) break;
+        from += pageSize;
       }
 
       setYtdTaxStats({
         year: currentYear,
-        totalIncome: totIncome,
+        totalIncome: Math.round(totIncome * 100) / 100,
         totalTxCount: totTx,
-        bankIncome: bnkIncome,
+        bankIncome: Math.round(bnkIncome * 100) / 100,
         bankTxCount: bnkTx,
-        cashIncome: cshIncome,
+        cashIncome: Math.round(cshIncome * 100) / 100,
       });
     } catch (err) {
       console.error('Failed to compute YTD tax stats:', err);
@@ -365,7 +398,7 @@ export default function DashboardPage() {
           totalExpense: todayStats.totalExpense,
           netProfit: todayStats.netProfit,
           billCount: todayStats.billCount,
-          shopName: 'ร้านค้าครอบครัวมีเดช',
+          shopName,
         }),
       });
 
@@ -438,14 +471,23 @@ export default function DashboardPage() {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={fetchTransactions}
-          className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
-          title="รีเฟรชข้อมูล"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={fetchTransactions}
+            className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+            title="รีเฟรชข้อมูล"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+          <Link
+            href="/settings"
+            className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+            title="ตั้งค่าระบบ (ผู้ดูแลร้าน)"
+          >
+            <Settings className="w-4 h-4" />
+          </Link>
+        </div>
       </header>
 
       {/* DAILY CLOSING TELEGRAM BANNER */}
@@ -657,8 +699,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Expanded 3 TAX METERS GRID (Visible on desktop or when expanded on mobile) */}
-        <div className={`${isTaxMeterOpen ? 'block' : 'hidden md:block'} space-y-4 pt-2 border-t border-slate-100`}>
+        {/* Expanded 3 TAX METERS GRID (Respects toggle on both mobile and desktop) */}
+        <div className={`${isTaxMeterOpen ? 'block' : 'hidden'} space-y-4 pt-2 border-t border-slate-100`}>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
           {/* METER 1: e-Payment Bank Report (3,000 txs or 400 txs & 2M THB) */}
           {(() => {
@@ -670,7 +712,9 @@ export default function DashboardPage() {
               (ytdTaxStats.bankTxCount >= 2400 ||
                 (ytdTaxStats.bankTxCount >= 320 && ytdTaxStats.bankIncome >= 1600000));
 
-            const txPercent = Math.min(100, Math.round((ytdTaxStats.bankTxCount / 3000) * 100));
+            const txPercent = Math.min(100, (ytdTaxStats.bankTxCount / 3000) * 100);
+            const tx400Percent = Math.min(100, (ytdTaxStats.bankTxCount / 400) * 100);
+            const amt2mPercent = Math.min(100, (ytdTaxStats.bankIncome / 2000000) * 100);
             const remainingTx = Math.max(0, 3000 - ytdTaxStats.bankTxCount);
 
             return (
@@ -698,19 +742,18 @@ export default function DashboardPage() {
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500">
-                    นับเฉพาะเงินโอนเข้าบัญชี (3,000 ครั้ง หรือ 400 ครั้ง + 2 ล้านบาท)
+                    นับเฉพาะยอดโอนเข้าบัญชี (3,000 ครั้ง หรือ 400 ครั้ง + 2 ล้านบาท/ปี)
                   </p>
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div>
                     <div className="flex justify-between text-xs font-semibold mb-1">
-                      <span className="text-slate-600">จำนวนครั้งโอนเข้า:</span>
+                      <span className="text-slate-600">เกณฑ์ A (จำนวนครั้ง):</span>
                       <span className="text-slate-900 font-bold">
-                        {ytdTaxStats.bankTxCount} / 3,000 ครั้ง
+                        {ytdTaxStats.bankTxCount.toLocaleString()} / 3,000 ครั้ง
                       </span>
                     </div>
-                    {/* Progress Bar */}
                     <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${
@@ -720,24 +763,38 @@ export default function DashboardPage() {
                             ? 'bg-amber-500'
                             : 'bg-emerald-500'
                         }`}
-                        style={{ width: `${Math.max(3, txPercent)}%` }}
+                        style={{ width: `${txPercent}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-xs font-semibold mb-1">
+                      <span className="text-slate-600">เกณฑ์ B (400 ครั้ง + 2 ล้าน):</span>
+                      <span className="text-slate-900 font-bold">
+                        {ytdTaxStats.bankTxCount}/400 • ฿{ytdTaxStats.bankIncome.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          isOverAmount ? 'bg-rose-500' : 'bg-sky-500'
+                        }`}
+                        style={{ width: `${Math.min(tx400Percent, amt2mPercent)}%` }}
                       />
                     </div>
                   </div>
 
                   <div className="pt-2 border-t border-slate-200/70 text-xs space-y-1">
                     <div className="flex justify-between text-slate-600">
-                      <span>เหลือโควต้าครั้ง:</span>
+                      <span>เหลือโควต้า (เกณฑ์ 3,000 ครั้ง):</span>
                       <strong className="text-emerald-700">
                         อีก {remainingTx.toLocaleString()} ครั้ง
                       </strong>
                     </div>
-                    <div className="flex justify-between text-slate-600">
-                      <span>ยอดเงินโอนเข้าสะสม:</span>
-                      <span className="font-semibold text-slate-800">
-                        ฿{ytdTaxStats.bankIncome.toLocaleString('th-TH')}
-                      </span>
-                    </div>
+                    <p className="text-[10px] text-slate-400">
+                      หมายเหตุ: แอป Merchant Pro รวมยอดโอนเข้าบัญชีวันละ 1 รอบ ทำให้จำนวนครั้งเข้าบัญชีจริงน้อยกว่าจำนวนบิล
+                    </p>
                   </div>
                 </div>
               </div>
@@ -747,12 +804,14 @@ export default function DashboardPage() {
           {/* METER 2: Zero Personal Income Tax Threshold (525,000 THB) */}
           {(() => {
             const taxFreeCeiling = 525000;
+            const filingThreshold = 60000;
             const remainingQuota = Math.max(0, taxFreeCeiling - ytdTaxStats.totalIncome);
             const percent = Math.min(
               100,
-              Math.round((ytdTaxStats.totalIncome / taxFreeCeiling) * 100)
+              (ytdTaxStats.totalIncome / taxFreeCeiling) * 100
             );
             const isExceeded = ytdTaxStats.totalIncome > taxFreeCeiling;
+            const mustFileReturn = ytdTaxStats.totalIncome > filingThreshold;
             const isNear = !isExceeded && percent >= 80;
 
             return (
@@ -770,23 +829,22 @@ export default function DashboardPage() {
                           : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
-                      {isExceeded ? 'เริ่มคิดภาษี 5%' : 'ไม่ต้องเสียภาษี 100%'}
+                      {isExceeded ? 'เริ่มคิดภาษี 5%' : 'ภาษีที่ต้องจ่าย 0 บาท'}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500">
-                    หักต้นทุนเหมา 60% + ลดหย่อนส่วนตัว 60,000 บ. (เงินได้สุทธิไม่เกิน 150,000 บ.)
+                    หักเหมา 60% + ลดหย่อนส่วนตัว 60,000 บ. (เงินได้สุทธิไม่เกิน 150,000 บ.)
                   </p>
                 </div>
 
                 <div className="space-y-2">
                   <div>
                     <div className="flex justify-between text-xs font-semibold mb-1">
-                      <span className="text-slate-600">ยอดขายรวม:</span>
+                      <span className="text-slate-600">ยอดขายรวมทั้งปี:</span>
                       <span className="text-slate-900 font-bold">
-                        ฿{ytdTaxStats.totalIncome.toLocaleString('th-TH')} / ฿525,000
+                        ฿{ytdTaxStats.totalIncome.toLocaleString('th-TH', { minimumFractionDigits: 2 })} / ฿525,000
                       </span>
                     </div>
-                    {/* Progress Bar */}
                     <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${
@@ -796,7 +854,7 @@ export default function DashboardPage() {
                             ? 'bg-emerald-500'
                             : 'bg-emerald-600'
                         }`}
-                        style={{ width: `${Math.max(3, percent)}%` }}
+                        style={{ width: `${percent}%` }}
                       />
                     </div>
                   </div>
@@ -808,10 +866,12 @@ export default function DashboardPage() {
                         ฿{remainingQuota.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
                       </strong>
                     </div>
-                    <p className="text-[10px] text-slate-400">
+                    <p className="text-[10px] text-slate-500">
                       {isExceeded
-                        ? 'ยอดขายเกิน 525,000 บ. ส่วนที่เกินเริ่มคำนวณภาษีขั้นบันได 5%'
-                        : 'ขายได้อีกตามจำนวนนี้โดยไม่ต้องเสียภาษีเงินได้แม้แต่บาทเดียว'}
+                        ? 'ยอดขายเกิน 525,000 บ. ส่วนที่เกินเริ่มคำนวณภาษีขั้นบันได 5% (ต้องยื่นแบบ ภ.ง.ด.90/94)'
+                        : mustFileReturn
+                        ? 'ภาษีที่ต้องจ่าย 0 บาท แต่ยอดขายเกิน 60,000 บ./ปี มีหน้าที่ยื่นแบบ ภ.ง.ด.90/94'
+                        : 'ขายได้อีกตามจำนวนนี้โดยไม่ต้องเสียภาษี (หากเกิน 60,000 บ./ปี ต้องยื่นแบบ ภ.ง.ด.90 แม้จ่าย 0 บ.)'}
                     </p>
                   </div>
                 </div>
@@ -825,7 +885,7 @@ export default function DashboardPage() {
             const remainingVatQuota = Math.max(0, vatCeiling - ytdTaxStats.totalIncome);
             const vatPercent = Math.min(
               100,
-              Math.round((ytdTaxStats.totalIncome / vatCeiling) * 100)
+              (ytdTaxStats.totalIncome / vatCeiling) * 100
             );
             const isVatExceeded = ytdTaxStats.totalIncome >= vatCeiling;
             const isVatNear = !isVatExceeded && vatPercent >= 80;
@@ -860,10 +920,9 @@ export default function DashboardPage() {
                     <div className="flex justify-between text-xs font-semibold mb-1">
                       <span className="text-slate-600">ยอดขายสะสม:</span>
                       <span className="text-slate-900 font-bold">
-                        ฿{ytdTaxStats.totalIncome.toLocaleString('th-TH')} / ฿1,800,000
+                        ฿{ytdTaxStats.totalIncome.toLocaleString('th-TH', { minimumFractionDigits: 2 })} / ฿1,800,000
                       </span>
                     </div>
-                    {/* Progress Bar */}
                     <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${
@@ -873,7 +932,7 @@ export default function DashboardPage() {
                             ? 'bg-amber-500'
                             : 'bg-indigo-600'
                         }`}
-                        style={{ width: `${Math.max(3, vatPercent)}%` }}
+                        style={{ width: `${vatPercent}%` }}
                       />
                     </div>
                   </div>
@@ -888,7 +947,7 @@ export default function DashboardPage() {
                     <p className="text-[10px] text-slate-400">
                       {isVatExceeded
                         ? 'ยอดขายเกิน 1.8 ล้านบาท มีหน้าที่ต้องจด VAT ภายใน 30 วัน'
-                        : 'มียอดขายคงเหลือให้เติบโตได้อีกสบายๆ ก่อนต้องจด VAT'}
+                        : 'ไม่รวมหมวด "เติมเงินทอนเข้าเก๊ะ" เพื่อความแม่นยำของยอดขายจริง'}
                     </p>
                   </div>
                 </div>
@@ -981,21 +1040,24 @@ export default function DashboardPage() {
                   <Pie
                     data={expensePieData}
                     cx="50%"
-                    cy="50%"
-                    innerRadius={45}
-                    outerRadius={78}
+                    cy="45%"
+                    innerRadius={42}
+                    outerRadius={72}
                     paddingAngle={3}
                     dataKey="value"
                     nameKey="name"
-                    label={({ name, percent }) =>
-                      `${name} (${((percent || 0) * 100).toFixed(0)}%)`
-                    }
                   >
                     {expensePieData.map((_, idx) => (
                       <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
                     ))}
                   </Pie>
-                  <Tooltip />
+                  <Tooltip
+                    formatter={(value: unknown) => [
+                      `฿${Number(value || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}`,
+                      'ยอดรายจ่าย',
+                    ]}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '11px' }} />
                 </PieChart>
               </ResponsiveContainer>
             </div>

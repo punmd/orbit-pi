@@ -151,6 +151,29 @@ export async function POST(req: NextRequest) {
           recorded_by: 'ระบบอัตโนมัติ (Webhook เงินออก)',
         };
 
+    // Deduplication guard: ignore identical webhook delivered twice within 90 seconds
+    const dedupSinceIso = new Date(Date.now() - 90 * 1000).toISOString();
+    const { data: existingDup } = await supabase
+      .from('transactions')
+      .select('id, created_at')
+      .eq('type', insertPayload.type)
+      .eq('amount', insertPayload.amount)
+      .eq('sender_or_note', insertPayload.sender_or_note)
+      .gte('created_at', dedupSinceIso)
+      .limit(1)
+      .maybeSingle();
+
+    if (existingDup) {
+      return NextResponse.json({
+        ok: true,
+        duplicate: true,
+        transaction_type: insertPayload.type,
+        amount: parsed.amount,
+        bank: bankLabel,
+        transaction: existingDup,
+      });
+    }
+
     const { data: inserted, error: insertError } = await supabase
       .from('transactions')
       .insert([insertPayload])

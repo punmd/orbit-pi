@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { QrCode, Wallet, BarChart3, Settings } from 'lucide-react';
+import { QrCode, Wallet, BarChart3 } from 'lucide-react';
 
 const NAV_ITEMS = [
   {
@@ -20,19 +20,19 @@ const NAV_ITEMS = [
     label: 'สรุปบัญชี',
     icon: BarChart3,
   },
-  {
-    href: '/settings',
-    label: 'ตั้งค่าร้าน',
-    icon: Settings,
-  },
 ];
 
 export default function BottomNav() {
   const pathname = usePathname();
 
+  // Keep Admin Settings (/settings, /macrodroid) separated from daily storefront navigation
+  if (pathname?.startsWith('/settings') || pathname?.startsWith('/macrodroid')) {
+    return null;
+  }
+
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 orbit-pos-nav">
-      <div className="max-w-lg mx-auto grid grid-cols-4 h-16 px-2">
+      <div className="max-w-lg mx-auto grid grid-cols-3 h-16 px-2">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = pathname === item.href;

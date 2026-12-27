@@ -14,7 +14,6 @@ import {
   VolumeX,
   Sparkles,
   Wifi,
-  Settings,
   Clock,
   ArrowUpRight,
   Maximize2,
@@ -484,12 +483,6 @@ export default function PosHomePage() {
                   ? 'QR ร้านค้า ธ.กรุงเทพ'
                   : `พร้อมเพย์: ${formatPromptPayDisplay(shopSettings.promptpay_id)}`}
               </span>
-              <Link
-                href="/settings"
-                className="text-emerald-600 hover:underline inline-flex items-center gap-0.5 font-medium shrink-0 text-[10px] sm:text-xs"
-              >
-                <Settings className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> แก้ไข
-              </Link>
             </p>
           </div>
         </div>

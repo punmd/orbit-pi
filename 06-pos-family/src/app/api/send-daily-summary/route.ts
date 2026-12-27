@@ -4,9 +4,13 @@ import { sendDailySummaryTelegramServer, DailyClosingStats } from '@/lib/telegra
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as DailyClosingStats;
-    if (!body || typeof body.totalIncome === 'undefined') {
+    if (
+      !body ||
+      !Number.isFinite(Number(body.totalIncome)) ||
+      !Number.isFinite(Number(body.totalExpense))
+    ) {
       return NextResponse.json(
-        { ok: false, error: 'Missing summary statistics payload' },
+        { ok: false, error: 'Invalid summary statistics payload' },
         { status: 400 }
       );
     }
