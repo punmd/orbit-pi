@@ -935,31 +935,56 @@ class DownloadWorker:
 
         headers = _build_origin_headers(resolved_url, referer)
         headers["Accept"] = "*/*"
+        # Plain browser navigation headers (without Origin:) for static file servers/WAFs that reject Origin on GET
+        plain_headers = {
+            "User-Agent": headers["User-Agent"],
+            "Accept": "*/*",
+        }
+        if referer:
+            plain_headers["Referer"] = headers["Referer"]
 
         resp = None
-        requester = curl_requests if curl_requests is not None else requests
         try:
+            attempts = []
             if curl_requests is not None:
-                resp = curl_requests.get(
-                    resolved_url,
-                    headers=headers,
-                    impersonate="chrome",
-                    stream=True,
-                    timeout=35,
-                    allow_redirects=True,
-                )
-            else:
-                resp = requests.get(
-                    resolved_url,
-                    headers=headers,
-                    stream=True,
-                    timeout=35,
-                    allow_redirects=True,
-                )
+                attempts.append(("curl", plain_headers))
+                attempts.append(("curl", headers))
+            attempts.append(("requests", plain_headers))
+            attempts.append(("requests", headers))
+
+            last_exc = None
+            for engine, hdrs in attempts:
+                self._check_cancelled()
+                try:
+                    if engine == "curl":
+                        cand = curl_requests.get(
+                            resolved_url,
+                            headers=hdrs,
+                            impersonate="chrome",
+                            stream=True,
+                            timeout=35,
+                            allow_redirects=True,
+                        )
+                    else:
+                        cand = requests.get(
+                            resolved_url,
+                            headers=hdrs,
+                            stream=True,
+                            timeout=35,
+                            allow_redirects=True,
+                        )
+                    if cand.status_code < 400:
+                        resp = cand
+                        break
+                    last_exc = RuntimeError(f"HTTP Error {cand.status_code}")
+                    cand.close()
+                except Exception as exc:
+                    last_exc = exc
+            if resp is None:
+                raise last_exc or RuntimeError("ไม่สามารถเชื่อมต่อไฟล์ต้นทางได้")
             with self._process_lock:
                 self._active_response = resp
             self._check_cancelled()
-            resp.raise_for_status()
 
             ct = (resp.headers.get("content-type") or "").lower()
             cd = resp.headers.get("content-disposition") or ""
