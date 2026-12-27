@@ -33,9 +33,45 @@ export function playSuccessChime() {
     osc2.start(now);
     osc1.stop(now + 0.65);
     osc2.stop(now + 0.65);
+
+    // Close AudioContext after chime finishes to prevent leaks on 24/7 POS screens
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 800);
   } catch {
     // Ignore audio context errors if blocked by browser autoplay policy
   }
+}
+
+function formatSpokenThaiAmount(amount: number): string {
+  const safe = Math.max(0, Number(amount) || 0);
+  const baht = Math.floor(safe);
+  const satang = Math.round((safe - baht) * 100);
+
+  if (baht === 0 && satang > 0) {
+    return `${satang} สตางค์`;
+  }
+  if (satang > 0) {
+    return `${baht} บาท ${satang} สตางค์`;
+  }
+  return `${baht} บาท`;
+}
+
+function pickCuteThaiFemaleVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  const thaiVoices = voices.filter(
+    (v) => v.lang.toLowerCase().startsWith('th') || v.name.toLowerCase().includes('thai')
+  );
+  if (thaiVoices.length === 0) return undefined;
+
+  // Prefer natural Thai female voices across Edge/Windows, Apple/iOS, and Android/Chrome
+  const preferredKeywords = ['premwadee', 'kanya', 'achara', 'female', 'google', 'th-th-x-htm'];
+  for (const kw of preferredKeywords) {
+    const match = thaiVoices.find(
+      (v) => v.name.toLowerCase().includes(kw) || v.voiceURI.toLowerCase().includes(kw)
+    );
+    if (match) return match;
+  }
+  return thaiVoices[0];
 }
 
 export function speakPaymentReceived(amount: number) {
@@ -46,25 +82,27 @@ export function speakPaymentReceived(amount: number) {
 
     window.speechSynthesis.cancel();
 
-    const cleanAmount =
-      Math.abs(amount % 1) > 0.001 ? amount.toFixed(2) : Math.round(amount).toString();
-    const text = `เงินเข้า ${cleanAmount} บาท ขอบคุณค่ะ`;
+    const spokenAmount = formatSpokenThaiAmount(amount);
+    const text = `ได้รับเงิน ${spokenAmount} แล้วค่ะ ขอบคุณที่อุดหนุนนะคะ`;
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'th-TH';
-    utterance.rate = 1.0;
-    utterance.pitch = 1.05;
-    utterance.volume = 1.0;
+    const speakNow = () => {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'th-TH';
+      utterance.rate = 1.04;
+      utterance.pitch = 1.18;
+      utterance.volume = 1.0;
 
-    const voices = window.speechSynthesis.getVoices();
-    const thaiVoice = voices.find(
-      (v) => v.lang.toLowerCase().includes('th') || v.name.toLowerCase().includes('thai')
-    );
-    if (thaiVoice) {
-      utterance.voice = thaiVoice;
-    }
+      const voices = window.speechSynthesis.getVoices();
+      const femaleVoice = pickCuteThaiFemaleVoice(voices);
+      if (femaleVoice) {
+        utterance.voice = femaleVoice;
+      }
 
-    window.speechSynthesis.speak(utterance);
+      window.speechSynthesis.speak(utterance);
+    };
+
+    // Slight delay so the welcome chime rings cleanly before the voice starts
+    setTimeout(speakNow, 240);
   } catch (err) {
     console.error('Speech synthesis error:', err);
   }
