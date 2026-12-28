@@ -11,11 +11,13 @@ let pollingInterval = null;
 let selectedMode = 'video';
 let selectedVideoQuality = localStorage.getItem('pmd_quality') || 'best';
 let autoSaveToDevice = localStorage.getItem('pmd_autosave') === '1';
-let currentSkin = localStorage.getItem('pmd_skin') || 'studio';
-let currentWorkspaceLayout = localStorage.getItem('pmd_layout') || 'standard';
+let currentSkin = localStorage.getItem('pmd_skin') || 'orbit';
+let currentWorkspaceLayout = localStorage.getItem('pmd_layout') || 'express';
 let currentLibraryView = localStorage.getItem('pmd_lib_view') || 'list';
 let selectedLibraryFiles = new Set();
 let autoSavedTaskIds = new Set();
+let seenCompletedTaskIds = null;
+let readyToSaveFiles = [];
 let serverDownloadsDir = '/srv/orbit-pi/data/cloud/files/downloads';
 let isHeadlessServer = false;
 let selectedSourcePlatform = 'instagram';
@@ -726,14 +728,97 @@ function toggleAutoSaveToDevice(checked) {
     : 'ปิดเซฟลงเครื่องอัตโนมัติ (เก็บไว้บน Pi 4 รอกดโหลดเอง)');
 }
 
-function triggerBrowserFileDownload(relativePath) {
+function isMobileBrowser() {
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+}
+
+function triggerBrowserFileDownload(relativePath, filename = '') {
   if (!relativePath) return;
   const a = document.createElement('a');
   a.href = `/api/files/download?path=${encodeURIComponent(relativePath)}`;
-  a.download = '';
+  a.setAttribute('download', filename || relativePath.split('/').pop() || '');
+  a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();
-  setTimeout(() => a.remove(), 250);
+  setTimeout(() => a.remove(), 350);
+}
+
+function dismissReadySaveBar() {
+  readyToSaveFiles = [];
+  const bar = document.getElementById('ready-save-floating-bar');
+  if (bar) bar.remove();
+}
+
+function showReadySaveBar(filesToSave) {
+  if (!Array.isArray(filesToSave) || filesToSave.length === 0) return;
+  // Deduplicate by relative_path
+  const seen = new Set(readyToSaveFiles.map(f => f.relative_path));
+  for (const f of filesToSave) {
+    if (f?.relative_path && !seen.has(f.relative_path)) {
+      seen.add(f.relative_path);
+      readyToSaveFiles.push(f);
+    }
+  }
+  if (readyToSaveFiles.length === 0) return;
+
+  let bar = document.getElementById('ready-save-floating-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'ready-save-floating-bar';
+    bar.className = 'fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-lg tesla-modal-panel rounded-xl px-4 py-3 shadow-2xl border border-[var(--tesla-accent)] flex items-center justify-between gap-3';
+    document.body.appendChild(bar);
+  }
+
+  const count = readyToSaveFiles.length;
+  const label = count === 1
+    ? `โหลดเสร็จแล้ว: ${escapeHtml(readyToSaveFiles[0].name)}`
+    : `โหลดเสร็จแล้ว ${count} ไฟล์ — พร้อมเซฟลงเครื่อง`;
+
+  const actionHtml = count === 1
+    ? `<a href="/api/files/download?path=${encodeURIComponent(readyToSaveFiles[0].relative_path)}" download="${escapeHtml(readyToSaveFiles[0].name)}" onclick="setTimeout(dismissReadySaveBar, 400)" class="tesla-btn-primary px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"><i data-lucide="download" class="w-4 h-4"></i> เซฟลงเครื่อง</a>`
+    : `<button type="button" onclick="saveReadyFilesAsZip()" class="tesla-btn-primary px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"><i data-lucide="archive" class="w-4 h-4"></i> เซฟทั้งหมด (.ZIP)</button>`;
+
+  bar.innerHTML = `
+    <div class="min-w-0 flex-1">
+      <div class="text-xs sm:text-sm font-semibold tesla-text truncate">${label}</div>
+      <div class="text-[11px] tesla-text-muted">แตะปุ่มเพื่อบันทึกลงโทรศัพท์/เครื่องของคุณทันที</div>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      ${actionHtml}
+      <button type="button" onclick="dismissReadySaveBar()" aria-label="ปิด" class="tesla-btn-secondary p-2 cursor-pointer"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+    </div>
+  `;
+  if (window.lucide) lucide.createIcons();
+}
+
+async function saveReadyFilesAsZip() {
+  const paths = readyToSaveFiles.map(f => f.relative_path).filter(Boolean);
+  if (paths.length === 0) return;
+  if (paths.length === 1) {
+    triggerBrowserFileDownload(paths[0], readyToSaveFiles[0].name);
+    dismissReadySaveBar();
+    return;
+  }
+  try {
+    showToast(`กำลังรวมไฟล์ .ZIP (${paths.length} ไฟล์)...`);
+    const res = await fetch('/api/files/zip', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ relative_paths: paths })
+    });
+    if (!res.ok) throw new Error('ไม่สามารถสร้างไฟล์ ZIP ได้');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `OrbitPi_Media_${paths.length}_files.zip`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 2500);
+    dismissReadySaveBar();
+  } catch (err) {
+    showToast(err.message || 'ไม่สามารถสร้างไฟล์ ZIP ได้', 'error');
+  }
 }
 
 function openAppearanceModal() {
@@ -852,24 +937,70 @@ document.addEventListener('DOMContentLoaded', () => {
   fetchTasks();
   fetchFiles();
 
-  // Poll tasks every 1.5 seconds
-  pollingInterval = setInterval(() => {
-    fetchTasks();
-  }, 1500);
+  // Adaptive polling: fast (1.5s) while tasks are active, gentle when idle, paused when tab hidden
+  let _lastFilesPoll = Date.now();
+  let _lastStatusPoll = Date.now();
+  let _tasksTimer = null;
 
-  // Sync Downloads Library real-time with folder every 2.5 seconds
-  setInterval(() => {
-    fetchFiles();
-  }, 2500);
+  function scheduleAdaptivePoll(immediateMs = null) {
+    if (_tasksTimer) clearTimeout(_tasksTimer);
+    if (document.hidden) return;
+    const delay = immediateMs !== null
+      ? immediateMs
+      : (previousActiveCount > 0 ? 1500 : 12000);
+    _tasksTimer = setTimeout(async () => {
+      if (document.hidden) return;
+      await fetchTasks();
+      const now = Date.now();
+      if (now - _lastFilesPoll >= (previousActiveCount > 0 ? 4000 : 30000)) {
+        _lastFilesPoll = now;
+        fetchFiles();
+      }
+      if (now - _lastStatusPoll >= 60000) {
+        _lastStatusPoll = now;
+        fetchSystemStatus();
+      }
+      scheduleAdaptivePoll();
+    }, delay);
+  }
+  window._kickFastPolling = () => scheduleAdaptivePoll(600);
+  scheduleAdaptivePoll();
 
-  // Also sync immediately when user switches back from Windows Explorer
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      fetchTasks();
+      fetchFiles();
+      scheduleAdaptivePoll(1500);
+    } else if (_tasksTimer) {
+      clearTimeout(_tasksTimer);
+      _tasksTimer = null;
+    }
+  });
+
   window.addEventListener('focus', () => {
     fetchFiles();
     fetchSystemStatus();
+    scheduleAdaptivePoll(1500);
   });
 
-  // Poll system status every 10 seconds
-  setInterval(fetchSystemStatus, 10000);
+  // Global Escape handler closes any open modal cleanly
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const modals = [
+      ['media-preview-modal', closePreviewModal],
+      ['appearance-modal', closeAppearanceModal],
+      ['cookies-modal', closeCookiesModal],
+      ['delete-modal', closeDeleteModal],
+      ['quick-convert-modal', closeQuickConvertModal],
+    ];
+    for (const [id, fn] of modals) {
+      const el = document.getElementById(id);
+      if (el && !el.classList.contains('hidden')) {
+        fn();
+        break;
+      }
+    }
+  });
 });
 
 // Setup Mode Radio Card Clicks & Preview Sync
@@ -892,6 +1023,10 @@ function setDownloadMode(mode) {
   const previewModeSelect = document.getElementById('preview-mode-select');
   if (previewModeSelect && previewModeSelect.value !== mode) {
     previewModeSelect.value = mode;
+  }
+  const qualitySel = document.getElementById('video-quality-select');
+  if (qualitySel) {
+    qualitySel.classList.toggle('hidden', mode !== 'video');
   }
 }
 
@@ -939,7 +1074,7 @@ async function fetchSystemStatus() {
     }
     isHeadlessServer = Boolean(data.is_headless_server);
     if (isHeadlessServer) {
-      ['header-open-folder-btn', 'lib-open-folder-btn'].forEach(id => {
+      ['header-open-folder-btn', 'lib-open-folder-btn', 'cookies-modal-open-folder-btn'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
       });
@@ -973,10 +1108,10 @@ async function fetchSystemStatus() {
       const el = document.getElementById(elId);
       if (!el) return;
       if (active) {
-        el.className = 'tesla-badge-success text-[10px] px-1.5 py-0.5 rounded font-semibold';
+        el.className = 'tesla-badge-success text-[10px] px-1.5 py-0.5 rounded font-semibold whitespace-nowrap shrink-0';
         el.textContent = 'พร้อมใช้ ✓';
       } else {
-        el.className = 'tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded';
+        el.className = 'tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap shrink-0';
         el.textContent = 'ไม่มี';
       }
     };
@@ -1005,18 +1140,24 @@ async function fetchSystemStatus() {
 
 function updatePlatformCounts(counts, totalFiles) {
   document.getElementById('count-all').textContent = totalFiles || 0;
-  document.getElementById('count-youtube').textContent = counts.youtube || 0;
-  document.getElementById('count-tiktok').textContent = counts.tiktok || 0;
-  document.getElementById('count-facebook').textContent = counts.facebook || 0;
-  document.getElementById('count-instagram').textContent = counts.instagram || 0;
-  const xEl = document.getElementById('count-x');
-  if (xEl) xEl.textContent = counts.x || 0;
-  const filesEl = document.getElementById('count-files');
-  if (filesEl) filesEl.textContent = counts.files || 0;
-  const convertedEl = document.getElementById('count-converted');
-  if (convertedEl) convertedEl.textContent = counts.converted || 0;
-  const otherEl = document.getElementById('count-other');
-  if (otherEl) otherEl.textContent = counts.other || 0;
+  const map = {
+    youtube: counts.youtube || 0,
+    tiktok: counts.tiktok || 0,
+    facebook: counts.facebook || 0,
+    instagram: counts.instagram || 0,
+    x: counts.x || 0,
+    files: counts.files || 0,
+    converted: counts.converted || 0,
+    other: counts.other || 0,
+  };
+  for (const [key, val] of Object.entries(map)) {
+    const el = document.getElementById(`count-${key}`);
+    if (el) el.textContent = val;
+    const btn = document.querySelector(`#platform-tabs [data-lib-platform="${key}"]`);
+    if (btn) {
+      btn.classList.toggle('hidden', val === 0 && currentFilter !== key);
+    }
+  }
   document.getElementById('total-files-count').textContent = `${totalFiles || 0} ไฟล์`;
 }
 
@@ -1106,6 +1247,7 @@ async function submitDownload() {
     input.value = '';
     if (customNameInput) customNameInput.value = '';
     await fetchTasks();
+    if (typeof window._kickFastPolling === 'function') window._kickFastPolling();
     showToast(result.message || 'เพิ่มคิวดาวน์โหลดเรียบร้อยแล้ว');
   } catch (err) {
     alert(`ข้อผิดพลาด: ${formatFetchErrorMessage(err)}`);
@@ -1169,19 +1311,45 @@ async function fetchTasks() {
       }
     }
 
-    // If an active task just completed, refresh the files library and optionally auto-save to device
-    if (previousActiveCount > 0 && activeCount < previousActiveCount) {
-      await fetchFiles();
+    // Track newly completed tasks reliably (even fast <1.5s downloads that never showed active)
+    const completedNow = tasks.filter(t => t.status === 'completed');
+    if (seenCompletedTaskIds === null) {
+      seenCompletedTaskIds = new Set(completedNow.map(t => t.id));
+    }
+    const newlyCompleted = completedNow.filter(t => !seenCompletedTaskIds.has(t.id));
+    for (const t of newlyCompleted) {
+      seenCompletedTaskIds.add(t.id);
+    }
+
+    if (newlyCompleted.length > 0 || (previousActiveCount > 0 && activeCount < previousActiveCount)) {
+      await fetchFiles(true);
       fetchSystemStatus();
-      if (autoSaveToDevice) {
-        for (const t of tasks) {
-          if (t.status === 'completed' && !autoSavedTaskIds.has(t.id) && t.filename) {
-            autoSavedTaskIds.add(t.id);
-            const matched = allFiles.find(f => f.name === t.filename || (t.filepaths && t.filepaths.some(fp => fp.endsWith(f.name))));
-            if (matched?.relative_path) {
-              triggerBrowserFileDownload(matched.relative_path);
-              showToast(`กำลังบันทึกลงเครื่องอัตโนมัติ: ${matched.name}`);
+
+      if (newlyCompleted.length > 0) {
+        const matchedFiles = [];
+        const matchedSet = new Set();
+        for (const t of newlyCompleted) {
+          if (autoSavedTaskIds.has(t.id)) continue;
+          autoSavedTaskIds.add(t.id);
+          const taskPaths = Array.isArray(t.filepaths) ? t.filepaths : [];
+          for (const f of allFiles) {
+            const normName = f.name;
+            const hit = (t.filename && normName === t.filename) ||
+              taskPaths.some(fp => String(fp).replace(/\\/g, '/').endsWith('/' + normName) || String(fp).endsWith(normName));
+            if (hit && f.relative_path && !matchedSet.has(f.relative_path)) {
+              matchedSet.add(f.relative_path);
+              matchedFiles.push(f);
             }
+          }
+        }
+
+        if (matchedFiles.length > 0) {
+          // Always show 1-tap Save bar on mobile (iOS/Android block background a.click()) and for multi-file downloads
+          if (isMobileBrowser() || matchedFiles.length > 1 || !autoSaveToDevice) {
+            showReadySaveBar(matchedFiles);
+          } else if (autoSaveToDevice && matchedFiles.length === 1) {
+            triggerBrowserFileDownload(matchedFiles[0].relative_path, matchedFiles[0].name);
+            showToast(`กำลังบันทึกลงเครื่องอัตโนมัติ: ${matchedFiles[0].name}`);
           }
         }
       }
@@ -1403,26 +1571,11 @@ function setFilter(filter) {
   currentFilter = filter;
   const buttons = document.querySelectorAll('#platform-tabs .tab-btn');
   buttons.forEach(btn => {
-    btn.classList.remove('active', 'tesla-tab-active');
-    btn.classList.add('tesla-pill-idle');
+    const isMatch = btn.getAttribute('data-lib-platform') === filter;
+    btn.classList.toggle('active', isMatch);
+    btn.classList.toggle('tesla-tab-active', isMatch);
+    btn.classList.toggle('tesla-pill-idle', !isMatch);
   });
-
-  const labelKey = filter === 'all'
-    ? 'ทั้งหมด'
-    : filter === 'other'
-    ? 'อื่นๆ'
-    : filter === 'converted'
-    ? 'แปลงไฟล์'
-    : filter === 'files'
-    ? 'ไฟล์ตรง'
-    : filter === 'x'
-    ? 'x ('
-    : filter;
-  const activeBtn = Array.from(buttons).find(b => b.textContent.toLowerCase().trim().startsWith(labelKey));
-  if (activeBtn) {
-    activeBtn.classList.add('active', 'tesla-tab-active');
-    activeBtn.classList.remove('tesla-pill-idle');
-  }
 
   renderFiles();
 }
@@ -1534,7 +1687,7 @@ function renderFiles() {
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-1 pt-1 border-t tesla-divider">
-              <a href="${downloadUrl}" download class="tesla-btn-primary px-2.5 py-1 text-[11px] inline-flex items-center gap-1 flex-1 justify-center" title="บันทึกลงเครื่องทันที">
+              <a href="${downloadUrl}" download="${escapeHtml(f.name)}" class="tesla-btn-primary px-2.5 py-1 text-[11px] inline-flex items-center gap-1 flex-1 justify-center" title="บันทึกลงเครื่องทันที">
                 <i data-lucide="download" class="w-3 h-3"></i> เซฟลงเครื่อง
               </a>
               <a href="${fileUrl}" target="_blank" class="tesla-btn-secondary p-1.5 text-[11px] inline-flex items-center" title="เปิดดู/เล่น">
@@ -1572,7 +1725,7 @@ function renderFiles() {
         <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
           <a 
             href="${downloadUrl}" 
-            download 
+            download="${escapeHtml(f.name)}" 
             class="tesla-btn-primary px-2.5 sm:px-3 py-1.5 min-h-[34px] text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
             title="บันทึกลงเครื่องทันที (Download Attachment)"
           >
@@ -1730,18 +1883,29 @@ async function openFolder(platform = null) {
   }
 }
 
-// Quick Copy Folder Path Helper
+// Quick Copy Folder Path Helper (one-click clipboard + toast, no blocking prompt)
 async function copyDownloadsPath() {
   const path = serverDownloadsDir || '/srv/orbit-pi/data/cloud/files/downloads';
   try {
-    if (navigator.clipboard) {
+    if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(path);
       showToast(`คัดลอกที่อยู่โฟลเดอร์แล้ว: ${path}`);
-    } else {
-      prompt('ที่อยู่โฟลเดอร์ (กด Ctrl+C เพื่อคัดลอก):', path);
+      return;
     }
+  } catch (_) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = path;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    showToast(`คัดลอกที่อยู่โฟลเดอร์แล้ว: ${path}`);
   } catch (_) {
-    prompt('ที่อยู่โฟลเดอร์ (กด Ctrl+C เพื่อคัดลอก):', path);
+    showToast(`ที่อยู่โฟลเดอร์: ${path}`);
   }
 }
 
@@ -1795,10 +1959,21 @@ function autoSelectPlatformFromUrl(rawUrl) {
 function handleSinglePastedUrl(rawUrl) {
   if (!/^https?:\/\//i.test(rawUrl)) return;
   const detected = autoSelectPlatformFromUrl(rawUrl);
+  const lowPath = rawUrl.split('?')[0].toLowerCase();
+  const isAudioExt = /\.(?:mp3|m4a|wav|flac|ogg|opus|aac)$/i.test(lowPath);
+  const isPhotoOrFile = detected === 'files' && !/\.(?:mp4|mkv|webm|mov|avi|flv)$/i.test(lowPath) && !isAudioExt;
+  if (isAudioExt) {
+    setDownloadMode('audio');
+  } else if (isPhotoOrFile || /tiktok\.com\/(?:@[\w.-]+|share)\/photo\/\d+/i.test(rawUrl)) {
+    setDownloadMode('photo');
+  } else if (selectedMode === 'photo' && (detected === 'youtube' || /\/reel\/|\/shorts\//i.test(rawUrl))) {
+    setDownloadMode('video');
+  }
+
   if (/\.(?:m3u8|mpd)(?:[?#]|$)/i.test(rawUrl) || detected === 'files') {
     showToast(detected === 'files'
-      ? 'ตรวจพบลิงก์ไฟล์ตรง — กด "⚡ โหลดทันที" ได้เลยครับ'
-      : 'วางลิงก์สตรีม .m3u8 แล้ว — กด "⚡ โหลดทันที" ได้เลยครับ');
+      ? 'ตรวจพบลิงก์ไฟล์ตรง — กด "โหลดทันที" ได้เลยครับ'
+      : 'วางลิงก์สตรีม .m3u8 แล้ว — กด "โหลดทันที" ได้เลยครับ');
     return;
   }
   const autoToggle = document.getElementById('auto-scan-on-paste-toggle');

@@ -34,8 +34,10 @@ from app.scanner import (
     _is_stream_manifest_url,
     _resolve_facebook_share_url,
     _resolve_instagram_share_url,
+    extract_facebook_story_media,
     extract_generic_webpage_streams,
     extract_instagram_post_embed_media,
+    is_facebook_story_url,
 )
 from app.utils import (
     detect_platform,
@@ -492,6 +494,14 @@ class DownloadWorker:
                         raise
                     except Exception:
                         raise yt_err
+            elif platform == "facebook":
+                url = _resolve_facebook_share_url(url)
+                if is_facebook_story_url(url):
+                    self._download_facebook_story(url, out_dir, cookies, mode)
+                elif mode == "photo":
+                    self._run_gdl_with_anon_fallback(url, out_dir, cookies, mode=mode, allow_fallback=True)
+                else:
+                    self._run_ytdlp_with_anon_fallback(url, mode, out_dir, cookies)
             elif mode == "photo":
                 url_path_lower = url.split("?", 1)[0].lower()
                 if any(url_path_lower.endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".webm")):
@@ -501,8 +511,6 @@ class DownloadWorker:
             elif platform == "other":
                 self._download_other_with_fallbacks(url, mode, out_dir, cookies)
             else:
-                if platform == "facebook":
-                    url = _resolve_facebook_share_url(url)
                 self._run_ytdlp_with_anon_fallback(url, mode, out_dir, cookies)
 
             self._check_cancelled()
@@ -708,6 +716,142 @@ class DownloadWorker:
             self.task["filesize_formatted"] = format_bytes(total_bytes)
         self.update_task(progress=99.0, eta=f"บันทึก Story เรียบร้อย ({len(all_saved)} ไฟล์)")
         return True
+
+    def _download_facebook_story(self, url: str, out_dir: Path, cookies: Path | None, mode: str):
+        self._check_cancelled()
+        self.update_task(
+            status="fetching_info",
+            eta="กำลังดึงข้อมูล Facebook Story...",
+            progress=15.0,
+        )
+        spec = extract_facebook_story_media(url, cookies)
+        self._check_cancelled()
+
+        raw_base = self.task.get("custom_name") or f"{spec.get('title') or 'Facebook_Story'}_{spec.get('id') or ''}".strip("_")
+        safe_base = re.sub(r'[\\/*?:"<>|\r\n\t]', " ", str(raw_base)).strip().rstrip(".")[:110].strip() or "Facebook_Story"
+        self.task["title"] = spec.get("title") or safe_base
+
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            ),
+            "Referer": "https://www.facebook.com/",
+        }
+        sess = requests.Session()
+        for c in spec.get("cookies_snapshot") or []:
+            if c.get("name"):
+                sess.cookies.set(c["name"], c.get("value", ""), domain=c.get("domain", ""), path=c.get("path", "/"))
+
+        def _unique_path(base: str, ext: str) -> Path:
+            cand = base
+            counter = 1
+            while (out_dir / f"{cand}.{ext}").exists():
+                cand = f"{base} ({counter})"
+                counter += 1
+            return out_dir / f"{cand}.{ext}"
+
+        saved_path: Path | None = None
+        video_urls = spec.get("video_urls") or []
+        dash_video = spec.get("dash_video_url") or ""
+        dash_audio = spec.get("dash_audio_url") or ""
+        image_urls = spec.get("image_urls") or []
+
+        self.update_task(status="downloading", progress=35.0, eta="กำลังดาวน์โหลด Facebook Story...")
+
+        if video_urls:
+            for cand_u in video_urls:
+                self._check_cancelled()
+                temp_video = _unique_path(safe_base, "mp4")
+                try:
+                    self._stream_to_file(sess, cand_u, temp_video, headers, timeout=45)
+                    if temp_video.exists() and temp_video.stat().st_size > 0:
+                        if mode == "audio" and FFMPEG_EXE:
+                            mp3_target = _unique_path(safe_base, "mp3")
+                            self._register_partial_path(mp3_target)
+                            self.update_task(status="processing", progress=85.0, eta="กำลังแปลงเสียง MP3...")
+                            subprocess.run(
+                                [FFMPEG_EXE, "-y", "-i", str(temp_video), "-vn", "-ab", "320k", str(mp3_target)],
+                                check=True,
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                            )
+                            temp_video.unlink(missing_ok=True)
+                            self._discard_partial_path(mp3_target)
+                            saved_path = mp3_target
+                        else:
+                            saved_path = temp_video
+                        break
+                except DownloadCancelledError:
+                    raise
+                except Exception:
+                    self._check_cancelled()
+                    temp_video.unlink(missing_ok=True)
+                    continue
+        elif dash_video:
+            if mode == "audio" and dash_audio:
+                raw_audio = out_dir / f".fb_story_a_{uuid.uuid4().hex[:8]}.tmp"
+                self._stream_to_file(sess, dash_audio, raw_audio, headers, timeout=45)
+                if FFMPEG_EXE:
+                    mp3_target = _unique_path(safe_base, "mp3")
+                    self._register_partial_path(mp3_target)
+                    self.update_task(status="processing", progress=85.0, eta="กำลังแปลงเสียง MP3...")
+                    subprocess.run(
+                        [FFMPEG_EXE, "-y", "-i", str(raw_audio), "-vn", "-ab", "320k", str(mp3_target)],
+                        check=True,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    raw_audio.unlink(missing_ok=True)
+                    self._discard_partial_path(mp3_target)
+                    saved_path = mp3_target
+                else:
+                    m4a_target = _unique_path(safe_base, "m4a")
+                    raw_audio.replace(m4a_target)
+                    saved_path = m4a_target
+            else:
+                tmp_v = out_dir / f".fb_story_v_{uuid.uuid4().hex[:8]}.tmp"
+                self._stream_to_file(sess, dash_video, tmp_v, headers, timeout=45)
+                if dash_audio and FFMPEG_EXE:
+                    tmp_a = out_dir / f".fb_story_a_{uuid.uuid4().hex[:8]}.tmp"
+                    try:
+                        self._stream_to_file(sess, dash_audio, tmp_a, headers, timeout=45)
+                        mp4_target = _unique_path(safe_base, "mp4")
+                        self._register_partial_path(mp4_target)
+                        self.update_task(status="processing", progress=85.0, eta="กำลังรวมภาพและเสียง (FFmpeg)...")
+                        subprocess.run(
+                            [FFMPEG_EXE, "-y", "-i", str(tmp_v), "-i", str(tmp_a), "-c", "copy", str(mp4_target)],
+                            check=True,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                        )
+                        self._discard_partial_path(mp4_target)
+                        saved_path = mp4_target
+                    finally:
+                        tmp_v.unlink(missing_ok=True)
+                        tmp_a.unlink(missing_ok=True)
+                else:
+                    mp4_target = _unique_path(safe_base, "mp4")
+                    tmp_v.replace(mp4_target)
+                    saved_path = mp4_target
+        elif image_urls:
+            img_u = image_urls[0]
+            url_p = img_u.split("?", 1)[0].lower()
+            ext = "webp" if url_p.endswith(".webp") else ("png" if url_p.endswith(".png") else "jpg")
+            img_target = _unique_path(safe_base, ext)
+            self._stream_to_file(sess, img_u, img_target, headers, timeout=30)
+            if img_target.exists() and img_target.stat().st_size > 0:
+                saved_path = img_target
+
+        if not saved_path or not saved_path.exists():
+            raise RuntimeError("ไม่สามารถดาวน์โหลดไฟล์สื่อจาก Facebook Story นี้ได้ (ลิงก์ CDN อาจหมดอายุ กรุณาลองใหม่)")
+
+        self.task["filename"] = saved_path.name
+        self.task["filesize_formatted"] = format_bytes(saved_path.stat().st_size)
+        resolved_fp = str(saved_path.resolve())
+        if resolved_fp not in self.task["filepaths"]:
+            self.task["filepaths"].append(resolved_fp)
+        self.update_task(progress=99.0, eta="บันทึก Facebook Story เรียบร้อย")
 
     def download_direct_asset(self, url: str, out_dir: Path):
         self.update_task(

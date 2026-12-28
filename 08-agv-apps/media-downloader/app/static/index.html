@@ -15,11 +15,11 @@
         } else {
           document.documentElement.classList.remove('dark');
         }
-        var skin = localStorage.getItem('pmd_skin') || 'studio';
+        var skin = localStorage.getItem('pmd_skin') || 'orbit';
         if (['orbit', 'cobalt', 'studio', 'neon'].indexOf(skin) >= 0) {
           document.documentElement.setAttribute('data-skin', skin);
         }
-        var layout = localStorage.getItem('pmd_layout') || 'standard';
+        var layout = localStorage.getItem('pmd_layout') || 'express';
         if (['express', 'standard', 'split'].indexOf(layout) >= 0) {
           document.documentElement.setAttribute('data-layout', layout);
         }
@@ -44,7 +44,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=20261227a">
+  <link rel="stylesheet" href="/static/style.css?v=20261227b">
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -139,7 +139,7 @@
   <!-- Main Content Container -->
   <main id="main-content" class="max-w-6xl mx-auto px-2.5 sm:px-6 py-3.5 sm:py-6 flex-1 w-full space-y-4 sm:space-y-6">
 
-    <!-- Workspace Mode Switcher + Quick Layout Strip -->
+    <!-- Workspace Mode Switcher -->
     <div class="flex flex-wrap items-center justify-between gap-2.5">
       <div class="tesla-subpanel grid grid-cols-3 w-full sm:inline-flex sm:w-auto justify-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-md">
         <button id="tab-downloader" onclick="switchWorkspaceTab('downloader')" class="tesla-tab-active px-2 sm:px-5 min-h-[38px] sm:min-h-[40px] py-1.5 sm:py-2 text-[11px] sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition cursor-pointer">
@@ -152,21 +152,7 @@
         </button>
         <button id="tab-crop" onclick="switchWorkspaceTab('crop')" class="tesla-tab-idle px-2 sm:px-5 min-h-[38px] sm:min-h-[40px] py-1.5 sm:py-2 text-[11px] sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition cursor-pointer">
           <i data-lucide="crop" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true"></i>
-          <span class="truncate sm:hidden">ครอบสื่อ</span>
-          <span class="hidden sm:inline truncate">ครอบภาพ/คลิป</span>
-        </button>
-      </div>
-
-      <!-- Quick Layout Switcher Pills (Express / Standard / Split 2-Col) -->
-      <div class="hidden sm:inline-flex tesla-subpanel items-center gap-1 p-1 rounded-md text-xs" role="group" aria-label="เลือกรูปแบบหน้าจอ">
-        <button type="button" data-layout-btn="express" onclick="setWorkspaceLayout('express')" class="layout-switch-btn tesla-tab-idle px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer" title="โหมดด่วน: เน้นช่องวางลิงก์โล่งๆ แบบ Cobalt">
-          <i data-lucide="zap" class="w-3.5 h-3.5" aria-hidden="true"></i><span>โหมดด่วน</span>
-        </button>
-        <button type="button" data-layout-btn="standard" onclick="setWorkspaceLayout('standard')" class="layout-switch-btn tesla-tab-active px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer" title="โหมดมาตรฐาน: ครบทุกเครื่องมือ">
-          <i data-lucide="layout-list" class="w-3.5 h-3.5" aria-hidden="true"></i><span>มาตรฐาน</span>
-        </button>
-        <button type="button" data-layout-btn="split" onclick="setWorkspaceLayout('split')" class="layout-switch-btn tesla-tab-idle px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer" title="โหมดโปร 2 จอ: ช่องโหลดซ้าย + คลังไฟล์ขวาพร้อมกัน">
-          <i data-lucide="columns-2" class="w-3.5 h-3.5" aria-hidden="true"></i><span>โปร 2 จอ</span>
+          <span class="truncate">ครอบภาพ/คลิป</span>
         </button>
       </div>
     </div>
@@ -340,15 +326,6 @@
                     <option value="200">200</option>
                   </select>
                 </div>
-                <button 
-                  id="start-btn" 
-                  onclick="submitDownload()" 
-                  class="tesla-btn-secondary px-2.5 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                  title="ข้ามการสแกน (โหลดตรงทันที)"
-                >
-                  <i data-lucide="zap" class="w-3 h-3 text-amber-500" aria-hidden="true"></i>
-                  <span>โหลดตรง (.m3u8 / ไฟล์)</span>
-                </button>
               </div>
             </div>
           </details>
@@ -830,33 +807,33 @@
         <div id="queue-list" class="space-y-2.5"></div>
       </div>
 
-      <!-- Platform Filter Tabs -->
+      <!-- Platform Filter Tabs (empty categories auto-hidden by JS) -->
       <div class="flex flex-wrap items-center gap-2" id="platform-tabs">
-        <button onclick="setFilter('all')" class="tab-btn active tesla-tab-active px-3 py-1.5 text-xs transition cursor-pointer">
+        <button data-lib-platform="all" onclick="setFilter('all')" class="tab-btn active tesla-tab-active px-3 py-1.5 text-xs transition cursor-pointer">
           ทั้งหมด (<span id="count-all">0</span>)
         </button>
-        <button onclick="setFilter('youtube')" class="tab-btn tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
+        <button data-lib-platform="youtube" onclick="setFilter('youtube')" class="tab-btn hidden tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
           YouTube (<span id="count-youtube">0</span>)
         </button>
-        <button onclick="setFilter('tiktok')" class="tab-btn tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
+        <button data-lib-platform="tiktok" onclick="setFilter('tiktok')" class="tab-btn hidden tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
           TikTok (<span id="count-tiktok">0</span>)
         </button>
-        <button onclick="setFilter('facebook')" class="tab-btn tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
+        <button data-lib-platform="facebook" onclick="setFilter('facebook')" class="tab-btn hidden tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
           Facebook (<span id="count-facebook">0</span>)
         </button>
-        <button onclick="setFilter('instagram')" class="tab-btn tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
+        <button data-lib-platform="instagram" onclick="setFilter('instagram')" class="tab-btn hidden tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
           Instagram (<span id="count-instagram">0</span>)
         </button>
-        <button onclick="setFilter('x')" class="tab-btn tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
+        <button data-lib-platform="x" onclick="setFilter('x')" class="tab-btn hidden tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
           X (<span id="count-x">0</span>)
         </button>
-        <button onclick="setFilter('files')" class="tab-btn tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
+        <button data-lib-platform="files" onclick="setFilter('files')" class="tab-btn hidden tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
           ไฟล์ตรง (<span id="count-files">0</span>)
         </button>
-        <button onclick="setFilter('converted')" class="tab-btn tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
-          แปลงไฟล์ (<span id="count-converted">0</span>)
+        <button data-lib-platform="converted" onclick="setFilter('converted')" class="tab-btn hidden tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
+          ไฟล์ที่แปลงแล้ว (<span id="count-converted">0</span>)
         </button>
-        <button onclick="setFilter('other')" class="tab-btn tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
+        <button data-lib-platform="other" onclick="setFilter('other')" class="tab-btn hidden tesla-pill-idle px-3 py-1.5 text-xs transition cursor-pointer">
           อื่นๆ (<span id="count-other">0</span>)
         </button>
       </div>
@@ -1027,25 +1004,25 @@
 
         <!-- Per-platform Cookie Status -->
         <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1" id="cookies-platform-badges">
-          <div class="tesla-subpanel p-2 rounded flex items-center justify-between">
-            <span class="text-[11px] tesla-text-secondary">รวมทุกเว็บ</span>
-            <span id="cookie-badge-global" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded">ไม่มี</span>
+          <div class="tesla-subpanel p-2 rounded flex items-center justify-between gap-1">
+            <span class="text-[11px] tesla-text-secondary truncate">รวมทุกเว็บ</span>
+            <span id="cookie-badge-global" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">ไม่มี</span>
           </div>
-          <div class="tesla-subpanel p-2 rounded flex items-center justify-between">
-            <span class="text-[11px] tesla-text-secondary">Instagram</span>
-            <span id="cookie-badge-instagram" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded">ไม่มี</span>
+          <div class="tesla-subpanel p-2 rounded flex items-center justify-between gap-1">
+            <span class="text-[11px] tesla-text-secondary truncate">Instagram</span>
+            <span id="cookie-badge-instagram" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">ไม่มี</span>
           </div>
-          <div class="tesla-subpanel p-2 rounded flex items-center justify-between">
-            <span class="text-[11px] tesla-text-secondary">TikTok</span>
-            <span id="cookie-badge-tiktok" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded">ไม่มี</span>
+          <div class="tesla-subpanel p-2 rounded flex items-center justify-between gap-1">
+            <span class="text-[11px] tesla-text-secondary truncate">TikTok</span>
+            <span id="cookie-badge-tiktok" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">ไม่มี</span>
           </div>
-          <div class="tesla-subpanel p-2 rounded flex items-center justify-between">
-            <span class="text-[11px] tesla-text-secondary">Facebook</span>
-            <span id="cookie-badge-facebook" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded">ไม่มี</span>
+          <div class="tesla-subpanel p-2 rounded flex items-center justify-between gap-1">
+            <span class="text-[11px] tesla-text-secondary truncate">Facebook</span>
+            <span id="cookie-badge-facebook" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">ไม่มี</span>
           </div>
-          <div class="tesla-subpanel p-2 rounded flex items-center justify-between">
-            <span class="text-[11px] tesla-text-secondary">X / Twitter</span>
-            <span id="cookie-badge-x" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded">ไม่มี</span>
+          <div class="tesla-subpanel p-2 rounded flex items-center justify-between gap-1">
+            <span class="text-[11px] tesla-text-secondary truncate">X / Twitter</span>
+            <span id="cookie-badge-x" class="tesla-badge-neutral text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">ไม่มี</span>
           </div>
         </div>
 
@@ -1114,7 +1091,7 @@
 
         <div class="text-xs tesla-text-muted flex items-center justify-between pt-1">
           <span id="modal-cookies-status">สถานะปัจจุบัน: กำลังตรวจสอบ...</span>
-          <button onclick="openFolder()" class="text-[var(--tesla-accent)] hover:underline cursor-pointer">เปิดโฟลเดอร์ดาวน์โหลด</button>
+          <button id="cookies-modal-open-folder-btn" onclick="openFolder()" class="text-[var(--tesla-accent)] hover:underline cursor-pointer">เปิดโฟลเดอร์ดาวน์โหลด</button>
         </div>
       </div>
 
@@ -1283,6 +1260,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=20261227a"></script>
+  <script src="/static/app.js?v=20261228a"></script>
 </body>
 </html>

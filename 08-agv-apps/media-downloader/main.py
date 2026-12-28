@@ -1,4 +1,5 @@
 import asyncio
+import mimetypes
 import os
 import re
 import tempfile
@@ -535,16 +536,18 @@ async def list_files():
 
 @app.get("/api/files/download")
 async def download_single_file(path: str = Query(..., min_length=1)):
-    """Serve a downloaded file with Content-Disposition: attachment so browsers save it directly to the user's device."""
+    """Serve a downloaded file with real MIME type and Content-Disposition: attachment for desktop & mobile browsers."""
     downloads_root = DOWNLOADS_DIR.resolve()
     target = (DOWNLOADS_DIR / path).resolve()
     if downloads_root not in target.parents or not target.is_file():
         raise HTTPException(status_code=404, detail="ไม่พบไฟล์ที่ต้องการดาวน์โหลด")
+    guessed_mime, _ = mimetypes.guess_type(target.name)
     return FileResponse(
         path=target,
         filename=target.name,
-        media_type="application/octet-stream",
+        media_type=guessed_mime or "application/octet-stream",
         content_disposition_type="attachment",
+        headers={"Cache-Control": "no-store"},
     )
 
 

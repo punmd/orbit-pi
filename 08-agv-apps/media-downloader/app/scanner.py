@@ -1104,6 +1104,444 @@ def _resolve_facebook_share_url(url: str) -> str:
     return url
 
 
+def is_facebook_story_url(url: str) -> bool:
+    """Return True when URL is a Facebook Story link (/stories/...)."""
+    if not url:
+        return False
+    return bool(re.search(r"https?://(?:www\.|m\.|mbasic\.|web\.)?facebook\.com/stories/[^/?#]+", url, re.IGNORECASE))
+
+
+def _parse_facebook_story_url(url: str) -> Optional[Dict[str, str]]:
+    """Parse Facebook Stories URL into bucket_id, raw story_token, and decoded numeric story ID."""
+    m = re.search(
+        r"https?://(?:www\.|m\.|mbasic\.|web\.)?facebook\.com/stories/([^/?#]+)(?:/([^/?#]+))?",
+        url,
+        re.IGNORECASE,
+    )
+    if not m:
+        return None
+    bucket_id = m.group(1)
+    story_token = (m.group(2) or "").strip()
+    numeric_id = ""
+    if story_token:
+        if story_token.isdigit():
+            numeric_id = story_token
+        else:
+            try:
+                padded = story_token + "=" * (-len(story_token) % 4)
+                decoded = base64.b64decode(padded).decode("utf-8", errors="ignore")
+                m_num = re.search(r"(\d{8,})", decoded)
+                if m_num:
+                    numeric_id = m_num.group(1)
+            except Exception:
+                pass
+    return {
+        "bucket_id": bucket_id,
+        "story_token": story_token,
+        "story_numeric_id": numeric_id,
+    }
+
+
+def _load_netscape_cookies_list(cookies_path: Optional[Path], domains: tuple[str, ...] = ("facebook.com",)) -> List[Dict[str, Any]]:
+    """Load cookies matching domains from a Netscape cookies.txt file into plain dicts."""
+    if not cookies_path or not cookies_path.exists():
+        return []
+    result: List[Dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+    try:
+        from http.cookiejar import MozillaCookieJar
+        jar = MozillaCookieJar(str(cookies_path))
+        jar.load(ignore_discard=True, ignore_expires=True)
+        for c in jar:
+            dom = (c.domain or "").lower()
+            if domains and not any(d in dom for d in domains):
+                continue
+            key = (c.name, dom, c.path or "/")
+            if key not in seen:
+                seen.add(key)
+                result.append({
+                    "name": c.name,
+                    "value": c.value or "",
+                    "domain": c.domain or "",
+                    "path": c.path or "/",
+                })
+    except Exception:
+        pass
+
+    if not result:
+        try:
+            with open(cookies_path, "r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    s = line.strip()
+                    if not s or (s.startswith("#") and not s.startswith("#HttpOnly_")):
+                        continue
+                    if s.startswith("#HttpOnly_"):
+                        s = s[len("#HttpOnly_"):]
+                    parts = s.split("\t")
+                    if len(parts) < 7:
+                        continue
+                    dom, _flag, path, _sec, _exp, name, value = parts[:7]
+                    if domains and not any(d in dom.lower() for d in domains):
+                        continue
+                    key = (name, dom.lower(), path or "/")
+                    if key not in seen:
+                        seen.add(key)
+                        result.append({
+                            "name": name,
+                            "value": value,
+                            "domain": dom,
+                            "path": path or "/",
+                        })
+        except Exception:
+            pass
+    return result
+
+
+def _parse_fb_dash_urls(dash_xml: str) -> tuple[str, str]:
+    """Extract highest-bandwidth video and audio BaseURLs from a Facebook DASH MPD XML string."""
+    if not dash_xml or "<BaseURL>" not in dash_xml:
+        return "", ""
+    unescaped = html.unescape(dash_xml)
+    best_video = ("", -1)
+    best_audio = ("", -1)
+    for rep_m in re.finditer(r"<Representation\b([^>]*)>(.*?)</Representation>", unescaped, re.DOTALL | re.IGNORECASE):
+        attrs = rep_m.group(1) or ""
+        body = rep_m.group(2) or ""
+        url_m = re.search(r"<BaseURL>([^<]+)</BaseURL>", body, re.IGNORECASE)
+        if not url_m:
+            continue
+        base_u = html.unescape(url_m.group(1).strip())
+        if not base_u.startswith("http"):
+            continue
+        bw_m = re.search(r'bandwidth="(\d+)"', attrs)
+        bw = int(bw_m.group(1)) if bw_m else 0
+        attrs_low = attrs.lower()
+        is_audio = (
+            'mimeType="audio/' in attrs
+            or "audio/" in attrs_low
+            or "mp4a" in attrs_low
+            or "dash_ln_heaac" in attrs_low
+        )
+        if is_audio:
+            if bw > best_audio[1]:
+                best_audio = (base_u, bw)
+        else:
+            if bw > best_video[1]:
+                best_video = (base_u, bw)
+    return best_video[0], best_audio[0]
+
+
+def _collect_fb_media_from_node(node: Any) -> Dict[str, Any]:
+    """Recursively collect progressive video URLs, DASH video/audio URLs, and image URLs from a JSON subtree."""
+    hd_videos: List[str] = []
+    sd_videos: List[str] = []
+    dash_video = ""
+    dash_audio = ""
+    images: List[tuple[int, str]] = []
+    thumbnails: List[str] = []
+    author = ""
+    duration_sec = 0
+
+    def _add_unique(lst: List[str], u: Any):
+        if isinstance(u, str):
+            cu = u.replace("\\/", "/").strip()
+            if cu.startswith("http") and cu not in lst:
+                lst.append(cu)
+
+    def _walk(obj: Any, depth: int = 0):
+        nonlocal dash_video, dash_audio, author, duration_sec
+        if depth > 24 or obj is None:
+            return
+        if isinstance(obj, list):
+            for item in obj:
+                _walk(item, depth + 1)
+            return
+        if not isinstance(obj, dict):
+            return
+
+        if not author:
+            owner = obj.get("story_bucket_owner") or obj.get("owner") or obj.get("actor")
+            if isinstance(owner, dict) and isinstance(owner.get("name"), str) and owner["name"].strip():
+                author = owner["name"].strip()
+
+        if not duration_sec:
+            if isinstance(obj.get("playable_duration_in_ms"), (int, float)) and obj["playable_duration_in_ms"] > 0:
+                duration_sec = int(obj["playable_duration_in_ms"] / 1000)
+            elif isinstance(obj.get("length_in_second"), (int, float)) and obj["length_in_second"] > 0:
+                duration_sec = int(obj["length_in_second"])
+
+        # Legacy progressive video fields
+        for k in ("browser_native_hd_url", "playable_url_quality_hd"):
+            _add_unique(hd_videos, obj.get(k))
+        for k in ("browser_native_sd_url", "playable_url"):
+            _add_unique(sd_videos, obj.get(k))
+
+        # Modern videoDeliveryResponseFragment / videoDeliveryLegacyFields
+        prog_list = obj.get("progressive_urls")
+        if isinstance(prog_list, list):
+            for p in prog_list:
+                if not isinstance(p, dict):
+                    continue
+                pu = p.get("progressive_url") or p.get("url")
+                meta = p.get("metadata") if isinstance(p.get("metadata"), dict) else {}
+                qual = str(meta.get("quality") or "").upper()
+                if qual == "HD":
+                    _add_unique(hd_videos, pu)
+                else:
+                    _add_unique(sd_videos, pu)
+
+        # DASH manifest XML
+        if not dash_video:
+            for dk in ("dash_manifest", "dash_manifest_xml_string"):
+                dxml = obj.get(dk)
+                if isinstance(dxml, str) and "<BaseURL>" in dxml:
+                    dv, da = _parse_fb_dash_urls(dxml)
+                    if dv:
+                        dash_video = dv
+                    if da and not dash_audio:
+                        dash_audio = da
+
+        # DASH representations list (modern Relay format)
+        reps = obj.get("representations")
+        if isinstance(reps, list) and not dash_video:
+            best_v = ("", -1)
+            best_a = ("", -1)
+            for rep in reps:
+                if not isinstance(rep, dict):
+                    continue
+                bu = rep.get("base_url")
+                if not isinstance(bu, str) or not bu.startswith("http"):
+                    continue
+                bw = int(rep.get("bandwidth") or 0)
+                mt = str(rep.get("mime_type") or "").lower()
+                if "audio" in mt:
+                    if bw > best_a[1]:
+                        best_a = (bu, bw)
+                elif "video" in mt or not mt:
+                    if bw > best_v[1]:
+                        best_v = (bu, bw)
+            if best_v[0]:
+                dash_video = best_v[0]
+            if best_a[0] and not dash_audio:
+                dash_audio = best_a[0]
+
+        # Story photo / preview image
+        typename = str(obj.get("__typename") or "")
+        for ik in ("image", "photo_image", "preferred_thumbnail", "previewImage"):
+            img_obj = obj.get(ik)
+            if isinstance(img_obj, dict):
+                uri = img_obj.get("uri")
+                if isinstance(uri, str) and uri.startswith("http") and "scontent" in uri.lower():
+                    w = int(img_obj.get("width") or 0)
+                    h = int(img_obj.get("height") or 0)
+                    area = w * h
+                    if (w and w < 200) or (h and h < 200):
+                        continue
+                    if ik in ("preferred_thumbnail", "previewImage"):
+                        _add_unique(thumbnails, uri)
+                    elif typename in ("Photo", "Image", "") or ik == "photo_image":
+                        images.append((area, uri))
+
+        for v in obj.values():
+            if isinstance(v, (dict, list)):
+                _walk(v, depth + 1)
+
+    _walk(node)
+    images.sort(key=lambda x: x[0], reverse=True)
+    unique_images: List[str] = []
+    for _, u in images:
+        if u not in unique_images:
+            unique_images.append(u)
+
+    video_urls = hd_videos + [u for u in sd_videos if u not in hd_videos]
+    thumb = thumbnails[0] if thumbnails else (unique_images[0] if unique_images else "")
+    return {
+        "video_urls": video_urls,
+        "dash_video_url": dash_video,
+        "dash_audio_url": dash_audio,
+        "image_urls": unique_images,
+        "thumbnail": thumb,
+        "author": author,
+        "duration_sec": duration_sec,
+    }
+
+
+def _extract_facebook_story_media_from_html(
+    html_text: str,
+    story_token: str = "",
+    story_numeric_id: str = "",
+) -> Optional[Dict[str, Any]]:
+    """Parse Facebook Stories HTML (Relay data-sjs JSON scripts + regex fallback) for video/photo media."""
+    if not html_text:
+        return None
+
+    target_ids = {x for x in (story_token, story_numeric_id) if x}
+    matched_nodes: List[Dict[str, Any]] = []
+    all_story_nodes: List[Dict[str, Any]] = []
+    page_author = ""
+
+    def _find_story_nodes(obj: Any, depth: int = 0):
+        nonlocal page_author
+        if depth > 28 or obj is None:
+            return
+        if isinstance(obj, list):
+            for it in obj:
+                _find_story_nodes(it, depth + 1)
+            return
+        if not isinstance(obj, dict):
+            return
+
+        if not page_author:
+            owner = obj.get("story_bucket_owner") or obj.get("bucket_owner")
+            if isinstance(owner, dict) and isinstance(owner.get("name"), str) and owner["name"].strip():
+                page_author = owner["name"].strip()
+
+        node_id = str(obj.get("id") or "")
+        story_id = str(obj.get("story_id") or "")
+        if target_ids and (node_id in target_ids or story_id in target_ids):
+            if "attachments" in obj or "story_card_seen_state" in obj or "unified_stories" not in obj:
+                matched_nodes.append(obj)
+
+        if isinstance(obj.get("attachments"), list) and (
+            obj.get("__typename") == "Story"
+            or "story_card_seen_state" in obj
+            or "story_bucket_owner" in obj
+            or node_id.startswith("Uzpf")
+        ):
+            all_story_nodes.append(obj)
+
+        for v in obj.values():
+            if isinstance(v, (dict, list)):
+                _find_story_nodes(v, depth + 1)
+
+    for m in re.finditer(r'<script[^>]+type="application/json"[^>]*>(.*?)</script>', html_text, re.DOTALL | re.IGNORECASE):
+        raw_json = (m.group(1) or "").strip()
+        if not raw_json or len(raw_json) < 20:
+            continue
+        if not any(k in raw_json for k in ("attachments", "playable_url", "browser_native_", "progressive_urls", "dash_manifest", "unified_stories")):
+            continue
+        try:
+            parsed = json.loads(raw_json)
+            _find_story_nodes(parsed)
+        except Exception:
+            continue
+
+    candidates = matched_nodes or all_story_nodes
+    for cand in candidates:
+        media = _collect_fb_media_from_node(cand)
+        if media["video_urls"] or media["dash_video_url"] or media["image_urls"]:
+            if not media["author"] and page_author:
+                media["author"] = page_author
+            return media
+
+    # Regex fallback across raw HTML when JSON script structure differs
+    hd_urls: List[str] = []
+    sd_urls: List[str] = []
+    for pat, dest in (
+        (r'"browser_native_hd_url"\s*:\s*"((?:\\.|[^"\\])+)"', hd_urls),
+        (r'"playable_url_quality_hd"\s*:\s*"((?:\\.|[^"\\])+)"', hd_urls),
+        (r'"progressive_url"\s*:\s*"((?:\\.|[^"\\])+)"', hd_urls),
+        (r'"browser_native_sd_url"\s*:\s*"((?:\\.|[^"\\])+)"', sd_urls),
+        (r'"playable_url"\s*:\s*"((?:\\.|[^"\\])+)"', sd_urls),
+    ):
+        for m_u in re.finditer(pat, html_text):
+            try:
+                u = json.loads(f'"{m_u.group(1)}"').replace("\\/", "/")
+                if u.startswith("http") and u not in dest:
+                    dest.append(u)
+            except Exception:
+                pass
+    video_urls = hd_urls + [u for u in sd_urls if u not in hd_urls]
+    if video_urls:
+        return {
+            "video_urls": video_urls,
+            "dash_video_url": "",
+            "dash_audio_url": "",
+            "image_urls": [],
+            "thumbnail": "",
+            "author": page_author,
+            "duration_sec": 0,
+        }
+    return None
+
+
+def extract_facebook_story_media(url: str, cookies: Optional[Path] = None) -> Dict[str, Any]:
+    """Extract video or photo media from a Facebook Story URL using authenticated Facebook cookies."""
+    parsed_story = _parse_facebook_story_url(url)
+    if not parsed_story:
+        raise RuntimeError("รูปแบบลิงก์ Facebook Story ไม่ถูกต้อง")
+
+    cookies_list = _load_netscape_cookies_list(cookies, domains=("facebook.com", "fb.com"))
+    cookie_names = {c["name"] for c in cookies_list}
+    if not cookies_list or not ({"c_user", "xs"} & cookie_names):
+        raise RuntimeError(
+            "Facebook Stories บังคับให้ล็อกอินก่อนเข้าชม (yt-dlp ไม่รองรับลิงก์ /stories/) — "
+            "กรุณากดปุ่ม 'Cookies' มุมขวาบน -> แท็บ Facebook แล้ววางไฟล์ cookies-facebook.txt "
+            "ที่ Export จากเบราว์เซอร์ขณะล็อกอิน Facebook แล้วลองใหม่อีกครั้งครับ"
+        )
+
+    headers = {
+        "User-Agent": _BROWSER_UA,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-User": "?1",
+        "Upgrade-Insecure-Requests": "1",
+    }
+
+    final_url = url
+    html_text = ""
+    if curl_requests is not None:
+        sess = curl_requests.Session(impersonate="chrome")
+        for c in cookies_list:
+            sess.cookies.set(c["name"], c["value"], domain=c["domain"] or ".facebook.com", path=c["path"] or "/")
+        resp = sess.get(url, headers=headers, allow_redirects=True, timeout=25)
+        final_url = str(resp.url or url)
+        html_text = resp.text or ""
+    else:
+        sess = requests.Session()
+        for c in cookies_list:
+            sess.cookies.set(c["name"], c["value"], domain=c["domain"] or ".facebook.com", path=c["path"] or "/")
+        resp = sess.get(url, headers=headers, allow_redirects=True, timeout=25)
+        final_url = str(resp.url or url)
+        html_text = resp.text or ""
+
+    if "/login" in final_url.lower() or "checkpoint" in final_url.lower():
+        raise RuntimeError(
+            "Facebook ปฏิเสธสิทธิ์การเข้าถึง Story นี้ (ระบบพาไปหน้า Login/Checkpoint) — "
+            "ไฟล์ cookies-facebook.txt อาจหมดอายุแล้ว กรุณา Export คุกกี้ Facebook ใหม่แล้วอัปเดตในเมนู 'Cookies' ครับ"
+        )
+
+    media = _extract_facebook_story_media_from_html(
+        html_text,
+        story_token=parsed_story["story_token"],
+        story_numeric_id=parsed_story["story_numeric_id"],
+    )
+    if not media:
+        if "login_form" in html_text or "<title>Log in to Facebook</title>" in html_text:
+            raise RuntimeError(
+                "Facebook แสดงหน้าล็อกอินแทนหน้า Story — ไฟล์ cookies-facebook.txt อาจหมดอายุแล้ว กรุณา Export คุกกี้ใหม่ครับ"
+            )
+        raise RuntimeError(
+            "ไม่พบสื่อใน Facebook Story นี้ (Story อาจหมดอายุเกิน 24 ชม. ถูกลบ หรือบัญชีใน cookies-facebook.txt ไม่มีสิทธิ์เข้าดู Story นี้)"
+        )
+
+    author = media.get("author") or parsed_story["bucket_id"]
+    sid = parsed_story["story_numeric_id"] or parsed_story["story_token"] or parsed_story["bucket_id"]
+    is_video = bool(media.get("video_urls") or media.get("dash_video_url"))
+    media.update({
+        "id": sid,
+        "bucket_id": parsed_story["bucket_id"],
+        "story_token": parsed_story["story_token"],
+        "title": f"Facebook Story - {author}",
+        "media_type": "video" if is_video else "photo",
+        "cookies_snapshot": cookies_list,
+    })
+    return media
+
+
 def _resolve_instagram_share_url(url: str) -> str:
     """Resolve Instagram mobile /share/p/... or /share/reel/... URLs to canonical post/reel URLs."""
     if not re.search(r"instagram\.com/share/", url, re.IGNORECASE):
@@ -2276,6 +2714,38 @@ def scan_profile_or_playlist(
 
     if platform == "facebook":
         clean_url = _resolve_facebook_share_url(clean_url)
+        if is_facebook_story_url(clean_url):
+            fb_story = extract_facebook_story_media(clean_url, cookies)
+            thumb = ""
+            if fb_story.get("thumbnail"):
+                t_tok = register_preview_asset(
+                    fb_story["thumbnail"],
+                    headers={"Referer": "https://www.facebook.com/"},
+                    cookies_file=cookies,
+                    cookies_snapshot=fb_story.get("cookies_snapshot"),
+                    platform="facebook",
+                )
+                thumb = f"/api/preview-stream/{t_tok}"
+            dur_s = int(fb_story.get("duration_sec") or 0)
+            dur_str = f"{dur_s // 60}:{dur_s % 60:02d}" if dur_s > 0 else ""
+            return {
+                "platform": "facebook",
+                "source_title": fb_story["title"],
+                "count": 1,
+                "offset": 0,
+                "has_more": False,
+                "items": [{
+                    "id": fb_story["id"],
+                    "title": fb_story["title"],
+                    "url": clean_url,
+                    "thumbnail": thumb,
+                    "duration_str": dur_str,
+                    "duration_sec": dur_s,
+                    "resolution": "Story Video" if fb_story["media_type"] == "video" else "Story Photo",
+                    "media_type": fb_story["media_type"],
+                    "platform": "facebook",
+                }],
+            }
 
     if platform == "instagram":
         clean_url = _resolve_instagram_share_url(clean_url)
@@ -3064,6 +3534,84 @@ def get_media_preview(url: str) -> Dict[str, Any]:
 
     if platform == "facebook":
         clean_url = _resolve_facebook_share_url(clean_url)
+        if is_facebook_story_url(clean_url):
+            fb_story = extract_facebook_story_media(clean_url, cookies)
+            fb_headers = {"Referer": "https://www.facebook.com/"}
+            snap = fb_story.get("cookies_snapshot")
+            thumb_prox = ""
+            if fb_story.get("thumbnail"):
+                t_tok = register_preview_asset(
+                    fb_story["thumbnail"],
+                    headers=fb_headers,
+                    cookies_file=cookies,
+                    cookies_snapshot=snap,
+                    platform="facebook",
+                )
+                thumb_prox = f"/api/preview-stream/{t_tok}"
+
+            dur_s = int(fb_story.get("duration_sec") or 0)
+            dur_str = f"{dur_s // 60}:{dur_s % 60:02d}" if dur_s > 0 else ""
+
+            if fb_story["media_type"] == "video":
+                vid_url = (fb_story.get("video_urls") or [""])[0] or fb_story.get("dash_video_url") or ""
+                v_tok = register_preview_asset(
+                    vid_url,
+                    headers=fb_headers,
+                    cookies_file=cookies,
+                    cookies_snapshot=snap,
+                    platform="facebook",
+                )
+                a_prox = ""
+                if not fb_story.get("video_urls") and fb_story.get("dash_audio_url"):
+                    a_tok = register_preview_asset(
+                        fb_story["dash_audio_url"],
+                        headers=fb_headers,
+                        cookies_file=cookies,
+                        cookies_snapshot=snap,
+                        platform="facebook",
+                    )
+                    a_prox = f"/api/preview-stream/{a_tok}"
+                return {
+                    "platform": "facebook",
+                    "preview_kind": "video",
+                    "title": fb_story["title"],
+                    "uploader": fb_story.get("author") or "",
+                    "duration_str": dur_str,
+                    "max_quality_label": "Story Video",
+                    "filesize_str": "",
+                    "description": clean_url,
+                    "thumbnail_url": thumb_prox,
+                    "preview_video_url": f"/api/preview-stream/{v_tok}",
+                    "preview_audio_url": a_prox,
+                    "embed_url": "",
+                    "preview_images": [thumb_prox] if thumb_prox else [],
+                }
+
+            img_prox_list = []
+            for img_u in fb_story.get("image_urls") or []:
+                i_tok = register_preview_asset(
+                    img_u,
+                    headers=fb_headers,
+                    cookies_file=cookies,
+                    cookies_snapshot=snap,
+                    platform="facebook",
+                )
+                img_prox_list.append(f"/api/preview-stream/{i_tok}")
+            return {
+                "platform": "facebook",
+                "preview_kind": "images",
+                "title": fb_story["title"],
+                "uploader": fb_story.get("author") or "",
+                "duration_str": "",
+                "max_quality_label": "Story Photo",
+                "filesize_str": "",
+                "description": clean_url,
+                "thumbnail_url": img_prox_list[0] if img_prox_list else thumb_prox,
+                "preview_video_url": "",
+                "preview_audio_url": "",
+                "embed_url": "",
+                "preview_images": img_prox_list,
+            }
 
     if platform == "tiktok":
         clean_url = _normalize_tiktok_profile_url(_resolve_tiktok_short_url(clean_url))
