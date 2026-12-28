@@ -9,12 +9,12 @@ const POS_SKINS = [
 ] as const;
 
 export default function OrbitThemeSync() {
-  const [skinIdx, setSkinIdx] = useState(0);
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+  const [skinIdx, setSkinIdx] = useState(2); // default: mono
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
   useEffect(() => {
     const apply = (nextTheme: string | null) => {
-      const resolved: 'light' | 'dark' = nextTheme === 'light' ? 'light' : 'dark';
+      const resolved: 'light' | 'dark' = nextTheme === 'dark' ? 'dark' : 'light';
       setTheme(resolved);
       document.documentElement.setAttribute('data-theme', resolved);
       document.documentElement.classList.toggle('dark', resolved === 'dark');
@@ -27,13 +27,13 @@ export default function OrbitThemeSync() {
 
     try {
       apply(localStorage.getItem('orbitpi-theme'));
-      const savedSkin = localStorage.getItem('orbitpi-pos-skin') || 'emerald';
+      const savedSkin = localStorage.getItem('orbitpi-pos-skin') || 'mono';
       const idx = POS_SKINS.findIndex((s) => s.id === savedSkin);
-      const validIdx = idx >= 0 ? idx : 0;
+      const validIdx = idx >= 0 ? idx : 2;
       setSkinIdx(validIdx);
       document.documentElement.setAttribute('data-skin', POS_SKINS[validIdx].id);
     } catch {
-      apply('dark');
+      apply('light');
     }
 
     const onMessage = (e: MessageEvent) => {

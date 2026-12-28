@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#1A1918',
+  themeColor: '#F4F1EA',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -35,11 +35,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="th" data-theme="dark" suppressHydrationWarning>
+    <html lang="th" data-theme="light" data-skin="mono" suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('orbitpi-theme');var r=(t==='light')?'light':'dark';document.documentElement.setAttribute('data-theme',r);document.documentElement.classList.toggle('dark',r==='dark');var s=localStorage.getItem('orbitpi-pos-skin')||'emerald';document.documentElement.setAttribute('data-skin',s);}catch(e){}})();`,
+            __html: `(function(){try{var t=localStorage.getItem('orbitpi-theme');var r=(t==='dark')?'dark':'light';document.documentElement.setAttribute('data-theme',r);document.documentElement.classList.toggle('dark',r==='dark');var s=localStorage.getItem('orbitpi-pos-skin')||'mono';document.documentElement.setAttribute('data-skin',s);}catch(e){}})();`,
           }}
         />
       </head>
