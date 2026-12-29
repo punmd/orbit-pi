@@ -517,8 +517,8 @@ def evaluate_candles(
                 float(body_r), float(dt.hour), float(dt.weekday()), float(direction),
                 float(h4_dir == direction), float(d1_dir == direction), float(sr_room),
             ]
-            # 3Y Laptop Lab Verified (Full 3Y + OOS 30%): 0.52 -> +40.7R, PF 1.34, MaxDD 11.1R (vs 0.55: +16.9R, PF 1.21, MaxDD 21.8R)
-            ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("meta_labeling_lgb", sniper_feats, threshold_override=0.52)
+            # 7Y Strict Purged WF 14f Parity (d=2, w=1.0): 0.48 -> OOS30 51t, WR 62.7%, PF 2.60, +28.8R, MaxDD 3.9R
+            ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("meta_labeling_lgb", sniper_feats, threshold_override=0.48)
             metrics["ai_prob"] = round(ai_prob * 100.0, 1)
             if not ai_ok:
                 ai_reason = f"AI Gatekeeper สกัด ({ai_prob*100:.1f}% < {ai_thr*100:.0f}%)"
@@ -706,6 +706,17 @@ def evaluate_xau_ny_night_m5(
                     "reason": htf_reason, "metrics": metrics,
                     "shadow_candidate": {"side": side_s, "price": round(price, 2), "sl": sl_p, "tp": tp_p, "lot": 0.01, "decision": "BLOCKED_HTF", "reason": htf_reason, "max_hold_min": 180},
                 }
+            # Top-Down M15 Price Action Guard: block entries against 2 consecutive M15 breakout bars
+            if m15_candles and len(m15_candles) >= 2:
+                b1_against = (m15_candles[-1].close - m15_candles[-1].open) * (-sgn) > 0
+                b2_against = (m15_candles[-2].close - m15_candles[-2].open) * (-sgn) > 0
+                if b1_against and b2_against:
+                    pa_reason = f"กรอง M15 Price Action: แท่ง M15 ปิดสวน {side_s} 2 แท่งติด"
+                    return {
+                        "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD",
+                        "reason": pa_reason, "metrics": metrics,
+                        "shadow_candidate": {"side": side_s, "price": round(price, 2), "sl": sl_p, "tp": tp_p, "lot": 0.01, "decision": "BLOCKED_HTF", "reason": pa_reason, "max_hold_min": 180},
+                    }
             sr_room = _causal_sr_room_atr(h4_candles or m5_candles, price, sgn, atr)
             if sr_room < 1.2:
                 return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": f"NY ติดแนวรับ/ต้าน ({sr_room:.2f} ATR)", "metrics": metrics}
@@ -758,6 +769,17 @@ def evaluate_xau_ny_night_m5(
             side_s = "BUY" if sgn > 0 else "SELL"
             sl_p = round(price - sgn * sl_dist, 2)
             tp_p = round(mean20, 2)
+            # Top-Down M15 Price Action Guard: block Night SD mean-reversion against 2 consecutive M15 breakout bars
+            if m15_candles and len(m15_candles) >= 2:
+                b1_against = (m15_candles[-1].close - m15_candles[-1].open) * (-sgn) > 0
+                b2_against = (m15_candles[-2].close - m15_candles[-2].open) * (-sgn) > 0
+                if b1_against and b2_against:
+                    pa_reason = f"Night SD กรอง M15 Price Action: แท่ง M15 ปิดสวน {side_s} 2 แท่งติด"
+                    return {
+                        "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD",
+                        "reason": pa_reason, "metrics": metrics,
+                        "shadow_candidate": {"side": side_s, "price": round(price, 2), "sl": sl_p, "tp": tp_p, "lot": 0.01, "decision": "BLOCKED_HTF", "reason": pa_reason, "max_hold_min": 180},
+                    }
             return {
                 "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": side_s,
                 "reason": f"Night SD Mean-Reversion {side_s} (Z={z:+.2f}, D1={'BULL' if d1_dir>0 else 'BEAR'}, ADX={adx:.1f})",

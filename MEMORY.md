@@ -15,6 +15,7 @@
 - Morning Briefing Gemini TTS single-shot synthesis timed out at `45s` on 8 chapters; fixed via 2-batch chunked synthesis (`<= 4 chapters/batch`, `timeout=95s`).
 - Running `Authorization: Bearer <JWT>` redaction after generic `key:value` regex left the JWT exposed; Bearer/JWT regexes must run first.
 - Mobbin MCP requires a paid plan (`search_screens` refused); Google Stitch CLI (`@google/stitch 0.14.2`, API key connected) works smoothly for Canvas design exploration and `design-to-code`.
+- Forcing 4-TF lagging EMA alignment (`D1+H4+H1+M15`) on `xau_ny_night` Night SD mean-reversion hurts OOS (`PF 1.65 -> 0.56`); retraining `xau_ny_night` NY Trend AI on 2019–2024 also overfits OOS (`PF 0.85–1.11`).
 
 ## Working Decisions
 - **Morning Briefing TTS:** Gemini 2.5 Flash Preview TTS male anchor (`Algenib`, fallback `Orus`) in 2 batches -> `th-TH-NiwatNeural` -> browser male voice.
@@ -25,3 +26,4 @@
   - Multi-role `SYSTEM_PROMPT` + `<UNTRUSTED_DATA>` / `<LONG_TERM_MEMORY>` isolation, 4-provider Circuit Breaker (Local GPU, NVIDIA NIM, Gemini, OpenRouter), true native SSE streaming, shared `httpx.AsyncClient` pool, `10s` RAM cache, secret redaction, sliding-window rate limiter, RAM audit trail, and safe action confirmation buttons.
   - Full-screen Mobile PWA (`/manifest.json`, `viewport-fit=cover`, Option A 5-Tab Bottom Dock + Option C 3 Radial Gauges, multi-device responsive `360px` to ultrawide `1680px+`).
 - **Unified Daily Apps & Security:** All 4 Daily Apps (`:8080`, `:8088`, `:8060`, `:8070`) sync `data-orbit-skin` (`obsidian` default / `glass` / `nordic`) via `?orbit_skin=` + origin-validated `postMessage`, hide duplicate mobile headers/theme controls when `html.in-frame`, preserve domain accents, and enforce `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Content-Security-Policy: frame-ancestors`.
+- **Gold Trading Bot (`:8070`, XAUUSD-only, `SCAN_ONLY`):** Promoted 7Y strict purged Walk-Forward 14-feature `meta_labeling_lgb.json` (`d=2, 50 trees, thr=0.48`, feature parity fixed; OOS30 `51t, WR 62.7%, PF 2.60, +28.8R, MaxDD 3.9R`), kept `scalper_gatekeeper_v2` for `xau_scalper`, and added Top-Down M15 2-bar breakout Price Action Guard (`BLOCKED_HTF`) to `xau_ny_night` (both NY Trend & Night SD).
