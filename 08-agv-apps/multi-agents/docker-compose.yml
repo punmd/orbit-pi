@@ -19,6 +19,11 @@ services:
       - GEMINI_FALLBACK_MODEL=${GEMINI_FALLBACK_MODEL:-gemini-3.5-flash-lite}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - OPENROUTER_MODEL=${OPENROUTER_MODEL:-nvidia/nemotron-3.5-lightning:free}
+      - LOCAL_LLM_BASE_URL=${LOCAL_LLM_BASE_URL:-}
+      - LOCAL_LLM_MODEL=${LOCAL_LLM_MODEL:-qwen2.5:7b}
+      - LOCAL_LLM_API_KEY=${LOCAL_LLM_API_KEY:-ollama}
+      - AI_MEMORY_DB=/ai-memory/ai-memory.sqlite
+      - N8N_TOOL_WEBHOOK_URL=${N8N_TOOL_WEBHOOK_URL:-}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
       - TELEGRAM_SYSTEM_TOPIC_ID=${TELEGRAM_SYSTEM_TOPIC_ID:-4}
@@ -35,6 +40,7 @@ services:
     volumes:
       - /srv/orbit-pi/08-agv-apps/morning-briefing/dist:/briefing-dist:ro
       - /srv/orbit-pi/data/pos-supabase-backups:/pos-backups
+      - /srv/orbit-pi/data/ai-memory:/ai-memory
       - /sys/class/thermal:/sys/class/thermal:ro
       - /sys/class/hwmon:/sys/class/hwmon:ro
       - /var/run/docker.sock:/var/run/docker.sock

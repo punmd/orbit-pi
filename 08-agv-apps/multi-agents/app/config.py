@@ -7,6 +7,9 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 DEFAULT_BRIEFING = Path(__file__).resolve().parents[2] / "morning-briefing" / "dist" / "data.json"
+DEFAULT_MEMORY_DB = Path("/ai-memory/ai-memory.sqlite") if Path("/ai-memory").exists() else (
+    Path(__file__).resolve().parents[1] / "data" / "ai-memory.sqlite"
+)
 
 
 @dataclass
@@ -26,6 +29,22 @@ class HubConfig:
     openrouter_api_key: str = field(default_factory=lambda: os.getenv("OPENROUTER_API_KEY", "").strip())
     openrouter_model: str = field(
         default_factory=lambda: os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free").strip()
+    )
+    # Optional Tailscale PC / Mac Local GPU LLM Offload (Ollama / OpenJarvis / vLLM OpenAI-compatible)
+    local_llm_base_url: str = field(
+        default_factory=lambda: os.getenv("LOCAL_LLM_BASE_URL", "").strip().rstrip("/")
+    )
+    local_llm_model: str = field(
+        default_factory=lambda: os.getenv("LOCAL_LLM_MODEL", "qwen2.5:7b").strip()
+    )
+    local_llm_api_key: str = field(
+        default_factory=lambda: os.getenv("LOCAL_LLM_API_KEY", "ollama").strip()
+    )
+    ai_memory_db: Path = field(
+        default_factory=lambda: Path(os.getenv("AI_MEMORY_DB", str(DEFAULT_MEMORY_DB)))
+    )
+    n8n_tool_webhook_url: str = field(
+        default_factory=lambda: os.getenv("N8N_TOOL_WEBHOOK_URL", "").strip()
     )
     telegram_bot_token: str = field(default_factory=lambda: os.getenv("TELEGRAM_BOT_TOKEN", "").strip())
     telegram_chat_id: str = field(default_factory=lambda: os.getenv("TELEGRAM_CHAT_ID", "").strip())

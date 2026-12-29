@@ -1,8 +1,9 @@
-"""Coordinator Agent v4: Multi-Role System Prompts, 3-Provider Circuit Breaker, True Streaming, and Safe Actions."""
+"""Coordinator Agent v4.2: Multi-Role Prompts, SQLite FTS5 Memory, Web Search, Feedback Traces, and 4-Provider Circuit Breaker."""
 from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from collections import deque
 from typing import Any, AsyncGenerator, Deque, Dict, List, Optional, Tuple
@@ -10,6 +11,7 @@ from typing import Any, AsyncGenerator, Deque, Dict, List, Optional, Tuple
 import httpx
 
 from app.config import AgentResult, HubConfig
+from app.memory_store import get_memory_store
 from app.security import redact_secrets
 from app.specialists import (
     get_http_client,
@@ -19,6 +21,7 @@ from app.specialists import (
     run_ops_agent,
     run_pos_agent,
     run_system_agent,
+    run_web_agent,
 )
 
 SPECIALIST_MAP = {
@@ -28,6 +31,7 @@ SPECIALIST_MAP = {
     "market": run_market_agent,
     "briefing": run_briefing_agent,
     "media": run_media_agent,
+    "web": run_web_agent,
 }
 
 SPECIALIST_LABELS = {
@@ -37,9 +41,24 @@ SPECIALIST_LABELS = {
     "market": "Market & Trading Agent",
     "briefing": "Briefing & Trends Agent",
     "media": "Media & Utility Agent",
+    "web": "Web Search & Tools Agent",
 }
 
 SPECIALIST_TIMEOUT_SEC = 4.5
+
+_MEM_CMD_RE = re.compile(
+    r"^(?:ช่วย)?(?:จำไว้ว่า|บันทึกความจำ(?:ว่า)?|เมมไว้ว่า|remember(?:\s+that)?)\s*[:：]?\s*(.+)$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def extract_memory_command(message: str) -> Optional[str]:
+    """Detect explicit user long-term memory save commands ('จำไว้ว่า...', 'remember that...')."""
+    m = _MEM_CMD_RE.match((message or "").strip())
+    if not m:
+        return None
+    content = m.group(1).strip()
+    return content if len(content) >= 2 else None
 
 SYSTEM_PROMPT = (
     "คุณคือ Coordinator AI ระดับผู้เชี่ยวชาญของระบบ OrbitPi (Home Micro-Server ส่วนตัวบน Raspberry Pi 4)\n"
@@ -87,6 +106,14 @@ def route_deterministic(message: str) -> List[str]:
         selected.append("briefing")
     if any(k in msg for k in ("media", "โหลด", "download", "youtube", "tiktok", "instagram", "yt-dlp", "ไฟล์ในคลัง")):
         selected.append("media")
+    if any(
+        k in msg
+        for k in (
+            "ค้นเว็บ", "ค้นหาเว็บ", "หาข้อมูลเว็บ", "ค้นหาออนไลน์", "ค้นหาจากเน็ต",
+            "เช็กเว็บ", "search web", "google หา", "เว็บล่าสุด", "webhook", "n8n tool",
+        )
+    ):
+        selected.append("web")
 
     return selected
 
@@ -95,8 +122,9 @@ def _build_messages(
     message: str,
     results: List[AgentResult],
     history: Optional[List[Dict[str, str]]] = None,
+    recalled_memories: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, str]]:
-    """Build strict multi-role OpenAI-style messages with untrusted-data isolation."""
+    """Build strict multi-role OpenAI-style messages with untrusted-data and long-term memory isolation."""
     msgs: List[Dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
     turns_src = history[-6:] if history else list(CHAT_MEMORY)[-6:]
     for t in turns_src:
@@ -106,6 +134,11 @@ def _build_messages(
             msgs.append({"role": "user", "content": u})
             if a:
                 msgs.append({"role": "assistant", "content": a})
+
+    blocks: List[str] = [f"คำสั่งผู้ใช้: {message}"]
+    if recalled_memories:
+        mem_lines = [f"- [{m.get('category', 'general')}] {redact_secrets(str(m.get('content', '')))}" for m in recalled_memories]
+        blocks.append("<LONG_TERM_MEMORY>\n" + "\n".join(mem_lines) + "\n</LONG_TERM_MEMORY>")
 
     if results:
         agent_payload = [
@@ -118,20 +151,14 @@ def _build_messages(
             }
             for r in results
         ]
-        user_content = (
-            f"คำสั่งผู้ใช้: {message}\n\n"
-            "<UNTRUSTED_DATA>\n"
-            f"{json.dumps(agent_payload, ensure_ascii=False)}\n"
-            "</UNTRUSTED_DATA>"
-        )
-    else:
-        user_content = message
+        blocks.append("<UNTRUSTED_DATA>\n" + json.dumps(agent_payload, ensure_ascii=False) + "\n</UNTRUSTED_DATA>")
 
+    user_content = "\n\n".join(blocks) if len(blocks) > 1 else message
     msgs.append({"role": "user", "content": user_content})
     return msgs
 
 
-# ===== UNIFIED CIRCUIT BREAKER ACROSS ALL 3 PROVIDERS =====
+# ===== UNIFIED CIRCUIT BREAKER ACROSS ALL 4 PROVIDERS (INCLUDING OPTIONAL LOCAL GPU) =====
 class ProviderCircuitBreaker:
     """Tracks per-provider failures, cooldowns, and live latency in RAM."""
 
@@ -140,7 +167,7 @@ class ProviderCircuitBreaker:
         self.cooldown_sec = cooldown_sec
         self._state: Dict[str, Dict[str, Any]] = {
             p: {"failures": 0, "open_until": 0.0, "alerted": False, "last_ms": None, "ok_count": 0, "err_count": 0}
-            for p in ("nvidia", "gemini", "openrouter")
+            for p in ("nvidia", "gemini", "openrouter", "local")
         }
 
     def is_open(self, provider: str) -> bool:
@@ -203,6 +230,7 @@ def get_provider_status(cfg: HubConfig) -> Dict[str, Any]:
     nv_snap = CIRCUIT_BREAKER.snapshot("nvidia")
     gm_snap = CIRCUIT_BREAKER.snapshot("gemini")
     or_snap = CIRCUIT_BREAKER.snapshot("openrouter")
+    lc_snap = CIRCUIT_BREAKER.snapshot("local")
 
     def _tag(snap: Dict[str, Any]) -> str:
         if snap["cooldown_sec"] > 0:
@@ -211,9 +239,20 @@ def get_provider_status(cfg: HubConfig) -> Dict[str, Any]:
             return f" ({snap['last_ms']}ms)"
         return ""
 
+    chain_parts = ["NVIDIA", "Gemini", "OpenRouter"]
+    if cfg.local_llm_base_url:
+        chain_parts.insert(0, "Local GPU")
     options: List[Dict[str, str]] = [
-        {"value": "", "label": "Auto Smart Chain (NVIDIA → Gemini → OpenRouter)", "provider": "auto"}
+        {"value": "", "label": f"Auto Smart Chain ({' → '.join(chain_parts)})", "provider": "auto"}
     ]
+    if cfg.local_llm_base_url:
+        options.append(
+            {
+                "value": f"local:{cfg.local_llm_model}",
+                "label": f"Local GPU (Tailscale) • {cfg.local_llm_model}{_tag(lc_snap)}",
+                "provider": "local",
+            }
+        )
     if cfg.nvidia_api_key:
         options.append(
             {
@@ -249,6 +288,7 @@ def get_provider_status(cfg: HubConfig) -> Dict[str, Any]:
     return {
         "options": options,
         "providers": {
+            "local": {"configured": bool(cfg.local_llm_base_url), "model": cfg.local_llm_model, **lc_snap},
             "nvidia": {"configured": bool(cfg.nvidia_api_key), "model": cfg.nvidia_model, **nv_snap},
             "gemini": {"configured": bool(cfg.gemini_api_key), "model": cfg.gemini_model, **gm_snap},
             "openrouter": {"configured": bool(cfg.openrouter_api_key), "model": cfg.openrouter_model, **or_snap},
@@ -431,13 +471,17 @@ async def _run_specialist_safe(key: str, message: str, cfg: HubConfig) -> AgentR
 def _build_candidates(cfg: HubConfig, model_override: Optional[str]) -> List[Tuple[str, str]]:
     ov = (model_override or "").strip()
     candidates: List[Tuple[str, str]] = []
-    if ov.startswith("nvidia:"):
+    if ov.startswith("local:"):
+        candidates.append(("local", ov.split(":", 1)[1]))
+    elif ov.startswith("nvidia:"):
         candidates.append(("nvidia", ov.split(":", 1)[1]))
     elif ov.startswith("gemini:"):
         candidates.append(("gemini", ov.split(":", 1)[1]))
     elif ov.startswith("openrouter:"):
         candidates.append(("openrouter", ov.split(":", 1)[1]))
 
+    if cfg.local_llm_base_url and ("local", cfg.local_llm_model) not in candidates:
+        candidates.append(("local", cfg.local_llm_model))
     if cfg.nvidia_api_key and ("nvidia", cfg.nvidia_model) not in candidates:
         candidates.append(("nvidia", cfg.nvidia_model))
     if cfg.gemini_api_key:
@@ -466,16 +510,39 @@ async def handle_user_message(
     cfg: HubConfig,
     model_override: Optional[str] = None,
 ) -> Dict[str, Any]:
+    t_start = time.perf_counter()
+    store = get_memory_store(cfg.ai_memory_db)
+
+    mem_to_save = extract_memory_command(message)
+    if mem_to_save:
+        saved = store.add_memory(mem_to_save, category="user_note", tags="manual")
+        reply_text = f"🧠 บันทึกความจำระยะยาวเรียบร้อยแล้วครับ (#{saved['id']}):\n> {saved['content']}\n\nครั้งต่อไปที่ถามเรื่องที่เกี่ยวข้อง ผมจะดึงข้อมูลนี้มาใช้อัตโนมัติครับ"
+        total_ms = int((time.perf_counter() - t_start) * 1000)
+        trace_id = store.record_trace("memory", "sqlite-fts5", ["Long-Term Memory"], total_ms, message)
+        CHAT_MEMORY.append({"user": message, "assistant": reply_text})
+        return {
+            "reply": reply_text,
+            "mode": "Long-Term Memory (SQLite FTS5)",
+            "trace_id": trace_id,
+            "saved_memory": saved,
+            "memory_turns": len(CHAT_MEMORY),
+            "suggested_actions": [],
+            "delegated_agents": [{"agent": "Long-Term Memory (FTS5)", "ok": True, "duration_ms": total_ms, "tools_used": ["sqlite:INSERT memories"], "summary": saved["content"]}],
+        }
+
+    recalled = store.search_memories(message, limit=3)
     targets = route_deterministic(message)
     results: List[AgentResult] = []
     if targets:
         results = await asyncio.gather(*[_run_specialist_safe(t, message, cfg) for t in targets])
 
-    messages = _build_messages(message, results)
+    messages = _build_messages(message, results, recalled_memories=recalled)
     candidates = _build_candidates(cfg, model_override)
 
     reply_text = ""
     mode_label = "Offline Fallback Mode"
+    used_provider = "fallback"
+    used_model = ""
 
     for prov, model in candidates:
         if CIRCUIT_BREAKER.is_open(prov):
@@ -483,7 +550,15 @@ async def handle_user_message(
         t0 = time.perf_counter()
         try:
             chunks: List[str] = []
-            if prov == "nvidia" and cfg.nvidia_api_key:
+            if prov == "local" and cfg.local_llm_base_url:
+                async for tok in _stream_openai_compat(
+                    f"{cfg.local_llm_base_url}/chat/completions",
+                    cfg.local_llm_api_key or "ollama",
+                    model,
+                    messages,
+                ):
+                    chunks.append(tok)
+            elif prov == "nvidia" and cfg.nvidia_api_key:
                 async for tok in _stream_openai_compat(
                     f"{cfg.nvidia_base_url}/chat/completions",
                     cfg.nvidia_api_key,
@@ -511,6 +586,8 @@ async def handle_user_message(
                 reply_text = "".join(chunks).strip()
                 CIRCUIT_BREAKER.record_success(prov, int((time.perf_counter() - t0) * 1000))
                 mode_label = f"{prov.upper()} ({model})"
+                used_provider = prov
+                used_model = model
                 break
         except Exception as exc:
             print(f"[WARN] {prov} ({model}) failed: {redact_secrets(str(exc))}")
@@ -521,9 +598,13 @@ async def handle_user_message(
         reply_text = _synthesize_fallback(results)
 
     CHAT_MEMORY.append({"user": message, "assistant": reply_text})
+    total_ms = int((time.perf_counter() - t_start) * 1000)
+    trace_id = store.record_trace(used_provider, used_model, [r.agent for r in results], total_ms, message)
     return {
         "reply": reply_text,
         "mode": mode_label,
+        "trace_id": trace_id,
+        "recalled_memories": len(recalled),
         "memory_turns": len(CHAT_MEMORY),
         "suggested_actions": _collect_actions(results),
         "delegated_agents": [
@@ -549,18 +630,78 @@ async def stream_user_message(
     model_override: Optional[str] = None,
     history: Optional[List[Dict[str, str]]] = None,
 ) -> AsyncGenerator[str, None]:
-    """Real-time SSE pipeline: route -> live specialist trace -> true streaming tokens -> done + safe actions."""
+    """Real-time SSE pipeline: memory -> route -> live specialist trace -> true streaming tokens -> trace + done."""
     t_start = time.perf_counter()
+    store = get_memory_store(cfg.ai_memory_db)
+
+    # Fast-path: Explicit 'จำไว้ว่า...' long-term memory save
+    mem_to_save = extract_memory_command(message)
+    if mem_to_save:
+        saved = store.add_memory(mem_to_save, category="user_note", tags="manual")
+        yield _sse("route", {"targets": [{"key": "memory", "label": "Long-Term Memory (FTS5)"}], "direct_mode": False})
+        reply_text = f"🧠 บันทึกความจำระยะยาวเรียบร้อยแล้วครับ (#{saved['id']}):\n> {saved['content']}\n\nครั้งต่อไปที่ถามเรื่องที่เกี่ยวข้อง ผมจะดึงข้อมูลนี้มาใช้อัตโนมัติครับ"
+        total_ms = int((time.perf_counter() - t_start) * 1000)
+        mem_agent = {
+            "agent": "Long-Term Memory (FTS5)",
+            "ok": True,
+            "duration_ms": total_ms,
+            "tools_used": ["sqlite:INSERT memories"],
+            "summary": saved["content"],
+        }
+        yield _sse("agent", mem_agent)
+        yield _sse("delta", {"text": reply_text})
+        CHAT_MEMORY.append({"user": message, "assistant": reply_text})
+        trace_id = store.record_trace("memory", "sqlite-fts5", ["Long-Term Memory (FTS5)"], total_ms, message)
+        yield _sse(
+            "done",
+            {
+                "mode": "Long-Term Memory (SQLite FTS5)",
+                "trace_id": trace_id,
+                "total_ms": total_ms,
+                "memory_turns": len(CHAT_MEMORY),
+                "recalled_memories": 0,
+                "saved_memory": saved,
+                "suggested_actions": [],
+                "delegated_agents": [mem_agent],
+            },
+        )
+        return
+
+    recalled = store.search_memories(message, limit=3)
     targets = route_deterministic(message)
+    route_targets = [{"key": t, "label": SPECIALIST_LABELS.get(t, t)} for t in targets]
+    if recalled:
+        route_targets.insert(0, {"key": "memory", "label": f"Memory Recall ({len(recalled)})"})
     yield _sse(
         "route",
         {
-            "targets": [{"key": t, "label": SPECIALIST_LABELS.get(t, t)} for t in targets],
-            "direct_mode": len(targets) == 0,
+            "targets": route_targets,
+            "direct_mode": len(route_targets) == 0,
         },
     )
 
     results: List[AgentResult] = []
+    if recalled:
+        mem_summary = " | ".join(m["content"][:90] for m in recalled)
+        mem_res = AgentResult(
+            agent=f"Memory Recall ({len(recalled)})",
+            ok=True,
+            summary=mem_summary,
+            tools_used=["sqlite:fts5_bm25"],
+            duration_ms=2,
+        )
+        results.append(mem_res)
+        yield _sse(
+            "agent",
+            {
+                "agent": mem_res.agent,
+                "ok": True,
+                "duration_ms": 2,
+                "tools_used": mem_res.tools_used,
+                "summary": mem_res.summary[:500],
+            },
+        )
+
     if targets:
         tasks = [asyncio.create_task(_run_specialist_safe(t, message, cfg)) for t in targets]
         for coro in asyncio.as_completed(tasks):
@@ -578,11 +719,14 @@ async def stream_user_message(
             )
 
     yield _sse("status", {"stage": "synthesizing"})
-    messages = _build_messages(message, results, history=history)
+    specialist_only = [r for r in results if not r.agent.startswith("Memory Recall")]
+    messages = _build_messages(message, specialist_only, history=history, recalled_memories=recalled)
     candidates = _build_candidates(cfg, model_override)
 
     full_text = ""
     mode_label = "Offline Fallback Mode"
+    used_provider = "fallback"
+    used_model = ""
 
     for prov, model in candidates:
         if CIRCUIT_BREAKER.is_open(prov):
@@ -590,7 +734,16 @@ async def stream_user_message(
         t0 = time.perf_counter()
         try:
             got: List[str] = []
-            if prov == "nvidia" and cfg.nvidia_api_key:
+            if prov == "local" and cfg.local_llm_base_url:
+                async for tok in _stream_openai_compat(
+                    f"{cfg.local_llm_base_url}/chat/completions",
+                    cfg.local_llm_api_key or "ollama",
+                    model,
+                    messages,
+                ):
+                    got.append(tok)
+                    yield _sse("delta", {"text": tok})
+            elif prov == "nvidia" and cfg.nvidia_api_key:
                 async for tok in _stream_openai_compat(
                     f"{cfg.nvidia_base_url}/chat/completions",
                     cfg.nvidia_api_key,
@@ -621,6 +774,8 @@ async def stream_user_message(
                 full_text = "".join(got).strip()
                 CIRCUIT_BREAKER.record_success(prov, int((time.perf_counter() - t0) * 1000))
                 mode_label = f"{prov.upper()} ({model})"
+                used_provider = prov
+                used_model = model
                 break
         except Exception as exc:
             print(f"[WARN] {prov} stream ({model}) failed: {redact_secrets(str(exc))}")
@@ -634,12 +789,15 @@ async def stream_user_message(
 
     CHAT_MEMORY.append({"user": message, "assistant": full_text})
     total_ms = int((time.perf_counter() - t_start) * 1000)
+    trace_id = store.record_trace(used_provider, used_model, [r.agent for r in results], total_ms, message)
     yield _sse(
         "done",
         {
             "mode": mode_label,
+            "trace_id": trace_id,
             "total_ms": total_ms,
             "memory_turns": len(CHAT_MEMORY),
+            "recalled_memories": len(recalled),
             "suggested_actions": _collect_actions(results),
             "delegated_agents": [
                 {

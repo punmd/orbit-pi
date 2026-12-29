@@ -1,13 +1,16 @@
 """Specialist Agents for OrbitPi: System/Docker (+Logs), Ops/Adblock, POS, Market/Trading, Briefing, and Media."""
 from __future__ import annotations
 
+import html as _html
 import json
 import os
+import re
 import shutil
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import quote_plus, unquote
 
 import httpx
 
@@ -548,6 +551,128 @@ async def run_media_agent(message: str, cfg: HubConfig) -> AgentResult:
         ok=bool(st["ok"]),
         summary=" | ".join(notes),
         data=data,
+        tools_used=tools,
+        duration_ms=int((time.perf_counter() - t0) * 1000),
+    )
+
+
+_WEB_PREFIX_RE = re.compile(
+    r"^(?:ช่วย)?(?:ค้นเว็บ|ค้นหาเว็บ|หาข้อมูลเว็บ|ค้นหาออนไลน์|ค้นหาจากเน็ต|เช็กเว็บ|search\s+web|google\s+หา|ค้นหา)\s*[:：]?\s*",
+    re.IGNORECASE,
+)
+_DDG_LINK_RE = re.compile(
+    r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>',
+    re.IGNORECASE | re.DOTALL,
+)
+_DDG_SNIP_RE = re.compile(
+    r'<a[^>]*class="result__snippet"[^>]*>(.*?)</a>|<div[^>]*class="result__snippet"[^>]*>(.*?)</div>',
+    re.IGNORECASE | re.DOTALL,
+)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _clean_html_text(raw: str) -> str:
+    return re.sub(r"\s+", " ", _html.unescape(_HTML_TAG_RE.sub(" ", raw or ""))).strip()
+
+
+def _extract_ddg_url(href: str) -> str:
+    m = re.search(r"[?&]uddg=([^&]+)", href)
+    if m:
+        return unquote(m.group(1))
+    return href
+
+
+async def run_web_agent(message: str, cfg: HubConfig) -> AgentResult:
+    """Lightweight async web search (DuckDuckGo HTML + Instant Answer fallback) & optional n8n webhook plug-in."""
+    t0 = time.perf_counter()
+    query = _WEB_PREFIX_RE.sub("", (message or "").strip()).strip() or (message or "").strip()
+    tools: List[str] = []
+    hits: List[Dict[str, str]] = []
+    notes: List[str] = []
+
+    client = get_http_client()
+    headers = {
+        "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+        "Accept-Language": "th-TH,th;q=0.9,en;q=0.8",
+    }
+
+    # 1) DuckDuckGo lightweight HTML search (no API key, 4s timeout)
+    try:
+        tools.append("web:ddg_html")
+        r = await client.get(
+            f"https://html.duckduckgo.com/html/?q={quote_plus(query)}",
+            headers=headers,
+            timeout=4.0,
+            follow_redirects=True,
+        )
+        if r.status_code == 200 and r.text:
+            links = _DDG_LINK_RE.findall(r.text)
+            snips = _DDG_SNIP_RE.findall(r.text)
+            for idx, (href, raw_title) in enumerate(links[:4]):
+                title = _clean_html_text(raw_title)
+                snip_raw = (snips[idx][0] or snips[idx][1]) if idx < len(snips) else ""
+                snippet = _clean_html_text(snip_raw)[:220]
+                url = _extract_ddg_url(href)
+                if title:
+                    hits.append({"title": title, "snippet": snippet, "url": url})
+    except Exception as exc:
+        notes.append(f"DDG HTML ไม่พร้อมใช้งาน ({redact_secrets(str(exc))[:60]})")
+
+    # 2) Fallback to DuckDuckGo Instant Answer JSON if HTML returned no hits
+    if not hits:
+        try:
+            tools.append("web:ddg_instant")
+            r2 = await client.get(
+                "https://api.duckduckgo.com/",
+                params={"q": query, "format": "json", "no_html": "1", "skip_disambig": "1"},
+                headers=headers,
+                timeout=3.5,
+            )
+            if r2.status_code == 200:
+                d = r2.json()
+                abstract = (d.get("AbstractText") or "").strip()
+                if abstract:
+                    hits.append(
+                        {
+                            "title": d.get("Heading") or query,
+                            "snippet": abstract[:260],
+                            "url": d.get("AbstractURL") or "",
+                        }
+                    )
+                for topic in (d.get("RelatedTopics") or [])[:3]:
+                    if isinstance(topic, dict) and topic.get("Text"):
+                        hits.append(
+                            {
+                                "title": topic.get("Text", "")[:80],
+                                "snippet": topic.get("Text", "")[:220],
+                                "url": topic.get("FirstURL") or "",
+                            }
+                        )
+        except Exception as exc:
+            notes.append(f"DDG Instant API error ({redact_secrets(str(exc))[:60]})")
+
+    # 3) Optional n8n Tool Webhook Plug-in
+    if cfg.n8n_tool_webhook_url and any(k in (message or "").lower() for k in ("webhook", "n8n tool", "ทริกเกอร์")):
+        tools.append("tool:n8n_webhook")
+        wh_res = await _safe_post(cfg.n8n_tool_webhook_url, payload={"query": query, "source": "orbitpi-ai"})
+        if wh_res.get("ok"):
+            notes.append(f"n8n Tool ตอบกลับ: {redact_secrets(json.dumps(wh_res['data'], ensure_ascii=False))[:300]}")
+        else:
+            notes.append(f"n8n Tool ไม่ตอบสนอง ({wh_res.get('error', '')[:80]})")
+
+    if hits:
+        lines = [f"ผลการค้นหาเว็บสำหรับ '{query}':"]
+        for i, h in enumerate(hits[:4], 1):
+            lines.append(f"{i}. {h['title']} — {h['snippet']} ({h['url']})")
+        summary = "\n".join(lines)
+    else:
+        summary = f"ไม่พบผลค้นหาเว็บสำหรับ '{query}'" + (f" ({' | '.join(notes)})" if notes else "")
+
+    return AgentResult(
+        agent="Web Search & Tools Agent",
+        ok=bool(hits),
+        summary=redact_secrets(summary),
+        data={"query": query, "hits": hits},
         tools_used=tools,
         duration_ms=int((time.perf_counter() - t0) * 1000),
     )

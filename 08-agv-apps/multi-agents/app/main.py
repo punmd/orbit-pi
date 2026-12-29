@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from app.config import HubConfig
 from app.docker_client import get_container_logs, list_containers, restart_container
+from app.memory_store import get_memory_store
 from app.orchestrator import (
     clear_memory,
     get_provider_status,
@@ -50,7 +51,7 @@ async def _lifespan(_app: FastAPI):
         await close_http_client()
 
 
-app = FastAPI(title="OrbitPi Mission Control & AI Engine Pro", version="4.1.0", lifespan=_lifespan)
+app = FastAPI(title="OrbitPi Mission Control & AI Engine Pro", version="4.2.0", lifespan=_lifespan)
 
 
 @app.middleware("http")
@@ -121,6 +122,16 @@ class ChatRequest(BaseModel):
 class TelegramSendRequest(BaseModel):
     text: str = Field(min_length=1, max_length=3900)
     title: Optional[str] = None
+
+
+class MemoryCreateRequest(BaseModel):
+    content: str = Field(min_length=2, max_length=1000)
+    category: str = Field(default="general", max_length=40)
+    tags: str = Field(default="", max_length=200)
+
+
+class TraceRateRequest(BaseModel):
+    rating: int = Field(ge=-1, le=1)
 
 
 def _read_net_kbps() -> Dict[str, float]:
@@ -263,9 +274,12 @@ def health():
     cfg = HubConfig()
     return {
         "status": "ok",
-        "version": "4.1.0",
-        "ai_enabled": bool(cfg.nvidia_api_key or cfg.gemini_api_key or cfg.openrouter_api_key),
-        "model": cfg.nvidia_model if cfg.nvidia_api_key else (cfg.gemini_model if cfg.gemini_api_key else "fallback"),
+        "version": "4.2.0",
+        "ai_enabled": bool(cfg.local_llm_base_url or cfg.nvidia_api_key or cfg.gemini_api_key or cfg.openrouter_api_key),
+        "model": (
+            cfg.local_llm_model if cfg.local_llm_base_url
+            else (cfg.nvidia_model if cfg.nvidia_api_key else (cfg.gemini_model if cfg.gemini_api_key else "fallback"))
+        ),
         "agents": [
             "Coordinator Agent",
             "System & Docker Agent",
@@ -274,8 +288,55 @@ def health():
             "Market & Trading Agent",
             "Briefing & Trends Agent",
             "Media & Utility Agent",
+            "Web Search & Tools Agent",
         ],
     }
+
+
+@app.get("/api/memories")
+def api_list_memories(q: str = Query(default="", max_length=200), limit: int = Query(default=50, ge=1, le=200)):
+    store = get_memory_store(HubConfig().ai_memory_db)
+    items = store.search_memories(q, limit=limit) if q.strip() else store.list_memories(limit=limit)
+    return {"items": items, "count": len(items)}
+
+
+@app.post("/api/memories")
+def api_create_memory(req: MemoryCreateRequest, request: Request, x_api_key: Optional[str] = Header(default=None)):
+    _enforce_api_key(x_api_key)
+    ip = _enforce_rate_limit(ACTION_LIMITER, request)
+    store = get_memory_store(HubConfig().ai_memory_db)
+    item = store.add_memory(req.content, category=req.category, tags=req.tags)
+    AUDIT_LOG.record("memory.add", target=str(item["id"]), ok=True, client_ip=ip, detail=item["category"])
+    return item
+
+
+@app.delete("/api/memories/{memory_id}")
+def api_delete_memory(memory_id: int, request: Request, x_api_key: Optional[str] = Header(default=None)):
+    _enforce_api_key(x_api_key)
+    ip = _enforce_rate_limit(ACTION_LIMITER, request)
+    store = get_memory_store(HubConfig().ai_memory_db)
+    ok = store.delete_memory(memory_id)
+    AUDIT_LOG.record("memory.delete", target=str(memory_id), ok=ok, client_ip=ip)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return {"deleted": True, "id": memory_id}
+
+
+@app.post("/api/traces/{trace_id}/rate")
+def api_rate_trace(trace_id: int, req: TraceRateRequest, request: Request, x_api_key: Optional[str] = Header(default=None)):
+    _enforce_api_key(x_api_key)
+    _enforce_rate_limit(ACTION_LIMITER, request)
+    store = get_memory_store(HubConfig().ai_memory_db)
+    ok = store.rate_trace(trace_id, req.rating)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Trace not found")
+    return {"ok": True, "trace_id": trace_id, "rating": req.rating}
+
+
+@app.get("/api/analytics")
+def api_analytics():
+    store = get_memory_store(HubConfig().ai_memory_db)
+    return store.get_analytics_summary()
 
 
 @app.get("/api/audit")

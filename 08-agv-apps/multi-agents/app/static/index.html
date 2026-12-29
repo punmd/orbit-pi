@@ -997,8 +997,8 @@
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></svg>
             </span>
             <div style="min-width:0;">
-              <div style="font-size:13.5px;font-weight:600;color:var(--fg);">สั่งงาน AI Multi-Agents (6 Agents)</div>
-              <div style="font-size:11px;color:var(--fg2);">DevOps • News • Trading • POS • Media • Ops</div>
+              <div style="font-size:13.5px;font-weight:600;color:var(--fg);">สั่งงาน AI Multi-Agents (7 Agents + Memory)</div>
+              <div style="font-size:11px;color:var(--fg2);">DevOps • News • Trading • POS • Media • Web Search</div>
             </div>
           </div>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg>
@@ -1072,8 +1072,9 @@
           <button type="button" class="pill-btn primary" style="min-height:28px; padding:3px 10px; font-size:11.5px;" onclick="createNewThread()">+ แชตใหม่</button>
         </div>
         <div id="threadList" class="thread-list"></div>
+        <button type="button" class="pill-btn" style="width:100%; justify-content:center; min-height:32px; font-size:11.5px;" onclick="openMemoryModal('memory')">🧠 ความจำ &amp; สถิติ AI</button>
         <div style="font-size:10.5px; color:var(--muted); padding-top:6px; border-top:1px solid var(--glass-border);">
-          เก็บประวัติในเบราว์เซอร์ (ไม่เขียน microSD)
+          ความจำระยะยาว: SQLite FTS5 (WAL)
         </div>
       </aside>
 
@@ -1082,7 +1083,7 @@
         <div id="chatScroll" class="chat-scroll">
           <div id="heroSection" class="hero-studio">
             <div style="display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:99px; background:var(--accent-soft); color:var(--accent); font-size:11px; font-weight:600; margin-bottom:10px;">
-              ✦ 6 SPECIALIST AGENTS • LIVE SSE STREAMING
+              ✦ 7 SPECIALIST AGENTS • LONG-TERM MEMORY • LIVE SSE
             </div>
             <h2 class="serif" style="font-size:28px; font-weight:400;">OrbitPi AI Multi-Agents Studio</h2>
             <p style="font-size:13px; color:var(--fg2); margin-top:6px;">สั่งงานตรวจสอบทั้งบ้าน คุมเซิร์ฟเวอร์ หรือถามคำถามทั่วไปแบบเรียลไทม์</p>
@@ -1119,6 +1120,7 @@
                 <option value="">Auto Smart Chain (กำลังโหลด...)</option>
               </select>
               <button id="micBtn" type="button" class="pill-btn mic-btn" style="min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="toggleVoiceInput()" title="สั่งงานด้วยเสียงภาษาไทย">🎤</button>
+              <button type="button" class="pill-btn" style="min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="openMemoryModal('memory')" title="ความจำระยะยาวและสถิติ AI">🧠</button>
               <button type="button" class="pill-btn" style="min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="createNewThread()">+ ใหม่</button>
             </div>
             <button id="sendBtn" type="button" class="send-btn" style="flex-shrink:0;" onclick="handleSendOrStop()" aria-label="ส่งคำสั่ง">↑</button>
@@ -1148,6 +1150,34 @@
         </div>
       </div>
       <pre id="logContent" class="log-pre">กำลังโหลด log...</pre>
+    </div>
+  </div>
+
+  <!-- Long-Term Memory (SQLite FTS5) & AI Trace Analytics Modal -->
+  <div id="memModal" class="modal-bg" onclick="if(event.target===this) closeMemoryModal()">
+    <div class="glass modal-box" style="max-width:680px; gap:12px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:6px;">
+          <button id="tabBtnMem" type="button" class="pill-btn primary" style="min-height:30px; padding:4px 12px; font-size:12px;" onclick="switchMemTab('memory')">🧠 ความจำระยะยาว (FTS5)</button>
+          <button id="tabBtnAna" type="button" class="pill-btn" style="min-height:30px; padding:4px 12px; font-size:12px;" onclick="switchMemTab('analytics')">📊 สถิติ &amp; Feedback AI</button>
+        </div>
+        <button type="button" class="pill-btn" style="min-height:28px; padding:3px 10px; font-size:11px;" onclick="closeMemoryModal()">ปิด</button>
+      </div>
+
+      <div id="paneMem" style="display:flex; flex-direction:column; gap:10px;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <input id="memNewInput" class="modal-input" style="flex:1; min-width:200px; padding:8px 12px; font-size:12.5px;" type="text" placeholder="เพิ่มความจำใหม่ เช่น 'ชอบรายงานข่าวสั้น 3 ข้อ' หรือ 'เวลาเปิดร้าน 08:00'..." />
+          <button type="button" class="pill-btn primary" style="min-height:36px; padding:4px 14px; font-size:12px;" onclick="addMemoryFromModal()">+ บันทึก</button>
+        </div>
+        <input id="memSearchInput" class="modal-input" style="padding:7px 12px; font-size:12px;" type="text" placeholder="ค้นหาความจำ (BM25 / ภาษาไทย)..." oninput="loadMemoriesList(this.value)" />
+        <div id="memList" style="display:flex; flex-direction:column; gap:6px; max-height:300px; overflow-y:auto;"></div>
+      </div>
+
+      <div id="paneAna" style="display:none; flex-direction:column; gap:10px;">
+        <div id="anaSummary" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px;"></div>
+        <div style="font-size:11.5px; font-weight:600; color:var(--fg2);">ประสิทธิภาพแยกตาม Provider</div>
+        <div id="anaProviders" style="display:flex; flex-direction:column; gap:6px; max-height:220px; overflow-y:auto;"></div>
+      </div>
     </div>
   </div>
 
@@ -1685,6 +1715,7 @@
       { label: '✈️ ส่งรายงานสุขภาพ Pi 4 เข้า Telegram', tag: 'Action', run: () => sendHealthToTelegram() },
       { label: '🎨 สลับธีม (Liquid Glass / Obsidian / Nordic)', tag: 'UI', run: () => cycleSkin() },
       { label: '✨ เปิด AI Multi-Agents Studio (แชตใหม่)', tag: 'AI', run: () => { switchTab('chat'); createNewThread(); } },
+      { label: '🧠 จัดการความจำระยะยาว & สถิติ AI', tag: 'Memory', run: () => openMemoryModal('memory') },
     ];
 
     function openCmdPalette() {
@@ -1725,7 +1756,7 @@
     });
     window.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); }
-      if (e.key === 'Escape') { closeCmdPalette(); closeLogModal(); }
+      if (e.key === 'Escape') { closeCmdPalette(); closeLogModal(); closeMemoryModal(); }
     });
 
     /* ===== SAFE RICH MARKDOWN RENDERER (Zero External Deps) ===== */
@@ -1897,6 +1928,7 @@
             <div class="msg-foot">
               <span class="mono">${escHtml(m.mode || 'OrbitPi AI')}${m.total_ms ? ` • ${(m.total_ms / 1000).toFixed(1)}s` : ''}</span>
               <div class="msg-actions">
+                ${m.trace_id ? `<button type="button" class="act-btn" style="${m.rating === 1 ? 'color:var(--green);border-color:var(--green);' : ''}" onclick="rateMsg(${idx}, 1)" title="คำตอบดี">👍</button><button type="button" class="act-btn" style="${m.rating === -1 ? 'color:var(--red);border-color:var(--red);' : ''}" onclick="rateMsg(${idx}, -1)" title="ต้องปรับปรุง">👎</button>` : ''}
                 <button type="button" class="act-btn" onclick="copyMsg(${idx})">📋 คัดลอก</button>
                 <button type="button" class="act-btn" onclick="sendMsgToTelegram(${idx})">✈️ Telegram</button>
                 <button type="button" class="act-btn" onclick="regenerateMsg(${idx})">🔄 ถามซ้ำ</button>
@@ -1946,6 +1978,108 @@
       if (!th) return;
       const prevUser = th.messages.slice(0, idx).reverse().find(m => m.role === 'user');
       if (prevUser) runMission(prevUser.content);
+    }
+
+    async function rateMsg(idx, rating) {
+      const th = getActiveThread();
+      const m = th?.messages[idx];
+      if (!m || !m.trace_id) return;
+      const nextRating = m.rating === rating ? 0 : rating;
+      try {
+        const r = await fetch(`/api/traces/${m.trace_id}/rate`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rating: nextRating })
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        m.rating = nextRating;
+        saveThreadsStore();
+        renderActiveThread();
+        showToast(nextRating === 1 ? 'บันทึก Feedback 👍 แล้ว' : (nextRating === -1 ? 'บันทึก Feedback 👎 แล้ว' : 'ยกเลิกการให้คะแนนแล้ว'));
+      } catch (e) { showToast('บันทึก Feedback ไม่สำเร็จ: ' + e.message); }
+    }
+
+    /* ===== LONG-TERM MEMORY & AI ANALYTICS MODAL ===== */
+    function openMemoryModal(tab = 'memory') {
+      document.getElementById('memModal').classList.add('open');
+      switchMemTab(tab);
+    }
+    function closeMemoryModal() { document.getElementById('memModal')?.classList.remove('open'); }
+    function switchMemTab(tab) {
+      const isMem = tab === 'memory';
+      document.getElementById('paneMem').style.display = isMem ? 'flex' : 'none';
+      document.getElementById('paneAna').style.display = isMem ? 'none' : 'flex';
+      document.getElementById('tabBtnMem').classList.toggle('primary', isMem);
+      document.getElementById('tabBtnAna').classList.toggle('primary', !isMem);
+      if (isMem) loadMemoriesList(document.getElementById('memSearchInput')?.value || '');
+      else loadAnalyticsModal();
+    }
+    async function loadMemoriesList(q = '') {
+      const box = document.getElementById('memList');
+      try {
+        const url = q.trim() ? `/api/memories?q=${encodeURIComponent(q.trim())}` : '/api/memories?limit=50';
+        const d = await (await fetch(url)).json();
+        const items = d.items || [];
+        if (!items.length) {
+          box.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:12px;text-align:center;">ยังไม่มีความจำระยะยาว — พิมพ์ "จำไว้ว่า ..." ในแชต หรือเพิ่มด้านบนได้เลยครับ</div>';
+          return;
+        }
+        box.innerHTML = items.map(it => `
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:10px;background:var(--glass-chip);border:1px solid var(--glass-border);">
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:12.5px;line-height:1.45;word-break:break-word;">${escHtml(it.content)}</div>
+              <div class="mono" style="font-size:10.5px;color:var(--muted);margin-top:3px;">#${it.id} • ${escHtml(it.category)} • ${escHtml(it.created_at)}</div>
+            </div>
+            <button type="button" class="act-btn" style="flex-shrink:0;" onclick="deleteMemoryItem(${it.id})" title="ลบความจำนี้">🗑️</button>
+          </div>
+        `).join('');
+      } catch (e) { box.innerHTML = `<div style="font-size:12px;color:var(--red);">โหลดไม่สำเร็จ: ${escHtml(e.message)}</div>`; }
+    }
+    async function addMemoryFromModal() {
+      const inp = document.getElementById('memNewInput');
+      const content = (inp.value || '').trim();
+      if (content.length < 2) { showToast('กรุณาพิมพ์ข้อความอย่างน้อย 2 ตัวอักษร'); return; }
+      try {
+        const r = await fetch('/api/memories', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content, category: 'user_note', tags: 'manual' })
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        inp.value = '';
+        showToast('บันทึกความจำระยะยาวแล้ว');
+        loadMemoriesList('');
+      } catch (e) { showToast('บันทึกไม่สำเร็จ: ' + e.message); }
+    }
+    async function deleteMemoryItem(id) {
+      try {
+        const r = await fetch(`/api/memories/${id}`, { method: 'DELETE' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        showToast('ลบความจำแล้ว');
+        loadMemoriesList(document.getElementById('memSearchInput')?.value || '');
+      } catch (e) { showToast('ลบไม่สำเร็จ: ' + e.message); }
+    }
+    async function loadAnalyticsModal() {
+      try {
+        const d = await (await fetch('/api/analytics')).json();
+        const appr = d.approval_pct != null ? `${d.approval_pct}%` : '—';
+        document.getElementById('anaSummary').innerHTML = [
+          { k: 'คำสั่งทั้งหมด', v: `${d.total_turns} รอบ` },
+          { k: 'ความเร็วเฉลี่ย', v: `${(Number(d.avg_ms || 0) / 1000).toFixed(2)}s` },
+          { k: 'ความพึงพอใจ', v: `${appr} (👍${d.thumbs_up}/👎${d.thumbs_down})` },
+          { k: 'ความจำที่เก็บ', v: `${d.memory_count} รายการ` },
+        ].map(c => `<div style="padding:10px;border-radius:10px;background:var(--glass-chip);border:1px solid var(--glass-border);">
+          <div style="font-size:10.5px;color:var(--muted);">${c.k}</div>
+          <div class="mono" style="font-size:13.5px;font-weight:600;margin-top:3px;">${c.v}</div>
+        </div>`).join('');
+        const provs = d.by_provider || [];
+        document.getElementById('anaProviders').innerHTML = provs.length
+          ? provs.map(p => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:9px;background:var(--glass-chip);border:1px solid var(--glass-border);font-size:12px;">
+              <span class="mono" style="font-weight:600;">${escHtml(String(p.provider || '').toUpperCase())}</span>
+              <span class="mono" style="font-size:11px;color:var(--fg2);">${p.turns} รอบ • เฉลี่ย ${Math.round(p.avg_ms || 0)}ms • 👍${p.up || 0} 👎${p.down || 0}</span>
+            </div>`).join('')
+          : '<div style="font-size:12px;color:var(--muted);">ยังไม่มีประวัติการใช้งาน AI</div>';
+      } catch (e) {
+        document.getElementById('anaProviders').innerHTML = `<div style="font-size:12px;color:var(--red);">โหลดสถิติไม่สำเร็จ: ${escHtml(e.message)}</div>`;
+      }
     }
 
     async function loadProviders() {
@@ -2009,6 +2143,7 @@
       let rawText = '';
       let modeLabel = 'OrbitPi AI';
       let totalMs = 0;
+      let traceId = null;
 
       activeAbortCtrl = new AbortController();
       btn.textContent = '■';
@@ -2060,6 +2195,7 @@
             } else if (ev === 'done') {
               modeLabel = payload.mode || modeLabel;
               totalMs = payload.total_ms || 0;
+              traceId = payload.trace_id || null;
               if (payload.delegated_agents?.length) traceList = payload.delegated_agents;
               if (payload.suggested_actions?.length) suggestedActions = payload.suggested_actions;
             }
@@ -2074,7 +2210,7 @@
         btn.classList.remove('stop');
       }
 
-      th.messages.push({ role: 'assistant', content: rawText || '(ไม่มีคำตอบ)', mode: modeLabel, total_ms: totalMs, trace: traceList, actions: suggestedActions });
+      th.messages.push({ role: 'assistant', content: rawText || '(ไม่มีคำตอบ)', mode: modeLabel, total_ms: totalMs, trace_id: traceId, rating: 0, trace: traceList, actions: suggestedActions });
       saveThreadsStore();
       renderActiveThread();
       loadProviders();

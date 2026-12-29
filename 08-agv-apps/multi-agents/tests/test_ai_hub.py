@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -9,8 +10,17 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from app.config import HubConfig
 from app.docker_client import find_container_in_text
-from app.orchestrator import ProviderCircuitBreaker, _build_messages, route_deterministic
+from app.memory_store import MemoryStore
+from app.orchestrator import (
+    ProviderCircuitBreaker,
+    _build_candidates,
+    _build_messages,
+    extract_memory_command,
+    get_provider_status,
+    route_deterministic,
+)
 from app.security import AuditTrail, SlidingWindowRateLimiter, redact_secrets
 
 
@@ -73,6 +83,56 @@ class TestOrchestratorAndRouter(unittest.TestCase):
         self.assertEqual(msgs[0]["role"], "system")
         self.assertIn("Prompt Injection", msgs[0]["content"])
         self.assertEqual(msgs[-1]["role"], "user")
+
+    def test_memory_command_and_web_routing(self):
+        self.assertEqual(extract_memory_command("จำไว้ว่า ร้านเปิด 08:00 น."), "ร้านเปิด 08:00 น.")
+        self.assertEqual(extract_memory_command("Remember that I prefer concise bullets"), "I prefer concise bullets")
+        self.assertIsNone(extract_memory_command("วันนี้ยอดขายเท่าไหร่"))
+        self.assertIn("web", route_deterministic("ค้นเว็บ ราคาทองโลกวันนี้"))
+
+    def test_local_gpu_provider_in_candidates_and_status(self):
+        cfg = HubConfig(
+            nvidia_api_key="nvapi-test1234567890",
+            local_llm_base_url="http://100.64.0.10:11434/v1",
+            local_llm_model="qwen2.5:14b",
+        )
+        cands = _build_candidates(cfg, None)
+        self.assertEqual(cands[0], ("local", "qwen2.5:14b"))
+        st = get_provider_status(cfg)
+        self.assertTrue(st["providers"]["local"]["configured"])
+        self.assertTrue(any(o["provider"] == "local" for o in st["options"]))
+
+
+class TestMemoryStoreAndAnalytics(unittest.TestCase):
+    def test_fts5_memory_add_search_redact_delete(self):
+        with tempfile.TemporaryDirectory() as td:
+            store = MemoryStore(Path(td) / "mem.sqlite")
+            m1 = store.add_memory("เวลาเปิดร้านกาแฟ 08:00 น. และ token=secret12345678", category="shop", tags="pos")
+            self.assertNotIn("secret12345678", m1["content"])
+            self.assertIn("[REDACTED]", m1["content"])
+
+            store.add_memory("Prefer Ollama qwen2.5 on Tailscale RTX PC", category="ai", tags="gpu")
+            hits_en = store.search_memories("Ollama Tailscale", limit=3)
+            self.assertTrue(any("Ollama" in h["content"] for h in hits_en))
+            hits_th = store.search_memories("ร้านกาแฟเปิดกี่โมง", limit=3)
+            self.assertTrue(any("08:00" in h["content"] for h in hits_th))
+
+            self.assertTrue(store.delete_memory(m1["id"]))
+            self.assertEqual(len(store.list_memories()), 1)
+
+    def test_trace_recording_rating_and_analytics(self):
+        with tempfile.TemporaryDirectory() as td:
+            store = MemoryStore(Path(td) / "traces.sqlite")
+            t1 = store.record_trace("nvidia", "nemotron", ["System & Docker Agent"], 850, "เช็กเครื่อง")
+            t2 = store.record_trace("gemini", "gemini-3.5-flash", [], 420, "สวัสดี")
+            self.assertTrue(store.rate_trace(t1, 1))
+            self.assertTrue(store.rate_trace(t2, -1))
+            summary = store.get_analytics_summary()
+            self.assertEqual(summary["total_turns"], 2)
+            self.assertEqual(summary["thumbs_up"], 1)
+            self.assertEqual(summary["thumbs_down"], 1)
+            self.assertEqual(summary["approval_pct"], 50.0)
+            self.assertEqual(len(summary["by_provider"]), 2)
 
 
 if __name__ == "__main__":
