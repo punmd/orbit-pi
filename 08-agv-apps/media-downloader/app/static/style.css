@@ -120,8 +120,63 @@ html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
 }
-html.in-frame #theme-toggle-btn {
+html.in-frame #theme-toggle-btn,
+html.in-frame #skin-cycle-btn {
   display: none !important;
+}
+
+/* Unified OrbitPi Shell Surfaces when embedded inside OrbitPi (:8090) */
+html.in-frame[data-orbit-skin="obsidian"],
+html.in-frame.dark[data-orbit-skin="obsidian"] {
+  --tesla-bg: #090B10;
+  --mesh-1: rgba(56, 189, 248, 0.12);
+  --mesh-2: rgba(99, 102, 241, 0.10);
+  --mesh-3: transparent;
+  --mesh-4: transparent;
+  --tesla-surface: #131722;
+  --tesla-surface-alt: rgba(255, 255, 255, 0.055);
+  --tesla-surface-hover: rgba(255, 255, 255, 0.11);
+  --tesla-glass: linear-gradient(180deg, rgba(20, 24, 33, 0.94) 0%, rgba(15, 18, 26, 0.94) 100%);
+  --tesla-border: rgba(255, 255, 255, 0.10);
+  --tesla-border-strong: rgba(56, 189, 248, 0.35);
+  --tesla-text: #F1F5F9;
+  --tesla-text-secondary: #CBD5E1;
+  --tesla-text-muted: #64748B;
+  --tesla-accent: #38BDF8;
+  --tesla-accent-hover: #0EA5E9;
+  --tesla-ring: #38BDF8;
+}
+html.in-frame[data-orbit-skin="glass"],
+html.in-frame.dark[data-orbit-skin="glass"] {
+  --tesla-bg: #161615;
+  --tesla-surface: rgba(255, 255, 255, 0.07);
+  --tesla-surface-alt: rgba(255, 255, 255, 0.05);
+  --tesla-surface-hover: rgba(255, 255, 255, 0.13);
+  --tesla-glass: linear-gradient(135deg, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.04) 100%);
+  --tesla-border: rgba(255, 255, 255, 0.14);
+  --tesla-text: #F5F3EE;
+  --tesla-text-secondary: #C4C1B8;
+  --tesla-text-muted: #939087;
+  --tesla-accent: #38BDF8;
+  --tesla-accent-hover: #0EA5E9;
+}
+html.in-frame[data-orbit-skin="nordic"] {
+  --tesla-bg: #F4F1EA;
+  --tesla-surface: #FFFFFF;
+  --tesla-surface-alt: rgba(20, 20, 19, 0.045);
+  --tesla-surface-hover: rgba(20, 20, 19, 0.08);
+  --tesla-glass: linear-gradient(135deg, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0.62) 100%);
+  --tesla-border: rgba(20, 20, 19, 0.10);
+  --tesla-text: #141413;
+  --tesla-text-secondary: #4D4B46;
+  --tesla-text-muted: #78756E;
+  --tesla-accent: #0284C7;
+  --tesla-accent-hover: #0369A1;
+}
+@media (max-width: 640px) {
+  html.in-frame .orbit-brand-block h1,
+  html.in-frame .orbit-brand-block > div:first-child { display: none !important; }
+  html.in-frame header.tesla-glass-bar > div { padding-top: 6px !important; padding-bottom: 6px !important; }
 }
 
 body.tesla-body {

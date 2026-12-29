@@ -1,8 +1,16 @@
 <!DOCTYPE html>
-<html lang="th" data-theme="dark" data-skin="glass">
+<html lang="th" data-theme="dark" data-skin="obsidian">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090B10" id="metaThemeColor" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="OrbitPi" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
   <title>OrbitPi — Mission Control &amp; AI Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -514,41 +522,173 @@
       overflow: auto; max-height: 58vh; white-space: pre-wrap; word-break: break-word; color: var(--fg2);
     }
 
-    /* Toast & Mobile Drawer */
-    .toast { position: fixed; bottom: 20px; right: 20px; z-index: 200; padding: 10px 15px; border-radius: 14px; font-size: 12.5px; display: none; color: var(--fg); font-weight: 500; }
+    /* Toast & Mobile Drawer + Stitch Hybrid Mobile Shell (Option A Dock + Option C Radial) */
+    .toast { position: fixed; bottom: 20px; right: 20px; z-index: 220; padding: 10px 15px; border-radius: 14px; font-size: 12.5px; display: none; color: var(--fg); font-weight: 500; }
     [data-skin="nordic"] .toast { background: rgba(255,255,255,0.95); border-color: rgba(20,20,19,0.14); color: #141413; }
     [data-skin="nordic"] .alert-strip { background: rgba(22,121,74,0.12); border-color: rgba(22,121,74,0.28); color: #141413; }
     [data-skin="nordic"] .alert-strip.warn { background: rgba(180,83,9,0.12); border-color: rgba(180,83,9,0.32); color: #141413; }
     [data-skin="nordic"] .alert-strip.danger { background: rgba(184,66,58,0.12); border-color: rgba(184,66,58,0.34); color: #141413; }
     .toast.show { display: block; }
-    .mobile-menu-btn, .close-menu-btn { display: none; }
+    .mobile-menu-btn, .close-menu-btn, .mobile-only, .mobile-dock, .apps-sheet-bg { display: none; }
     .sidebar-backdrop { display: none; position: fixed; inset: 0; z-index: 140; background: rgba(0,0,0,0.52); backdrop-filter: blur(6px); }
     .sidebar-backdrop.open { display: block; }
 
+    /* Unified 2x2 Daily Apps Mobile Suite + AI Quick Card (Option A) */
+    .mobile-suite-wrap { grid-column: span 12; display: none; flex-direction: column; gap: 10px; }
+    .suite-kicker-row { display: flex; align-items: center; justify-content: space-between; padding: 0 2px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.07em; color: var(--muted); text-transform: uppercase; }
+    .suite-grid-2x2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .suite-card {
+      min-height: 116px; padding: 13px; border-radius: 18px;
+      background: var(--glass-bg); border: 1px solid var(--glass-border); box-shadow: var(--glass-spec), var(--glass-shadow);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+      text-align: left; color: var(--fg); cursor: pointer; font-family: inherit;
+      transition: transform 140ms ease, border-color 140ms ease;
+    }
+    .suite-card:active { transform: scale(0.98); }
+    .suite-card-top { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+    .suite-icon {
+      width: 36px; height: 36px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid var(--glass-border);
+    }
+    .suite-icon.cyan { background: rgba(56,189,248,0.14); color: #38BDF8; border-color: rgba(56,189,248,0.28); }
+    .suite-icon.emerald { background: rgba(52,211,153,0.14); color: var(--green); border-color: rgba(52,211,153,0.28); }
+    .suite-icon.amber { background: rgba(251,191,36,0.14); color: var(--amber); border-color: rgba(251,191,36,0.28); }
+    .suite-name { font-size: 13.5px; font-weight: 600; color: var(--fg); line-height: 1.25; }
+    .suite-meta { font-size: 11px; color: var(--fg2); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .suite-ai-banner {
+      width: 100%; min-height: 58px; padding: 12px 14px; border-radius: 18px;
+      background: var(--glass-bg); border: 1px solid var(--accent-border); box-shadow: var(--glass-spec), var(--glass-shadow);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      text-align: left; color: var(--fg); cursor: pointer; font-family: inherit;
+    }
+    .suite-ai-banner:active { transform: scale(0.99); }
+
     @media (max-width: 1100px) { .span-7, .span-5 { grid-column: span 12; } .span-4 { grid-column: span 6; } }
-    @media (max-width: 960px) { .thread-pane { display: none; } .thread-pane.mobile-open { display: flex; position: fixed; left: 10px; top: 68px; bottom: 10px; z-index: 155; width: 260px; } }
+    @media (max-width: 960px) { .thread-pane { display: none; } .thread-pane.mobile-open { display: flex; position: fixed; left: 10px; top: 58px; bottom: 74px; z-index: 155; width: 260px; } }
     @media (max-width: 860px) {
-      body { padding: 8px; }
-      body.embed-mode, body.chat-mode { padding: 6px; }
-      body.embed-mode .main, body.chat-mode .main { height: calc(100dvh - 12px); gap: 6px; }
-      .mobile-menu-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; }
+      /* True Edge-to-Edge Full-Screen Mobile PWA Shell */
+      body {
+        padding: 0;
+        gap: 0;
+        min-height: 100dvh;
+      }
+      .main {
+        width: 100%;
+        gap: 10px;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+      }
+      /* Ultra-Slim 48px Sticky Top Status Header (Option A) */
+      .topbar {
+        position: sticky; top: 0; z-index: 90;
+        min-height: 48px; padding: 6px 12px; gap: 8px;
+        border-radius: 0; border-left: none; border-right: none; border-top: none;
+        flex-wrap: nowrap;
+      }
+      .topbar-eyebrow, .cmd-trigger, #clockPill, .desktop-kpi-card { display: none !important; }
+      .topbar h1 { font-size: 16px !important; font-family: "IBM Plex Sans Thai", "Inter", sans-serif !important; font-weight: 600 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .mobile-only { display: inline-flex; }
+      .mobile-suite-wrap { display: flex; }
+
+      .bento { padding: 0 10px 10px; gap: 10px; }
+      .alert-strip { padding: 8px 12px; border-radius: 14px; font-size: 11.5px; }
+      .card-pad { padding: 14px; border-radius: 18px; gap: 10px; }
+
+      /* Option C 3 Radial Gauges Fitted Cleanly Across Mobile */
+      .gauges { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .gauges svg { width: 82px; height: 82px; }
+      .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .tile { min-height: 82px; padding: 11px 12px; border-radius: 15px; }
+      .tile-name { font-size: 12.5px; }
+      .tile-sub { font-size: 10.5px; }
+
+      /* Zero-Chrome Full-Bleed Embedded App Mode on Mobile */
+      body.embed-mode { height: 100dvh; overflow: hidden; }
+      body.embed-mode .main {
+        height: 100dvh; gap: 0;
+        padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+      }
+      body.embed-mode .topbar { display: none !important; }
+      body.embed-mode .embed-wrap { gap: 0; }
+      body.embed-mode .embed-bar {
+        min-height: 42px; padding: 4px 10px; gap: 6px;
+        border-radius: 0; border-left: none; border-right: none; border-top: none;
+        flex-wrap: nowrap;
+      }
+      body.embed-mode .embed-frame {
+        border: none; border-radius: 0; box-shadow: none; width: 100%; height: 100%;
+      }
+
+      /* Full-Screen AI Chat Mode on Mobile */
+      body.chat-mode { height: 100dvh; overflow: hidden; }
+      body.chat-mode .main {
+        height: 100dvh; gap: 4px;
+        padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+      }
+      body.chat-mode .chat-studio { padding: 0 8px 4px; }
+      body.chat-mode .composer { border-radius: 16px; padding: 9px 11px; }
+
+      .mobile-menu-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 10px; }
       .close-menu-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--glass-border); background: var(--glass-chip); color: var(--fg); cursor: pointer; }
       .sidebar {
-        position: fixed; top: 8px; left: 8px; bottom: 8px; width: min(286px, 84vw); z-index: 150;
-        transform: translateX(calc(-100% - 24px)); transition: transform 220ms cubic-bezier(0.22,1,0.36,1);
+        position: fixed; top: 0; left: 0; bottom: 0; width: min(286px, 84vw); z-index: 170;
+        border-radius: 0 22px 22px 0;
+        padding-top: calc(14px + env(safe-area-inset-top, 0px));
+        padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+        transform: translateX(-105%); transition: transform 220ms cubic-bezier(0.22,1,0.36,1);
       }
       .sidebar.open { transform: translateX(0); }
       .span-4 { grid-column: span 12; }
+      .toast { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); right: 12px; left: 12px; text-align: center; }
+
+      /* Option A Persistent 5-Tab Bottom Navigation Dock */
+      .mobile-dock {
+        display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 130;
+        background: var(--glass-sidebar);
+        backdrop-filter: blur(26px) saturate(180%); -webkit-backdrop-filter: blur(26px) saturate(180%);
+        border-top: 1px solid var(--glass-border);
+        padding: 4px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+      }
+      .mobile-dock-grid { display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; }
+      .dock-tab {
+        min-height: 46px; border: none; background: transparent; color: var(--muted);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        font-family: inherit; font-size: 10px; font-weight: 500; cursor: pointer;
+        border-radius: 12px; transition: color 140ms ease, background 140ms ease;
+      }
+      .dock-tab.active { color: var(--accent); font-weight: 600; }
+      .dock-tab:active { background: var(--glass-chip); }
+
+      /* Slide-Up Daily Apps & Infra Switcher Sheet */
+      .apps-sheet-bg {
+        position: fixed; inset: 0; z-index: 165; background: rgba(0,0,0,0.56); backdrop-filter: blur(6px);
+        align-items: flex-end; justify-content: center;
+      }
+      .apps-sheet-bg.open { display: flex; }
+      .apps-sheet {
+        width: 100%; max-height: 78dvh; overflow-y: auto;
+        border-radius: 22px 22px 0 0; border-bottom: none;
+        padding: 14px 14px calc(74px + env(safe-area-inset-bottom, 0px));
+        display: flex; flex-direction: column; gap: 12px;
+      }
+      .sheet-handle { width: 38px; height: 4px; border-radius: 99px; background: var(--glass-border); margin: 0 auto 2px; }
+      .sheet-apps-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .sheet-app-btn {
+        min-height: 52px; padding: 9px 11px; border-radius: 14px;
+        background: var(--glass-chip); border: 1px solid var(--glass-border);
+        color: var(--fg); font-family: inherit; font-size: 12.5px; font-weight: 600;
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        text-align: left; cursor: pointer;
+      }
+      .sheet-app-btn.active { border-color: var(--accent); background: var(--accent-soft); }
     }
     @media (max-width: 640px) {
-      .topbar { padding: 9px 11px; gap: 7px; }
-      .topbar h1 { font-size: 16.5px !important; }
-      .cmd-trigger { min-width: 0; width: 100%; flex-basis: 100%; order: 3; }
-      .kbd, #embedUrlTag { display: none; }
-      .gauges svg { width: 84px; height: 84px; }
+      #embedUrlTag { display: none; }
       .spark-box { flex-direction: column; align-items: flex-start; }
       .spark-box svg { width: 100%; }
-      .tiles, .mission-grid { grid-template-columns: 1fr; }
+      .mission-grid { grid-template-columns: 1fr; }
+      #modelSelect { max-width: 146px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 30px; }
+      .composer-bar { flex-wrap: nowrap !important; }
     }
   </style>
 </head>
@@ -622,7 +762,7 @@
         </button>
         <div style="min-width:0;">
           <div class="topbar-eyebrow" style="font-size:10px; color:var(--accent); font-weight:600; letter-spacing:0.07em;">ORBITPI MISSION CONTROL • PRO v4</div>
-          <h1 id="pageTitle" class="serif" style="font-size:20px; font-weight:500;">ศูนย์ควบคุม OrbitPi</h1>
+          <h1 id="pageTitle" class="serif" style="font-size:20px; font-weight:500;">OrbitPi</h1>
         </div>
       </div>
 
@@ -631,9 +771,10 @@
         <span class="mono kbd">Ctrl K</span>
       </button>
 
-      <div style="display:flex; align-items:center; gap:7px;">
+      <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+        <span id="mobPwrChip" class="mini-chip mono mobile-only" style="color:var(--green); font-size:10.5px; padding:3px 8px;">⚡ 5.1V</span>
         <span id="clockPill" class="pill-btn mono" style="cursor:default;">--:-- น.</span>
-        <button id="skinBtn" type="button" class="pill-btn" onclick="cycleSkin()">Liquid Glass</button>
+        <button id="skinBtn" type="button" class="pill-btn" style="min-height:32px; padding:4px 10px; font-size:11.5px;" onclick="cycleSkin()">Obsidian Pro</button>
       </div>
     </header>
 
@@ -736,8 +877,82 @@
         </div>
       </section>
 
-      <!-- Bottom KPI Row -->
-      <section class="glass kpi-card span-4" onclick="openEmbed('Self-Hosted POS', 8060, '/')">
+      <!-- Option A Mobile 2x2 Unified Daily Apps Suite + AI Banner -->
+      <section class="mobile-suite-wrap" aria-label="แอปประจำวันแบบรวมศูนย์">
+        <div class="suite-kicker-row">
+          <span>DAILY APPS • UNIFIED SUITE</span>
+          <span id="mobSuiteCount" class="mono" style="color:var(--accent);">4 Active</span>
+        </div>
+        <div class="suite-grid-2x2">
+          <button type="button" class="suite-card" onclick="openEmbed('Morning Briefing', 8080, '/')">
+            <div class="suite-card-top">
+              <span class="suite-icon cyan">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+              </span>
+              <span id="mobDotBrief" class="dot" style="background:var(--accent);box-shadow:0 0 7px var(--accent);"></span>
+            </div>
+            <div>
+              <div class="suite-name">Morning Briefing</div>
+              <div id="mobBriefSub" class="suite-meta">สรุปข่าวเช้า &amp; เสียงผู้ประกาศ AI</div>
+            </div>
+          </button>
+
+          <button type="button" class="suite-card" onclick="openEmbed('Media Downloader', 8088, '/')">
+            <div class="suite-card-top">
+              <span class="suite-icon cyan">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </span>
+              <span id="mobDotMedia" class="dot" style="background:var(--accent);box-shadow:0 0 7px var(--accent);"></span>
+            </div>
+            <div>
+              <div class="suite-name">Media Downloader</div>
+              <div id="mobMediaSub" class="suite-meta">โหลดวิดีโอ/เพลง/ไฟล์ครบวงจร</div>
+            </div>
+          </button>
+
+          <button type="button" class="suite-card" onclick="openEmbed('Self-Hosted POS', 8060, '/')">
+            <div class="suite-card-top">
+              <span class="suite-icon emerald">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+              </span>
+              <span id="mobDotPos" class="dot"></span>
+            </div>
+            <div>
+              <div class="suite-name">Self-Hosted POS</div>
+              <div id="mobPosSub" class="suite-meta mono" style="color:var(--green);">฿0.00 • 0 บิลวันนี้</div>
+            </div>
+          </button>
+
+          <button type="button" class="suite-card" onclick="openEmbed('Gold Trading Bot', 8070, '/')">
+            <div class="suite-card-top">
+              <span class="suite-icon amber">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+              </span>
+              <span id="mobDotBot" class="dot warn"></span>
+            </div>
+            <div>
+              <div class="suite-name">Gold Trading Bot</div>
+              <div id="mobBotSub" class="suite-meta mono" style="color:var(--amber);">XAUUSD • พร้อมสแกน</div>
+            </div>
+          </button>
+        </div>
+
+        <button type="button" class="suite-ai-banner" onclick="switchTab('chat')">
+          <div style="display:flex;align-items:center;gap:11px;min-width:0;">
+            <span class="suite-icon cyan" style="width:38px;height:38px;flex-shrink:0;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></svg>
+            </span>
+            <div style="min-width:0;">
+              <div style="font-size:13.5px;font-weight:600;color:var(--fg);">สั่งงาน AI Multi-Agents (6 Agents)</div>
+              <div style="font-size:11px;color:var(--fg2);">DevOps • News • Trading • POS • Media • Ops</div>
+            </div>
+          </div>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </section>
+
+      <!-- Bottom KPI Row (Desktop) -->
+      <section class="glass kpi-card desktop-kpi-card span-4" onclick="openEmbed('Self-Hosted POS', 8060, '/')">
         <div class="card-head">
           <span class="card-title"><span id="dotPos" class="dot"></span> Self-Hosted POS</span>
           <span id="latPos" class="mono lat-pill">-- ms</span>
@@ -746,7 +961,7 @@
         <div id="posDesc" class="kpi-foot">กำลังตรวจสอบยอดขายวันนี้...</div>
       </section>
 
-      <section class="glass kpi-card span-4" onclick="openEmbed('Gold Trading Bot', 8070, '/')">
+      <section class="glass kpi-card desktop-kpi-card span-4" onclick="openEmbed('Gold Trading Bot', 8070, '/')">
         <div class="card-head">
           <span class="card-title"><span id="dotBot" class="dot"></span> 24/7 Gold Bot</span>
           <span id="latBot" class="mono lat-pill">-- ms</span>
@@ -755,7 +970,7 @@
         <div id="botDesc" class="kpi-foot">กำลังตรวจสอบสถานะบอตเทรดทอง...</div>
       </section>
 
-      <section class="glass kpi-card span-4" onclick="openEmbed('Morning Briefing', 8080, '/')">
+      <section class="glass kpi-card desktop-kpi-card span-4" onclick="openEmbed('Morning Briefing', 8080, '/')">
         <div class="card-head">
           <span class="card-title" style="color:var(--accent);">Morning Briefing • AI</span>
           <span id="latBrief" class="mono lat-pill">-- ms</span>
@@ -765,7 +980,7 @@
       </section>
 
       <!-- Docker Container Health Matrix -->
-      <section class="glass card-pad span-12">
+      <section id="dockerSection" class="glass card-pad span-12">
         <div class="card-head">
           <span class="card-title">Docker Container Health Matrix</span>
           <div style="display:flex; align-items:center; gap:8px;">
@@ -780,14 +995,15 @@
     <!-- VIEW 2: EMBEDDED MODULE -->
     <section id="viewEmbed" class="embed-wrap">
       <div class="glass embed-bar">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <button type="button" class="pill-btn" style="min-height:30px; padding:4px 11px;" onclick="switchTab('home')">← กลับ Control Center</button>
-          <strong id="embedTitle" style="font-size:13.5px;">Module</strong>
+        <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+          <button type="button" class="pill-btn" style="min-height:30px; padding:4px 10px; font-size:11.5px;" onclick="switchTab('home')">← หน้าหลัก</button>
+          <span id="embedDot" class="dot"></span>
+          <strong id="embedTitle" style="font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Module</strong>
           <span id="embedUrlTag" class="mono" style="font-size:11px; color:var(--muted);"></span>
         </div>
-        <div style="display:flex; align-items:center; gap:7px;">
-          <button type="button" class="pill-btn" style="min-height:30px; padding:4px 11px;" onclick="reloadEmbed()">รีเฟรช</button>
-          <a id="embedExtLink" class="pill-btn primary" style="min-height:30px; padding:4px 11px;" target="_blank" rel="noopener">แท็บใหม่ ↗</a>
+        <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+          <button type="button" class="pill-btn" style="min-height:30px; padding:4px 9px; font-size:11.5px;" onclick="reloadEmbed()" title="รีเฟรช">↻</button>
+          <a id="embedExtLink" class="pill-btn primary" style="min-height:30px; padding:4px 10px; font-size:11.5px;" target="_blank" rel="noopener">↗</a>
         </div>
       </div>
       <iframe id="embedFrame" class="embed-frame" title="OrbitPi Module Viewer"></iframe>
@@ -841,16 +1057,16 @@
 
         <div class="glass composer">
           <textarea id="inputBox" rows="2" placeholder="พิมพ์คำสั่ง หรือกด 🎤 พูดภาษาไทยได้เลย (Enter ส่ง • Shift+Enter ขึ้นบรรทัดใหม่)"></textarea>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:8px; flex-wrap:wrap;">
-            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <div class="composer-bar" style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:6px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:5px; min-width:0; flex:1;">
               <select id="modelSelect" aria-label="เลือกโมเดล AI"
-                      style="background:var(--glass-chip); color:var(--fg); border:1px solid var(--glass-border); border-radius:999px; padding:5px 11px; font-size:11.5px; font-family:inherit; outline:none; cursor:pointer; max-width:280px;">
+                      style="background:var(--glass-chip); color:var(--fg); border:1px solid var(--glass-border); border-radius:999px; padding:5px 10px; font-size:11.5px; font-family:inherit; outline:none; cursor:pointer; max-width:260px; min-width:0;">
                 <option value="">Auto Smart Chain (กำลังโหลด...)</option>
               </select>
-              <button id="micBtn" type="button" class="pill-btn mic-btn" style="min-height:30px; padding:4px 10px; font-size:11.5px;" onclick="toggleVoiceInput()" title="สั่งงานด้วยเสียงภาษาไทย">🎤 พูด</button>
-              <button type="button" class="pill-btn" style="min-height:30px; padding:4px 10px; font-size:11.5px;" onclick="createNewThread()">+ แชตใหม่</button>
+              <button id="micBtn" type="button" class="pill-btn mic-btn" style="min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="toggleVoiceInput()" title="สั่งงานด้วยเสียงภาษาไทย">🎤 พูด</button>
+              <button type="button" class="pill-btn" style="min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="createNewThread()">+ ใหม่</button>
             </div>
-            <button id="sendBtn" type="button" class="send-btn" onclick="handleSendOrStop()" aria-label="ส่งคำสั่ง">↑</button>
+            <button id="sendBtn" type="button" class="send-btn" style="flex-shrink:0;" onclick="handleSendOrStop()" aria-label="ส่งคำสั่ง">↑</button>
           </div>
         </div>
       </div>
@@ -882,18 +1098,59 @@
 
   <div id="toast" class="glass toast"></div>
 
+  <!-- Slide-Up Unified Apps & System Switcher Sheet (Mobile) -->
+  <div id="appsSheetBg" class="apps-sheet-bg" onclick="if(event.target===this) closeAppsSheet()">
+    <div class="glass apps-sheet">
+      <div class="sheet-handle"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <strong style="font-size:13.5px;">สลับแอป OrbitPi แบบเต็มจอ</strong>
+        <button type="button" class="pill-btn" style="min-height:28px;padding:3px 10px;font-size:11px;" onclick="closeAppsSheet()">ปิด</button>
+      </div>
+      <div style="font-size:10.5px;font-weight:600;color:var(--muted);letter-spacing:0.06em;">DAILY APPS</div>
+      <div id="sheetDailyGrid" class="sheet-apps-grid"></div>
+      <div style="font-size:10.5px;font-weight:600;color:var(--muted);letter-spacing:0.06em;margin-top:2px;">SYSTEM &amp; INFRA</div>
+      <div id="sheetInfraGrid" class="sheet-apps-grid"></div>
+    </div>
+  </div>
+
+  <!-- Option A Persistent 5-Tab Mobile Bottom Dock -->
+  <nav id="mobileBottomDock" class="mobile-dock" aria-label="เมนูหลักด้านล่าง">
+    <div class="mobile-dock-grid">
+      <button id="dockHome" type="button" class="dock-tab active" onclick="closeAppsSheet(); switchTab('home')">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>หน้าหลัก</span>
+      </button>
+      <button id="dockApps" type="button" class="dock-tab" onclick="toggleAppsSheet()">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>แอปประจำวัน</span>
+      </button>
+      <button id="dockChat" type="button" class="dock-tab" onclick="closeAppsSheet(); switchTab('chat')">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/></svg>
+        <span>AI Studio</span>
+      </button>
+      <button id="dockDocker" type="button" class="dock-tab" onclick="jumpToDocker()">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+        <span>Docker</span>
+      </button>
+      <button id="dockSearch" type="button" class="dock-tab" onclick="closeAppsSheet(); openCmdPalette()">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span>ค้นหา</span>
+      </button>
+    </div>
+  </nav>
+
   <script>
     const host = window.location.hostname || '127.0.0.1';
     let activeEmbedPort = null;
     let activeEmbedBaseUrl = '';
 
-    /* ===== PRO SKINS (Liquid Glass / Obsidian Pro / Nordic Light) ===== */
+    /* ===== PRO SKINS (Obsidian Pro Default / Liquid Glass / Nordic Light) ===== */
     const SKINS = [
-      { id: 'glass', label: 'Liquid Glass', theme: 'dark' },
-      { id: 'obsidian', label: 'Obsidian Pro', theme: 'dark' },
-      { id: 'nordic', label: 'Nordic Light', theme: 'light' },
+      { id: 'obsidian', label: 'Obsidian Pro', theme: 'dark', metaColor: '#090B10' },
+      { id: 'glass', label: 'Liquid Glass', theme: 'dark', metaColor: '#161615' },
+      { id: 'nordic', label: 'Nordic Light', theme: 'light', metaColor: '#F4F1EA' },
     ];
-    let currentSkinIdx = Math.max(0, SKINS.findIndex(s => s.id === (localStorage.getItem('orbitpi-skin') || 'glass')));
+    let currentSkinIdx = Math.max(0, SKINS.findIndex(s => s.id === (localStorage.getItem('orbitpi-skin') || 'obsidian')));
 
     function applySkin(idx) {
       currentSkinIdx = idx % SKINS.length;
@@ -903,13 +1160,20 @@
       localStorage.setItem('orbitpi-skin', sk.id);
       localStorage.setItem('orbitpi-theme', sk.theme);
       document.getElementById('skinBtn').textContent = sk.label;
-      syncEmbedTheme(sk.theme);
+      const mc = document.getElementById('metaThemeColor');
+      if (mc) mc.setAttribute('content', sk.metaColor);
+      syncEmbedTheme(sk.theme, sk.id);
     }
     function cycleSkin() { applySkin(currentSkinIdx + 1); showToast(`เปลี่ยนธีมเป็น ${SKINS[currentSkinIdx].label}`); }
-    function syncEmbedTheme(theme) {
+    function syncEmbedTheme(theme, skinId) {
       const frame = document.getElementById('embedFrame');
       if (frame && frame.contentWindow) {
-        try { frame.contentWindow.postMessage({ type: 'orbitpi-theme', theme }, '*'); } catch (_) {}
+        const sk = skinId || SKINS[currentSkinIdx].id;
+        let targetOrigin = window.location.origin;
+        if (activeEmbedBaseUrl && activeEmbedBaseUrl.startsWith('http')) {
+          try { targetOrigin = new URL(activeEmbedBaseUrl).origin; } catch (_) {}
+        }
+        try { frame.contentWindow.postMessage({ type: 'orbitpi-theme', theme, skin: sk }, targetOrigin); } catch (_) {}
       }
     }
     applySkin(currentSkinIdx);
@@ -947,8 +1211,30 @@
     }
     try { if (localStorage.getItem('orbitpi-sidebar-collapsed') === '1') document.getElementById('sidebarDrawer')?.classList.add('collapsed'); } catch (_) {}
 
+    function setActiveDock(id) {
+      ['dockHome', 'dockApps', 'dockChat', 'dockDocker', 'dockSearch'].forEach(k => {
+        document.getElementById(k)?.classList.toggle('active', k === id);
+      });
+    }
+    function openAppsSheet() {
+      renderAppsSheet();
+      document.getElementById('appsSheetBg')?.classList.add('open');
+    }
+    function closeAppsSheet() { document.getElementById('appsSheetBg')?.classList.remove('open'); }
+    function toggleAppsSheet() {
+      const bg = document.getElementById('appsSheetBg');
+      if (bg?.classList.contains('open')) closeAppsSheet(); else openAppsSheet();
+    }
+    function jumpToDocker() {
+      closeAppsSheet();
+      switchTab('home');
+      setActiveDock('dockDocker');
+      setTimeout(() => document.getElementById('dockerSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    }
+
     function switchTab(tab) {
       closeMobileMenu();
+      closeAppsSheet();
       activeEmbedPort = null;
       document.body.classList.remove('embed-mode');
       document.body.classList.toggle('chat-mode', tab === 'chat');
@@ -958,14 +1244,24 @@
       document.getElementById('viewEmbed').classList.remove('active');
       document.getElementById('navHome').classList.toggle('active', isHome);
       document.getElementById('navChat').classList.toggle('active', tab === 'chat');
-      document.getElementById('pageTitle').textContent = tab === 'chat' ? 'AI Multi-Agents Studio' : 'ศูนย์ควบคุม OrbitPi';
+      setActiveDock(tab === 'chat' ? 'dockChat' : 'dockHome');
+      document.getElementById('pageTitle').textContent = tab === 'chat' ? 'AI Multi-Agents' : 'OrbitPi';
       document.querySelectorAll('#serviceNav .nav-item').forEach(el => el.classList.remove('active'));
       if (tab === 'chat') { loadProviders(); renderThreads(); renderActiveThread(); }
     }
 
+    const APP_ACCENT_DOT = {
+      8060: 'var(--green)',
+      8070: 'var(--amber)',
+      8080: 'var(--accent)',
+      8088: 'var(--accent)',
+    };
+
     function openEmbed(name, port, path, sameOrigin = false) {
       closeMobileMenu();
+      closeAppsSheet();
       activeEmbedPort = port;
+      const sk = SKINS[currentSkinIdx];
       const baseUrl = sameOrigin ? path : `http://${host}:${port}${path}`;
       const sep = baseUrl.includes('?') ? '&' : '?';
       document.body.classList.remove('chat-mode');
@@ -975,15 +1271,24 @@
       document.getElementById('viewEmbed').classList.add('active');
       document.getElementById('navHome').classList.remove('active');
       document.getElementById('navChat').classList.remove('active');
+      setActiveDock('dockApps');
       document.getElementById('pageTitle').textContent = name;
       document.getElementById('embedTitle').textContent = name;
+      const dotColor = APP_ACCENT_DOT[port] || 'var(--green)';
+      const edot = document.getElementById('embedDot');
+      if (edot) { edot.style.background = dotColor; edot.style.boxShadow = `0 0 7px ${dotColor}`; }
       document.getElementById('embedUrlTag').textContent = sameOrigin ? path : `:${port}${path}`;
       document.getElementById('embedExtLink').href = baseUrl;
       const frame = document.getElementById('embedFrame');
-      frame.onload = () => syncEmbedTheme(SKINS[currentSkinIdx].theme);
+      frame.onload = () => syncEmbedTheme(sk.theme, sk.id);
+      const targetSrc = sameOrigin
+        ? baseUrl
+        : `${baseUrl}${sep}orbit_skin=${encodeURIComponent(sk.id)}&orbit_theme=${encodeURIComponent(sk.theme)}`;
       if (activeEmbedBaseUrl !== baseUrl) {
         activeEmbedBaseUrl = baseUrl;
-        frame.src = sameOrigin ? baseUrl : `${baseUrl}${sep}v=${Date.now()}`;
+        frame.src = targetSrc;
+      } else {
+        syncEmbedTheme(sk.theme, sk.id);
       }
       document.querySelectorAll('#serviceNav .nav-item').forEach(el => {
         el.classList.toggle('active', Number(el.dataset.port) === port);
@@ -1039,7 +1344,27 @@
       { name: 'FileBrowser Cloud', port: 8085, path: '/', key: 'filebrowser', group: 'infra' }
     ];
 
+    let latestModulesState = {};
+    function renderAppsSheet() {
+      const mk = s => {
+        const m = latestModulesState?.[s.key] || {};
+        const ok = m.online !== false;
+        return `<button type="button" class="sheet-app-btn ${activeEmbedPort === s.port ? 'active' : ''}" onclick="openEmbed('${s.name}', ${s.port}, '${s.path}', ${Boolean(s.sameOrigin)})">
+          <span style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <span style="color:var(--accent);display:inline-flex;">${ICONS[s.key] || ''}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${s.name}</span>
+          </span>
+          <span class="dot ${ok ? '' : 'off'}"></span>
+        </button>`;
+      };
+      const dEl = document.getElementById('sheetDailyGrid');
+      const iEl = document.getElementById('sheetInfraGrid');
+      if (dEl) dEl.innerHTML = serviceDefs.filter(s => s.group === 'daily').map(mk).join('');
+      if (iEl) iEl.innerHTML = serviceDefs.filter(s => s.group === 'infra').map(mk).join('');
+    }
+
     function renderSidebar(mods) {
+      latestModulesState = mods || {};
       const mkBtn = s => {
         const m = mods?.[s.key] || {};
         let ok = m.online;
@@ -1149,6 +1474,11 @@
           : `All Systems Nominal — บริการทั้งหมดทำงานปกติ (${upCount}/${totalCount} Services)`;
         document.getElementById('chipPower').textContent =
           hw.under_voltage === false ? '⚡ 5.1V Stable' : (hw.under_voltage === true ? '🔴 Under-Voltage!' : '⚡ Power N/A');
+        const mobPwr = document.getElementById('mobPwrChip');
+        if (mobPwr) {
+          mobPwr.textContent = hw.under_voltage === false ? '⚡ 5.1V OK' : (hw.under_voltage === true ? '🔴 ไฟตก!' : `🌡 ${hw.cpu_temp_c ?? '--'}°C`);
+          mobPwr.style.color = hw.under_voltage === true ? 'var(--red)' : 'var(--green)';
+        }
         document.getElementById('chipNet').textContent = `↓ ${hw.net_rx_kbps ?? 0} / ↑ ${hw.net_tx_kbps ?? 0} KB/s`;
         document.getElementById('chipDocker').textContent = dk.available ? `🐳 ${dk.running}/${dk.total} Up` : '🐳 N/A';
 
@@ -1186,30 +1516,55 @@
           ? `บล็อกแล้ว ${ad.data?.blocked_queries || 0}/${ad.data?.total_queries || 0} queries — กดเพื่อพัก`
           : 'พักการบล็อกชั่วคราว — กดเพื่อเปิดใช้งานใหม่';
 
-        // KPI Cards + Latency
+        // KPI Cards + Latency + Mobile 2x2 Suite Live Sync
         const pos = mods.pos || {};
         document.getElementById('dotPos').className = 'dot ' + (pos.online ? '' : 'off');
+        const mDotPos = document.getElementById('mobDotPos');
+        if (mDotPos) mDotPos.className = 'dot ' + (pos.online ? '' : 'off');
         document.getElementById('latPos').textContent = pos.latency_ms != null ? `${pos.latency_ms} ms` : 'offline';
         if (pos.online && pos.data) {
-          document.getElementById('posMetric').textContent = `฿${Number(pos.data.revenue || 0).toLocaleString('en-US', {minimumFractionDigits:2})}`;
+          const revTxt = `฿${Number(pos.data.revenue || 0).toLocaleString('en-US', {minimumFractionDigits:2})}`;
+          document.getElementById('posMetric').textContent = revTxt;
           document.getElementById('posDesc').textContent = `${pos.data.orders_count} บิลวันนี้ (${pos.data.date}) • ${pos.data.source || 'Zero-Token POS'}`;
+          const mPos = document.getElementById('mobPosSub');
+          if (mPos) mPos.textContent = `${revTxt} • ${pos.data.orders_count} บิลวันนี้`;
         }
         const bot = mods.trading || {};
         document.getElementById('dotBot').className = 'dot ' + (bot.online ? '' : 'off');
+        const mDotBot = document.getElementById('mobDotBot');
+        if (mDotBot) mDotBot.className = 'dot ' + (bot.online ? 'warn' : 'off');
         document.getElementById('latBot').textContent = bot.latency_ms != null ? `${bot.latency_ms} ms` : 'offline';
         if (bot.online && bot.data) {
           document.getElementById('botMetric').textContent = `${bot.data.mode} • ${bot.data.symbol}`;
           document.getElementById('botDesc').textContent = `วันนี้ ${bot.data.today_trades} ออเดอร์ • PnL $${Number(bot.data.today_pnl_usd || 0).toFixed(2)}`;
+          const mBot = document.getElementById('mobBotSub');
+          const ahPort = bot.data.runner?.adaptive_health?.portfolio;
+          if (mBot) {
+            mBot.textContent = ahPort && ahPort.sample
+              ? `${bot.data.symbol} • WR ${ahPort.win_rate}% (${ahPort.net_r >= 0 ? '+' : ''}${ahPort.net_r}R)`
+              : `${bot.data.mode} • PnL $${Number(bot.data.today_pnl_usd || 0).toFixed(2)}`;
+          }
         }
         const br = mods.briefing_web || {};
         document.getElementById('latBrief').textContent = br.latency_ms != null ? `${br.latency_ms} ms` : 'offline';
         if (d.briefing) {
           document.getElementById('briefHeadline').textContent = d.briefing.headline || 'Morning Briefing พร้อมอ่าน';
+          const mBr = document.getElementById('mobBriefSub');
+          if (mBr && d.briefing.headline) mBr.textContent = d.briefing.headline;
           document.getElementById('briefTickers').textContent = (d.briefing.indices || [])
             .filter(m => m.ok).slice(0, 4)
             .map(m => `${m.label} ${Number(m.price).toLocaleString('en-US',{maximumFractionDigits:1})} (${m.change_pct >= 0 ? '+' : ''}${Number(m.change_pct).toFixed(1)}%)`)
             .join(' • ');
         }
+        const md = mods.media_downloader || {};
+        const mMed = document.getElementById('mobMediaSub');
+        if (mMed && md.online && md.data?.disk) {
+          const freeTxt = md.data.disk.free_formatted || (md.data.disk.free_gb != null ? `${md.data.disk.free_gb} GB` : '');
+          mMed.textContent = freeTxt ? `พร้อมโหลด • ว่าง ${freeTxt}` : 'โหลดวิดีโอ/เพลง/ไฟล์ครบวงจร';
+        }
+        const activeDaily = ['briefing_web', 'media_downloader', 'pos', 'trading'].filter(k => mods[k]?.online).length;
+        const mCnt = document.getElementById('mobSuiteCount');
+        if (mCnt) mCnt.textContent = `${activeDaily}/4 Active`;
 
         renderSidebar(mods);
         renderDockerGrid(dk);

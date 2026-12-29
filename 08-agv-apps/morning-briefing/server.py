@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 import yaml
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
@@ -26,7 +26,21 @@ CONFIG_PATH = Path(os.getenv("CONFIG_PATH", str(BASE_DIR / "config.yaml")))
 OUT_DIR = Path(os.getenv("OUTPUT_DIR", str(BASE_DIR / "dist")))
 VALID_KINDS = ("indices", "watchlist")
 
-app = FastAPI(title="OrbitPi Morning Briefing & Markets", version="2.1.0")
+app = FastAPI(title="OrbitPi Morning Briefing & Markets", version="2.2.0")
+
+FRAME_ANCESTORS_CSP = (
+    "frame-ancestors 'self' http://100.114.148.34:8090 http://127.0.0.1:8090 "
+    "http://localhost:8090 http://orbitpi:8090 https://*.ts.net"
+)
+
+
+@app.middleware("http")
+async def _security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("Content-Security-Policy", FRAME_ANCESTORS_CSP)
+    return resp
 
 
 class TickerItemIn(BaseModel):

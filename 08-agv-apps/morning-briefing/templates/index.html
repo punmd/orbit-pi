@@ -2,7 +2,7 @@
 <html lang="th" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>OrbitPi — Morning Digest</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -146,7 +146,65 @@
       gap: 16px;
     }
     html.in-frame #themeBtn,
-    html.in-frame #topPlayBtn { display: none !important; }
+    html.in-frame #topPlayBtn,
+    html.in-frame #xSkinBtn { display: none !important; }
+
+    /* Unified OrbitPi Shell Surfaces when embedded inside OrbitPi (:8090) */
+    html.in-frame[data-orbit-skin="obsidian"] {
+      --bg-base: #090B10;
+      --mesh-1: rgba(56, 189, 248, 0.12);
+      --mesh-2: rgba(99, 102, 241, 0.10);
+      --mesh-3: transparent;
+      --glass-bg: linear-gradient(180deg, rgba(20, 24, 33, 0.94) 0%, rgba(15, 18, 26, 0.94) 100%);
+      --glass-solid: #131722;
+      --glass-chip: rgba(255, 255, 255, 0.055);
+      --glass-hover: rgba(255, 255, 255, 0.11);
+      --glass-border: rgba(255, 255, 255, 0.10);
+      --text-primary: #F1F5F9;
+      --text-secondary: #CBD5E1;
+      --text-muted: #64748B;
+      --divider: rgba(255, 255, 255, 0.09);
+      --accent: #38BDF8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+    }
+    html.in-frame[data-orbit-skin="glass"] {
+      --bg-base: #161615;
+      --mesh-1: rgba(217, 119, 87, 0.20);
+      --mesh-2: rgba(99, 102, 241, 0.18);
+      --mesh-3: rgba(16, 185, 129, 0.12);
+      --glass-bg: linear-gradient(135deg, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.04) 100%);
+      --glass-solid: #1E1D1C;
+      --glass-chip: rgba(255,255,255,0.07);
+      --glass-hover: rgba(255,255,255,0.14);
+      --glass-border: rgba(255,255,255,0.14);
+      --text-primary: #F5F3EE;
+      --text-secondary: #C4C1B8;
+      --text-muted: #939087;
+      --divider: rgba(255,255,255,0.11);
+      --accent: #38BDF8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+    }
+    html.in-frame[data-orbit-skin="nordic"] {
+      --bg-base: #F4F1EA;
+      --mesh-1: rgba(217, 119, 87, 0.18);
+      --mesh-2: rgba(147, 197, 253, 0.18);
+      --mesh-3: transparent;
+      --glass-bg: linear-gradient(135deg, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0.62) 100%);
+      --glass-solid: #FFFFFF;
+      --glass-chip: rgba(20,20,19,0.05);
+      --glass-hover: rgba(20,20,19,0.09);
+      --glass-border: rgba(20,20,19,0.10);
+      --text-primary: #141413;
+      --text-secondary: #4D4B46;
+      --text-muted: #78756E;
+      --divider: rgba(20,20,19,0.09);
+      --accent: #0284C7;
+      --accent-soft: rgba(2, 132, 199, 0.13);
+    }
+    @media (max-width: 720px) {
+      html.in-frame .container { padding: 4px 6px 76px !important; }
+      html.in-frame .x-head-top { padding: 8px 10px !important; }
+    }
 
     .glass {
       background: var(--glass-bg);
@@ -1545,9 +1603,37 @@
       if (tb) tb.style.display = 'none';
     }
 
+    function applyOrbitSkin(skinId) {
+      if (skinId && ['obsidian', 'glass', 'nordic'].includes(skinId)) {
+        document.documentElement.setAttribute('data-orbit-skin', skinId);
+        try { localStorage.setItem('orbitpi-skin', skinId); } catch (_) {}
+      }
+    }
+
+    (function initOrbitEmbedContext() {
+      if (window.self !== window.top) document.documentElement.classList.add('in-frame');
+      try {
+        const q = new URLSearchParams(window.location.search);
+        const qTheme = q.get('orbit_theme');
+        const qSkin = q.get('orbit_skin');
+        if (qTheme) applyTheme(qTheme);
+        if (qSkin) applyOrbitSkin(qSkin);
+        else if (window.self !== window.top) applyOrbitSkin(localStorage.getItem('orbitpi-skin') || 'obsidian');
+      } catch (_) {}
+    })();
+
+    function isTrustedOrbitOrigin(origin) {
+      if (!origin) return false;
+      try {
+        const h = new URL(origin).hostname;
+        return h === window.location.hostname || h === '127.0.0.1' || h === 'localhost' || h.endsWith('.ts.net');
+      } catch (_) { return false; }
+    }
+
     window.addEventListener('message', (e) => {
-      if (e.data && e.data.type === 'orbitpi-theme') {
+      if (e.data && e.data.type === 'orbitpi-theme' && isTrustedOrbitOrigin(e.origin)) {
         applyTheme(e.data.theme);
+        if (e.data.skin) applyOrbitSkin(e.data.skin);
       }
     });
 

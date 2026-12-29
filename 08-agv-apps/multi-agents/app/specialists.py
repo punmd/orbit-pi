@@ -530,9 +530,10 @@ async def run_media_agent(message: str, cfg: HubConfig) -> AgentResult:
         d = st["data"]
         disk = d.get("disk") or {}
         engines = d.get("engines") or {}
+        free_str = disk.get("free_formatted") or f"{disk.get('free_gb', '?')} GB"
         notes.append(
             f"Media Downloader พร้อมใช้งาน (yt-dlp {engines.get('yt_dlp', '-')}, gallery-dl {engines.get('gallery_dl', '-')}) "
-            f"| พื้นที่ว่าง {disk.get('free_gb', '?')} GB"
+            f"| พื้นที่ว่าง {free_str}"
         )
     else:
         notes.append("Media Downloader ออฟไลน์")

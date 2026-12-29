@@ -2,7 +2,7 @@
 <html lang="th" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>OrbitPi — Gold & Oil Trading Bot</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -85,7 +85,62 @@
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { max-width: 100%; overflow-x: hidden; }
-    html.in-frame #themeBtn { display: none !important; }
+    html.in-frame #themeBtn,
+    html.in-frame #skinBtn { display: none !important; }
+
+    /* Unified OrbitPi Shell Surfaces when embedded inside OrbitPi (:8090) — preserves Bullion Gold accent */
+    html.in-frame[data-orbit-skin="obsidian"] {
+      --bg: #090B10;
+      --mesh-1: rgba(245, 183, 49, 0.11);
+      --mesh-2: rgba(56, 189, 248, 0.10);
+      --mesh-3: transparent;
+      --glass: linear-gradient(180deg, rgba(20, 24, 33, 0.94) 0%, rgba(15, 18, 26, 0.94) 100%);
+      --chip: rgba(255, 255, 255, 0.055);
+      --hover: rgba(255, 255, 255, 0.11);
+      --border: rgba(255, 255, 255, 0.10);
+      --fg: #F1F5F9;
+      --fg2: #CBD5E1;
+      --muted: #64748B;
+      --accent: #F5B731;
+      --accent-soft: rgba(245, 183, 49, 0.16);
+      --gold: #F5B731;
+    }
+    html.in-frame[data-orbit-skin="glass"] {
+      --bg: #161615;
+      --mesh-1: rgba(245, 183, 49, 0.14);
+      --mesh-2: rgba(217, 119, 87, 0.18);
+      --mesh-3: rgba(99, 102, 241, 0.14);
+      --glass: linear-gradient(135deg, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.04) 100%);
+      --chip: rgba(255, 255, 255, 0.07);
+      --hover: rgba(255, 255, 255, 0.14);
+      --border: rgba(255, 255, 255, 0.14);
+      --fg: #F5F3EE;
+      --fg2: #C4C1B8;
+      --muted: #939087;
+      --accent: #F5B731;
+      --gold: #F5B731;
+    }
+    html.in-frame[data-orbit-skin="nordic"] {
+      --bg: #F4F1EA;
+      --mesh-1: rgba(183, 121, 31, 0.12);
+      --mesh-2: rgba(217, 119, 87, 0.14);
+      --mesh-3: transparent;
+      --glass: linear-gradient(135deg, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0.62) 100%);
+      --chip: rgba(20, 20, 19, 0.05);
+      --hover: rgba(20, 20, 19, 0.09);
+      --border: rgba(20, 20, 19, 0.10);
+      --fg: #141413;
+      --fg2: #4D4B46;
+      --muted: #78756E;
+      --accent: #B7791F;
+      --accent-soft: rgba(183, 121, 31, 0.14);
+      --gold: #B7791F;
+    }
+    @media (max-width: 720px) {
+      html.in-frame .wrap { padding: 8px 8px 36px !important; gap: 10px !important; }
+      html.in-frame .topbar > div:first-child { display: none !important; }
+      html.in-frame .topbar { padding: 9px 11px !important; }
+    }
     body {
       background-color: var(--bg);
       background-image:
@@ -697,10 +752,34 @@
       applyTheme(next);
     }
 
+    function applyOrbitSkin(skinId) {
+      if (skinId && ['obsidian', 'glass', 'nordic'].includes(skinId)) {
+        document.documentElement.setAttribute('data-orbit-skin', skinId);
+        try { localStorage.setItem('orbitpi-skin', skinId); } catch (_) {}
+      }
+    }
+    function isTrustedOrbitOrigin(origin) {
+      if (!origin) return false;
+      try {
+        const h = new URL(origin).hostname;
+        return h === window.location.hostname || h === '127.0.0.1' || h === 'localhost' || h.endsWith('.ts.net');
+      } catch (_) { return false; }
+    }
+
     if (window.self !== window.top) document.documentElement.classList.add('in-frame');
-    applyTheme(localStorage.getItem('orbitpi-theme') || 'dark');
+    try {
+      const q = new URLSearchParams(window.location.search);
+      applyTheme(q.get('orbit_theme') || localStorage.getItem('orbitpi-theme') || 'dark');
+      const qs = q.get('orbit_skin') || (window.self !== window.top ? (localStorage.getItem('orbitpi-skin') || 'obsidian') : null);
+      if (qs) applyOrbitSkin(qs);
+    } catch (_) {
+      applyTheme('dark');
+    }
     window.addEventListener('message', e => {
-      if (e.data && e.data.type === 'orbitpi-theme') applyTheme(e.data.theme);
+      if (e.data && e.data.type === 'orbitpi-theme' && isTrustedOrbitOrigin(e.origin)) {
+        applyTheme(e.data.theme);
+        if (e.data.skin) applyOrbitSkin(e.data.skin);
+      }
     });
 
     function showNote(msg) {

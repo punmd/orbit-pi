@@ -8,25 +8,55 @@ const POS_SKINS = [
   { id: 'mono', label: '◻ Mono' },
 ] as const;
 
+function isTrustedOrbitOrigin(origin: string): boolean {
+  if (!origin) return false;
+  try {
+    const h = new URL(origin).hostname;
+    return (
+      h === window.location.hostname ||
+      h === '127.0.0.1' ||
+      h === 'localhost' ||
+      h.endsWith('.ts.net')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default function OrbitThemeSync() {
-  const [skinIdx, setSkinIdx] = useState(2); // default: mono
+  const [skinIdx, setSkinIdx] = useState(2);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [inFrame, setInFrame] = useState(false);
 
   useEffect(() => {
-    const apply = (nextTheme: string | null) => {
+    const framed = window.self !== window.top;
+    setInFrame(framed);
+    if (framed) {
+      document.documentElement.classList.add('in-frame');
+    }
+
+    const apply = (nextTheme: string | null, nextOrbitSkin?: string | null) => {
       const resolved: 'light' | 'dark' = nextTheme === 'dark' ? 'dark' : 'light';
       setTheme(resolved);
       document.documentElement.setAttribute('data-theme', resolved);
       document.documentElement.classList.toggle('dark', resolved === 'dark');
+      if (nextOrbitSkin && ['obsidian', 'glass', 'nordic'].includes(nextOrbitSkin)) {
+        document.documentElement.setAttribute('data-orbit-skin', nextOrbitSkin);
+      }
       try {
         localStorage.setItem('orbitpi-theme', resolved);
+        if (nextOrbitSkin) localStorage.setItem('orbitpi-skin', nextOrbitSkin);
       } catch {
         // ignore storage errors
       }
     };
 
     try {
-      apply(localStorage.getItem('orbitpi-theme'));
+      const q = new URLSearchParams(window.location.search);
+      const qTheme = q.get('orbit_theme') || localStorage.getItem('orbitpi-theme');
+      const qOrbitSkin = q.get('orbit_skin') || localStorage.getItem('orbitpi-skin');
+      apply(qTheme, framed ? qOrbitSkin || 'obsidian' : null);
+
       const savedSkin = localStorage.getItem('orbitpi-pos-skin') || 'mono';
       const idx = POS_SKINS.findIndex((s) => s.id === savedSkin);
       const validIdx = idx >= 0 ? idx : 2;
@@ -37,13 +67,17 @@ export default function OrbitThemeSync() {
     }
 
     const onMessage = (e: MessageEvent) => {
-      if (e.data && e.data.type === 'orbitpi-theme') {
-        apply(e.data.theme);
+      if (e.data && e.data.type === 'orbitpi-theme' && isTrustedOrbitOrigin(e.origin)) {
+        apply(e.data.theme, e.data.skin);
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, []);
+
+  if (inFrame) {
+    return null;
+  }
 
   const toggleTheme = () => {
     const next: 'light' | 'dark' = theme === 'dark' ? 'light' : 'dark';

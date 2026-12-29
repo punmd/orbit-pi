@@ -60,18 +60,27 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Enable CORS for local convenience
+# Enable CORS safely without wildcard credential exposure
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+FRAME_ANCESTORS_CSP = (
+    "frame-ancestors 'self' http://100.114.148.34:8090 http://127.0.0.1:8090 "
+    "http://localhost:8090 http://orbitpi:8090 https://*.ts.net"
+)
+
+
 @app.middleware("http")
 async def disable_static_cache(request, call_next):
     response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Content-Security-Policy", FRAME_ANCESTORS_CSP)
     if request.url.path == "/" or request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"

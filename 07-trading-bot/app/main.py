@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
@@ -33,7 +33,21 @@ RISK_CFG = RiskConfig(
     max_daily_loss_usd=float(os.getenv("MAX_DAILY_LOSS_USD", "100.0")),
 )
 
-app = FastAPI(title="OrbitPi 24/7 Gold & Oil Trading Bot", version="2.0.0")
+app = FastAPI(title="OrbitPi 24/7 Gold & Oil Trading Bot", version="2.1.0")
+
+FRAME_ANCESTORS_CSP = (
+    "frame-ancestors 'self' http://100.114.148.34:8090 http://127.0.0.1:8090 "
+    "http://localhost:8090 http://orbitpi:8090 https://*.ts.net"
+)
+
+
+@app.middleware("http")
+async def _security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("Content-Security-Policy", FRAME_ANCESTORS_CSP)
+    return resp
 
 
 def get_conn() -> sqlite3.Connection:

@@ -2,18 +2,32 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>OrbitPi — Media Downloader</title>
-  <!-- Apply saved theme, skin, and layout before first paint to avoid flicker -->
+  <!-- Apply saved theme, OrbitPi skin, and layout before first paint to avoid flicker -->
   <script>
     (function () {
+      function isTrustedOrbitOrigin(origin) {
+        if (!origin) return false;
+        try {
+          var h = new URL(origin).hostname;
+          return h === window.location.hostname || h === '127.0.0.1' || h === 'localhost' || h.endsWith('.ts.net');
+        } catch (_) { return false; }
+      }
       try {
         if (window.self !== window.top) document.documentElement.classList.add('in-frame');
-        var saved = localStorage.getItem('orbitpi-theme') || localStorage.getItem('pmd_theme');
+        var q = new URLSearchParams(window.location.search);
+        var qTheme = q.get('orbit_theme');
+        var qSkin = q.get('orbit_skin');
+        var saved = qTheme || localStorage.getItem('orbitpi-theme') || localStorage.getItem('pmd_theme');
         if (saved !== 'light') {
           document.documentElement.classList.add('dark');
         } else {
           document.documentElement.classList.remove('dark');
+        }
+        var oSkin = qSkin || localStorage.getItem('orbitpi-skin') || 'obsidian';
+        if (['obsidian', 'glass', 'nordic'].indexOf(oSkin) >= 0) {
+          document.documentElement.setAttribute('data-orbit-skin', oSkin);
         }
         var skin = localStorage.getItem('pmd_skin') || 'orbit';
         if (['orbit', 'cobalt', 'studio', 'neon'].indexOf(skin) >= 0) {
@@ -25,12 +39,16 @@
         }
       } catch (_) {}
       window.addEventListener('message', function (e) {
-        if (e.data && e.data.type === 'orbitpi-theme') {
+        if (e.data && e.data.type === 'orbitpi-theme' && isTrustedOrbitOrigin(e.origin)) {
           var isDark = e.data.theme === 'dark';
           document.documentElement.classList.toggle('dark', isDark);
+          if (e.data.skin && ['obsidian', 'glass', 'nordic'].indexOf(e.data.skin) >= 0) {
+            document.documentElement.setAttribute('data-orbit-skin', e.data.skin);
+          }
           try {
             localStorage.setItem('pmd_theme', isDark ? 'dark' : 'light');
             localStorage.setItem('orbitpi-theme', isDark ? 'dark' : 'light');
+            if (e.data.skin) localStorage.setItem('orbitpi-skin', e.data.skin);
           } catch (_) {}
         }
       });
@@ -38,13 +56,13 @@
   </script>
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Lucide Icons (pinned version for supply-chain safety) -->
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
   <!-- Google Fonts: IBM Plex Sans Thai + Inter + JetBrains Mono (OrbitPi Canonical) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=20261227b">
+  <link rel="stylesheet" href="/static/style.css?v=20261229a">
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -77,7 +95,7 @@
   <!-- Navbar (Tesla Minimalist Glass Topbar) -->
   <header class="tesla-glass-bar sm:sticky sm:top-0 z-40">
     <div class="max-w-6xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-      <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+      <div class="orbit-brand-block flex items-center gap-2 sm:gap-3 min-w-0">
         <div class="w-8 h-8 sm:w-9 sm:h-9 rounded bg-[var(--tesla-text)] text-[var(--tesla-bg)] flex items-center justify-center shrink-0">
           <i data-lucide="download" class="w-4 h-4" aria-hidden="true"></i>
         </div>

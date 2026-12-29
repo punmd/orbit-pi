@@ -50,7 +50,49 @@ async def _lifespan(_app: FastAPI):
         await close_http_client()
 
 
-app = FastAPI(title="OrbitPi Mission Control & AI Engine Pro", version="4.0.0", lifespan=_lifespan)
+app = FastAPI(title="OrbitPi Mission Control & AI Engine Pro", version="4.1.0", lifespan=_lifespan)
+
+
+@app.middleware("http")
+async def _security_headers_middleware(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("Permissions-Policy", "camera=(), geolocation=(), payment=()")
+    if not request.url.path.startswith(("/portainer/", "/n8n/")):
+        resp.headers.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
+    return resp
+
+
+ORBITPI_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="116" fill="#090B10"/>
+  <rect x="20" y="20" width="472" height="472" rx="98" fill="none" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="8"/>
+  <circle cx="256" cy="256" r="64" fill="none" stroke="#38BDF8" stroke-width="28"/>
+  <path d="M256 76v56m0 248v56M128.7 128.7l39.6 39.6m175.4 175.4l39.6 39.6M76 256h56m248 0h56M128.7 383.3l39.6-39.6m175.4-175.4l39.6-39.6" stroke="#38BDF8" stroke-width="28" stroke-linecap="round"/>
+</svg>"""
+
+
+@app.get("/icon.svg")
+def pwa_icon():
+    return Response(content=ORBITPI_ICON_SVG, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/manifest.json")
+def pwa_manifest():
+    return {
+        "name": "OrbitPi — Mission Control & AI Studio",
+        "short_name": "OrbitPi",
+        "description": "Raspberry Pi 4 Unified Home Server, Daily Apps & 6-Specialist AI Hub",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "portrait-primary",
+        "background_color": "#090B10",
+        "theme_color": "#090B10",
+        "icons": [
+            {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+        ],
+    }
 
 
 def _client_ip(request: Request) -> str:
@@ -221,7 +263,7 @@ def health():
     cfg = HubConfig()
     return {
         "status": "ok",
-        "version": "4.0.0",
+        "version": "4.1.0",
         "ai_enabled": bool(cfg.nvidia_api_key or cfg.gemini_api_key or cfg.openrouter_api_key),
         "model": cfg.nvidia_model if cfg.nvidia_api_key else (cfg.gemini_model if cfg.gemini_api_key else "fallback"),
         "agents": [

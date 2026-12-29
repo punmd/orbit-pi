@@ -103,6 +103,66 @@ html, body {
   overflow-x: hidden;
 }
 
+/* Unified OrbitPi Shell Surfaces when embedded inside OrbitPi (:8090) — preserves Emerald retail accent */
+html.in-frame body.orbit-pos-body {
+  font-family: "IBM Plex Sans Thai", var(--font-prompt), system-ui, sans-serif;
+}
+html.in-frame[data-orbit-skin="obsidian"] {
+  --orbit-bg: #090B10;
+  --orbit-mesh-1: rgba(52, 211, 153, 0.11);
+  --orbit-mesh-2: rgba(56, 189, 248, 0.08);
+  --orbit-mesh-3: transparent;
+  --orbit-mesh-4: transparent;
+  --orbit-glass: linear-gradient(180deg, rgba(20, 24, 33, 0.94) 0%, rgba(15, 18, 26, 0.94) 100%);
+  --orbit-glass-solid: #131722;
+  --orbit-chip: rgba(255, 255, 255, 0.055);
+  --orbit-hover: rgba(255, 255, 255, 0.11);
+  --orbit-border: rgba(255, 255, 255, 0.10);
+  --orbit-fg: #F1F5F9;
+  --orbit-fg2: #CBD5E1;
+  --orbit-muted: #64748B;
+  --orbit-accent: #34D399;
+  --orbit-accent-soft: rgba(52, 211, 153, 0.16);
+  --orbit-green: #34D399;
+  --orbit-green-soft: rgba(52, 211, 153, 0.16);
+}
+html.in-frame[data-orbit-skin="glass"] {
+  --orbit-bg: #161615;
+  --orbit-mesh-1: rgba(217, 119, 87, 0.18);
+  --orbit-mesh-2: rgba(52, 211, 153, 0.14);
+  --orbit-mesh-3: rgba(99, 102, 241, 0.14);
+  --orbit-mesh-4: transparent;
+  --orbit-glass: linear-gradient(135deg, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.04) 100%);
+  --orbit-glass-solid: #1F1E1D;
+  --orbit-chip: rgba(255, 255, 255, 0.07);
+  --orbit-hover: rgba(255, 255, 255, 0.14);
+  --orbit-border: rgba(255, 255, 255, 0.14);
+  --orbit-fg: #F5F3EE;
+  --orbit-fg2: #C4C1B8;
+  --orbit-muted: #939087;
+  --orbit-accent: #34D399;
+  --orbit-accent-soft: rgba(52, 211, 153, 0.16);
+  --orbit-green: #34D399;
+}
+html.in-frame[data-orbit-skin="nordic"] {
+  --orbit-bg: #F4F1EA;
+  --orbit-mesh-1: rgba(5, 150, 105, 0.12);
+  --orbit-mesh-2: rgba(217, 119, 87, 0.14);
+  --orbit-mesh-3: transparent;
+  --orbit-mesh-4: transparent;
+  --orbit-glass: linear-gradient(135deg, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0.62) 100%);
+  --orbit-glass-solid: #FFFFFF;
+  --orbit-chip: rgba(20, 20, 19, 0.05);
+  --orbit-hover: rgba(20, 20, 19, 0.09);
+  --orbit-border: rgba(20, 20, 19, 0.10);
+  --orbit-fg: #141413;
+  --orbit-fg2: #4D4B46;
+  --orbit-muted: #78756E;
+  --orbit-accent: #059669;
+  --orbit-accent-soft: rgba(5, 150, 105, 0.13);
+  --orbit-green: #059669;
+}
+
 body.orbit-pos-body {
   background-color: var(--orbit-bg);
   background-image:
