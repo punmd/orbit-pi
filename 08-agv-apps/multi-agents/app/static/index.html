@@ -563,8 +563,39 @@
     }
     .suite-ai-banner:active { transform: scale(0.99); }
 
+    .thread-toggle-btn { display: none; }
+    .thread-backdrop { display: none; position: fixed; inset: 0; z-index: 150; background: rgba(0,0,0,0.48); backdrop-filter: blur(4px); }
+    .thread-backdrop.open { display: block; }
+
+    /* Ultrawide & Large Desktop (27" / 34" monitors) */
+    @media (min-width: 1680px) {
+      #viewHome.bento { max-width: 1560px; width: 100%; margin: 0 auto; }
+    }
+
+    /* Tablet Landscape / iPad (861px - 1180px): Auto icon-rail sidebar for maximum workspace */
+    @media (min-width: 861px) and (max-width: 1180px) {
+      .sidebar:not(.expanded) { width: 70px; padding: 14px 9px; }
+      .sidebar:not(.expanded) .brand { justify-content: center; flex-direction: column; gap: 8px; padding: 2px 0 10px; }
+      .sidebar:not(.expanded) .brand-title,
+      .sidebar:not(.expanded) .nav-label,
+      .sidebar:not(.expanded) .nav-text,
+      .sidebar:not(.expanded) .nav-meta,
+      .sidebar:not(.expanded) .pi-details { display: none; }
+      .sidebar:not(.expanded) .nav-item { justify-content: center; padding: 6px; }
+      .sidebar:not(.expanded) .pi-pill { padding: 8px 4px; align-items: center; }
+      .sidebar:not(.expanded) .collapse-btn svg { transform: rotate(180deg); }
+      .cmd-trigger { min-width: 190px; max-width: 280px; }
+    }
+
     @media (max-width: 1100px) { .span-7, .span-5 { grid-column: span 12; } .span-4 { grid-column: span 6; } }
-    @media (max-width: 960px) { .thread-pane { display: none; } .thread-pane.mobile-open { display: flex; position: fixed; left: 10px; top: 58px; bottom: 74px; z-index: 155; width: 260px; } }
+    @media (max-width: 960px) {
+      .thread-toggle-btn { display: inline-flex !important; }
+      .thread-pane { display: none; }
+      .thread-pane.mobile-open {
+        display: flex; position: fixed; left: 10px; top: calc(54px + env(safe-area-inset-top, 0px));
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px)); z-index: 160; width: min(272px, 82vw);
+      }
+    }
     @media (max-width: 860px) {
       /* True Edge-to-Edge Full-Screen Mobile PWA Shell */
       body {
@@ -687,8 +718,31 @@
       .spark-box { flex-direction: column; align-items: flex-start; }
       .spark-box svg { width: 100%; }
       .mission-grid { grid-template-columns: 1fr; }
-      #modelSelect { max-width: 146px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 30px; }
+      #modelSelect { max-width: 126px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 30px; }
       .composer-bar { flex-wrap: nowrap !important; }
+    }
+    /* Compact Phones (iPhone SE / <= 380px) */
+    @media (max-width: 380px) {
+      .topbar { padding: 5px 8px; gap: 5px; }
+      #mobPwrChip { display: none !important; }
+      .gauges svg { width: 70px; height: 70px; }
+      .suite-card { padding: 10px; min-height: 104px; }
+      .suite-name { font-size: 12.5px; }
+      .dock-tab span { font-size: 9px; }
+    }
+    /* Phone Landscape (Short Viewport Height <= 520px) */
+    @media (max-height: 520px) and (orientation: landscape) {
+      .topbar { min-height: 38px; padding: 3px 10px; }
+      body.embed-mode .embed-bar { min-height: 36px; padding: 2px 10px; }
+      .mobile-dock { padding: 2px 4px calc(3px + env(safe-area-inset-bottom, 0px)); }
+      .dock-tab { min-height: 36px; flex-direction: row; gap: 5px; font-size: 10.5px; }
+      .main { padding-bottom: calc(46px + env(safe-area-inset-bottom, 0px)); }
+      body.embed-mode .main, body.chat-mode .main { padding-bottom: calc(44px + env(safe-area-inset-bottom, 0px)); }
+    }
+    /* Touch-Device Ergonomics (iPad / Android Tablet / Phone) */
+    @media (pointer: coarse) {
+      .pill-btn:hover, .tile:hover, .kpi-card:hover, .mission-card:hover { transform: none; }
+      .sidebar-scroll, .chat-scroll, .apps-sheet { overscroll-behavior: contain; }
     }
   </style>
 </head>
@@ -1059,11 +1113,12 @@
           <textarea id="inputBox" rows="2" placeholder="พิมพ์คำสั่ง หรือกด 🎤 พูดภาษาไทยได้เลย (Enter ส่ง • Shift+Enter ขึ้นบรรทัดใหม่)"></textarea>
           <div class="composer-bar" style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:6px; flex-wrap:wrap;">
             <div style="display:flex; align-items:center; gap:5px; min-width:0; flex:1;">
+              <button type="button" class="pill-btn thread-toggle-btn" style="min-height:30px; padding:4px 8px; font-size:11px; flex-shrink:0;" onclick="toggleThreadDrawer()" title="เปิดประวัติห้องแชต">💬</button>
               <select id="modelSelect" aria-label="เลือกโมเดล AI"
                       style="background:var(--glass-chip); color:var(--fg); border:1px solid var(--glass-border); border-radius:999px; padding:5px 10px; font-size:11.5px; font-family:inherit; outline:none; cursor:pointer; max-width:260px; min-width:0;">
                 <option value="">Auto Smart Chain (กำลังโหลด...)</option>
               </select>
-              <button id="micBtn" type="button" class="pill-btn mic-btn" style="min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="toggleVoiceInput()" title="สั่งงานด้วยเสียงภาษาไทย">🎤 พูด</button>
+              <button id="micBtn" type="button" class="pill-btn mic-btn" style="min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="toggleVoiceInput()" title="สั่งงานด้วยเสียงภาษาไทย">🎤</button>
               <button type="button" class="pill-btn" style="min-height:30px; padding:4px 9px; font-size:11px; flex-shrink:0;" onclick="createNewThread()">+ ใหม่</button>
             </div>
             <button id="sendBtn" type="button" class="send-btn" style="flex-shrink:0;" onclick="handleSendOrStop()" aria-label="ส่งคำสั่ง">↑</button>
@@ -1096,6 +1151,7 @@
     </div>
   </div>
 
+  <div id="threadBackdrop" class="thread-backdrop" onclick="closeThreadDrawer()" aria-hidden="true"></div>
   <div id="toast" class="glass toast"></div>
 
   <!-- Slide-Up Unified Apps & System Switcher Sheet (Mobile) -->
@@ -1206,8 +1262,22 @@
     }
     function toggleSidebarCollapse() {
       const sb = document.getElementById('sidebarDrawer');
+      if (window.innerWidth >= 861 && window.innerWidth <= 1180) {
+        sb.classList.toggle('expanded');
+        return;
+      }
       const collapsed = sb.classList.toggle('collapsed');
       try { localStorage.setItem('orbitpi-sidebar-collapsed', collapsed ? '1' : '0'); } catch (_) {}
+    }
+    function toggleThreadDrawer() {
+      const pane = document.getElementById('threadPane');
+      const bg = document.getElementById('threadBackdrop');
+      const open = pane?.classList.toggle('mobile-open');
+      bg?.classList.toggle('open', Boolean(open));
+    }
+    function closeThreadDrawer() {
+      document.getElementById('threadPane')?.classList.remove('mobile-open');
+      document.getElementById('threadBackdrop')?.classList.remove('open');
     }
     try { if (localStorage.getItem('orbitpi-sidebar-collapsed') === '1') document.getElementById('sidebarDrawer')?.classList.add('collapsed'); } catch (_) {}
 
@@ -1754,6 +1824,7 @@
     }
     function selectThread(id) {
       activeThreadId = id;
+      closeThreadDrawer();
       renderThreads();
       renderActiveThread();
     }
