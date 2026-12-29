@@ -239,15 +239,6 @@
       padding: 11px 16px; border-radius: 20px;
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
     }
-    .cmd-trigger {
-      display: flex; align-items: center; justify-content: space-between; gap: 14px;
-      min-width: 240px; max-width: 390px; flex: 1;
-      padding: 8px 14px; min-height: 38px; border-radius: 999px;
-      background: var(--glass-chip); border: 1px solid var(--glass-border); box-shadow: var(--glass-spec);
-      color: var(--muted); font-size: 12.5px; cursor: pointer; transition: background 140ms ease; font-family: inherit;
-    }
-    .cmd-trigger:hover { background: var(--glass-hover); color: var(--fg); }
-    .kbd { font-size: 10.5px; padding: 2px 7px; border-radius: 6px; background: var(--glass-hover); color: var(--fg2); }
     .pill-btn {
       display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; min-height: 36px;
       border-radius: 999px; background: var(--glass-chip); border: 1px solid var(--glass-border);
@@ -680,7 +671,7 @@
         border-top: 1px solid var(--glass-border);
         padding: 4px 4px calc(6px + env(safe-area-inset-bottom, 0px));
       }
-      .mobile-dock-grid { display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; }
+      .mobile-dock-grid { display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; }
       .dock-tab {
         min-height: 46px; border: none; background: transparent; color: var(--muted);
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -782,7 +773,7 @@
             <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg></span>
             <span class="nav-text">AI Multi-Agents</span>
           </span>
-          <span class="nav-meta"><span class="mono nav-badge">6</span></span>
+          <span class="nav-meta"><span class="mono nav-badge">7</span></span>
         </button>
       </div>
 
@@ -819,11 +810,6 @@
           <h1 id="pageTitle" class="serif" style="font-size:20px; font-weight:500;">OrbitPi</h1>
         </div>
       </div>
-
-      <button type="button" class="cmd-trigger" onclick="openCmdPalette()">
-        <span>ค้นหาโมดูล, สั่งงานด่วน (&gt;) หรือถาม AI...</span>
-        <span class="mono kbd">Ctrl K</span>
-      </button>
 
       <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
         <span id="mobPwrChip" class="mini-chip mono mobile-only" style="color:var(--green); font-size:10.5px; padding:3px 8px;">⚡ 5.1V</span>
@@ -1130,14 +1116,6 @@
     </section>
   </div>
 
-  <!-- Raycast-grade Ctrl+K Command Palette -->
-  <div id="cmdModal" class="modal-bg" onclick="if(event.target===this) closeCmdPalette()">
-    <div class="glass modal-box">
-      <input id="cmdInput" class="modal-input" type="text" placeholder="พิมพ์ชื่อโมดูล, คำสั่งด่วน (เช่น backup, adblock, skin) หรือถาม AI..." />
-      <div id="cmdList" class="cmd-list"></div>
-    </div>
-  </div>
-
   <!-- Docker Container Logs Modal -->
   <div id="logModal" class="modal-bg" onclick="if(event.target===this) closeLogModal()">
     <div class="glass modal-box" style="max-width:760px;">
@@ -1217,10 +1195,6 @@
       <button id="dockDocker" type="button" class="dock-tab" onclick="jumpToDocker()">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
         <span>Docker</span>
-      </button>
-      <button id="dockSearch" type="button" class="dock-tab" onclick="closeAppsSheet(); openCmdPalette()">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <span>ค้นหา</span>
       </button>
     </div>
   </nav>
@@ -1312,7 +1286,7 @@
     try { if (localStorage.getItem('orbitpi-sidebar-collapsed') === '1') document.getElementById('sidebarDrawer')?.classList.add('collapsed'); } catch (_) {}
 
     function setActiveDock(id) {
-      ['dockHome', 'dockApps', 'dockChat', 'dockDocker', 'dockSearch'].forEach(k => {
+      ['dockHome', 'dockApps', 'dockChat', 'dockDocker'].forEach(k => {
         document.getElementById(k)?.classList.toggle('active', k === id);
       });
     }
@@ -1705,58 +1679,8 @@
     }
     window.addEventListener('message', (e) => { if (e.data && e.data.type === 'orbitpi-refresh-overview') loadOverview(); });
 
-    /* ===== RAYCAST-GRADE CTRL+K COMMAND PALETTE ===== */
-    let cmdItems = [];
-    let cmdSelIdx = 0;
-    const quickCommands = [
-      { label: '⚡ สลับเปิด/ปิด DNS Ad Blocker', tag: 'Action', run: () => toggleAdblock() },
-      { label: '💾 สำรองข้อมูล POS (Supabase Snapshot)', tag: 'Action', run: () => triggerPosBackup() },
-      { label: '🔄 อัปเดตกฎ DNS Ad Blocker', tag: 'Action', run: () => reloadAdblockLists() },
-      { label: '✈️ ส่งรายงานสุขภาพ Pi 4 เข้า Telegram', tag: 'Action', run: () => sendHealthToTelegram() },
-      { label: '🎨 สลับธีม (Liquid Glass / Obsidian / Nordic)', tag: 'UI', run: () => cycleSkin() },
-      { label: '✨ เปิด AI Multi-Agents Studio (แชตใหม่)', tag: 'AI', run: () => { switchTab('chat'); createNewThread(); } },
-      { label: '🧠 จัดการความจำระยะยาว & สถิติ AI', tag: 'Memory', run: () => openMemoryModal('memory') },
-    ];
-
-    function openCmdPalette() {
-      document.getElementById('cmdModal').classList.add('open');
-      const inp = document.getElementById('cmdInput');
-      inp.value = '';
-      renderCmdList('');
-      setTimeout(() => inp.focus(), 20);
-    }
-    function closeCmdPalette() { document.getElementById('cmdModal').classList.remove('open'); }
-    function renderCmdList(q) {
-      const low = q.trim().toLowerCase();
-      cmdItems = [];
-      if (low) {
-        cmdItems.push({ label: `🤖 ถาม AI Multi-Agents: "${q.trim()}"`, tag: 'Enter ↵', run: () => { switchTab('chat'); runMission(q.trim()); } });
-      }
-      quickCommands.filter(c => !low || c.label.toLowerCase().includes(low) || c.tag.toLowerCase().includes(low))
-        .forEach(c => cmdItems.push(c));
-      serviceDefs.filter(s => !low || s.name.toLowerCase().includes(low) || String(s.port).includes(low))
-        .forEach(s => cmdItems.push({ label: `เปิด ${s.name}`, tag: `:${s.port}`, run: () => openEmbed(s.name, s.port, s.path, Boolean(s.sameOrigin)) }));
-      cmdSelIdx = 0;
-      paintCmdList();
-    }
-    function paintCmdList() {
-      document.getElementById('cmdList').innerHTML = cmdItems.map((it, i) =>
-        `<div class="modal-item ${i === cmdSelIdx ? 'selected' : ''}" onclick="execCmd(${i})">
-          <span>${escHtml(it.label)}</span><span class="mono" style="font-size:11px;opacity:0.75;">${escHtml(it.tag)}</span>
-        </div>`
-      ).join('');
-    }
-    function execCmd(i) { const it = cmdItems[i]; closeCmdPalette(); if (it) it.run(); }
-    document.getElementById('cmdInput').addEventListener('input', e => renderCmdList(e.target.value));
-    document.getElementById('cmdInput').addEventListener('keydown', e => {
-      if (e.key === 'ArrowDown') { e.preventDefault(); cmdSelIdx = (cmdSelIdx + 1) % Math.max(1, cmdItems.length); paintCmdList(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); cmdSelIdx = (cmdSelIdx - 1 + cmdItems.length) % Math.max(1, cmdItems.length); paintCmdList(); }
-      else if (e.key === 'Enter') { e.preventDefault(); execCmd(cmdSelIdx); }
-      else if (e.key === 'Escape') closeCmdPalette();
-    });
     window.addEventListener('keydown', e => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); }
-      if (e.key === 'Escape') { closeCmdPalette(); closeLogModal(); closeMemoryModal(); }
+      if (e.key === 'Escape') { closeLogModal(); closeMemoryModal(); }
     });
 
     /* ===== SAFE RICH MARKDOWN RENDERER (Zero External Deps) ===== */
