@@ -71,16 +71,16 @@ function buildNaturalThaiPhrase(amount: number, options?: SpeakPaymentOptions): 
 
   if (method === 'cash') {
     const cashPhrases = [
-      `รับเงินสด ${spokenAmount} เรียบร้อยค่ะ ขอบคุณมากนะคะ`,
+      `รับเงินสด ${spokenAmount} แล้วค่ะ ขอบคุณมากนะคะ`,
       `ได้รับเงินสด ${spokenAmount} แล้วค่ะ ขอบคุณที่อุดหนุนนะคะ`,
     ];
     return cashPhrases[phraseCounter++ % cashPhrases.length];
   }
 
   const qrPhrases = [
-    `ได้รับเงินโอน ${spokenAmount} เรียบร้อยแล้วค่ะ ขอบคุณที่อุดหนุนนะคะ`,
+    `ได้รับเงินโอน ${spokenAmount} แล้วค่ะ ขอบคุณที่อุดหนุนนะคะ`,
     `ยอดเงินเข้า ${spokenAmount} แล้วค่ะ ขอบคุณมากนะคะ`,
-    `รับชำระ ${spokenAmount} สำเร็จค่ะ ขอบคุณที่อุดหนุนร้านเรานะคะ`,
+    `รับชำระ ${spokenAmount} แล้วค่ะ ขอบคุณที่อุดหนุนนะคะ`,
   ];
   return qrPhrases[phraseCounter++ % qrPhrases.length];
 }
