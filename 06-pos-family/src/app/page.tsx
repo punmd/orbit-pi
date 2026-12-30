@@ -72,6 +72,18 @@ export default function PosHomePage() {
     soundEnabledRef.current = soundEnabled;
   }, [soundEnabled]);
 
+  const getTodayBangkokStartIso = useCallback(() => {
+    const todayStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+    return `${todayStr}T00:00:00+07:00`;
+  }, []);
+
+  const isTodayBangkok = useCallback((isoStr?: string | null) => {
+    if (!isoStr) return false;
+    const todayStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+    const txDateStr = new Date(isoStr).toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+    return txDateStr === todayStr;
+  }, []);
+
   const triggerIncomeCelebration = useCallback((tx: Transaction) => {
     if (tx.id && lastAlertedTxIdRef.current === tx.id) {
       return; // Prevent duplicate firing for the same transaction ID
@@ -93,7 +105,10 @@ export default function PosHomePage() {
     });
 
     if (soundEnabledRef.current) {
-      speakPaymentReceived(receivedAmount);
+      speakPaymentReceived(receivedAmount, {
+        paymentMethod: tx.payment_method,
+        senderNote: tx.sender_or_note,
+      });
     }
 
     // Check if we are in Dynamic Mode and the received amount matches the set amount
@@ -184,8 +199,9 @@ export default function PosHomePage() {
           .from('transactions')
           .select('*')
           .eq('type', 'income')
+          .gte('created_at', getTodayBangkokStartIso())
           .order('created_at', { ascending: false })
-          .limit(5);
+          .limit(10);
 
         if (txData) {
           setRecentIncomes(txData as Transaction[]);
@@ -198,7 +214,7 @@ export default function PosHomePage() {
     }
 
     initPosData();
-  }, []);
+  }, [getTodayBangkokStartIso]);
 
   // Preload Thai female TTS voices immediately so first payment speaks without delay
   useEffect(() => {
@@ -224,11 +240,15 @@ export default function PosHomePage() {
         if (data && data.length > 0) {
           const newest = data[0] as Transaction;
           setRecentIncomes((prev) => {
-            const exists = prev.some((item) => item.id === newest.id);
-            if (exists) return prev;
-            return [newest, ...prev].slice(0, 5);
+            const todayPrev = prev.filter((item) => isTodayBangkok(item.created_at));
+            const exists = todayPrev.some((item) => item.id === newest.id);
+            if (exists) return todayPrev;
+            return [newest, ...todayPrev].slice(0, 10);
           });
           triggerIncomeCelebration(newest);
+        } else {
+          // Prune yesterday's items if clock crossed midnight
+          setRecentIncomes((prev) => prev.filter((item) => isTodayBangkok(item.created_at)));
         }
       } catch {
         // Ignore transient network errors
@@ -248,9 +268,10 @@ export default function PosHomePage() {
           const newTx = payload.new as Transaction;
           if (newTx && newTx.type === 'income') {
             setRecentIncomes((prev) => {
-              const exists = prev.some((item) => item.id === newTx.id);
-              if (exists) return prev;
-              return [newTx, ...prev].slice(0, 5);
+              const todayPrev = prev.filter((item) => isTodayBangkok(item.created_at));
+              const exists = todayPrev.some((item) => item.id === newTx.id);
+              if (exists) return todayPrev;
+              return [newTx, ...todayPrev].slice(0, 10);
             });
             triggerIncomeCelebration(newTx);
           }
@@ -283,7 +304,7 @@ export default function PosHomePage() {
         clearTimeout(alertTimeoutRef.current);
       }
     };
-  }, [triggerIncomeCelebration]);
+  }, [triggerIncomeCelebration, isTodayBangkok]);
 
   // Numpad handlers
   const handleDigitPress = (digit: string) => {
@@ -359,8 +380,9 @@ export default function PosHomePage() {
       if (inserted) {
         const tx = inserted as Transaction;
         setRecentIncomes((prev) => {
-          if (prev.some((i) => i.id === tx.id)) return prev;
-          return [tx, ...prev].slice(0, 5);
+          const todayPrev = prev.filter((item) => isTodayBangkok(item.created_at));
+          if (todayPrev.some((i) => i.id === tx.id)) return todayPrev;
+          return [tx, ...todayPrev].slice(0, 10);
         });
         triggerIncomeCelebration(tx);
       }
@@ -785,12 +807,20 @@ export default function PosHomePage() {
         </div>
       </div>
 
-      {/* RECENT INCOME FEED */}
+      {/* RECENT INCOME FEED (TODAY ONLY) */}
       <section className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-emerald-600" />
-            <h3 className="font-bold text-sm text-slate-800">รายการเงินเข้าล่าสุด (Real-time)</h3>
+            <h3 className="font-bold text-sm text-slate-800">
+              รายการเงินเข้าวันนี้ (
+              {new Date().toLocaleDateString('th-TH', {
+                timeZone: 'Asia/Bangkok',
+                day: 'numeric',
+                month: 'short',
+              })}
+              )
+            </h3>
           </div>
           <Link
             href="/dashboard"
