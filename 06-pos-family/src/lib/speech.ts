@@ -133,8 +133,8 @@ function speakWithBrowserFallback(text: string): Promise<void> {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'th-TH';
-      utterance.rate = 1.04;
-      utterance.pitch = 1.18;
+      utterance.rate = 1.22;
+      utterance.pitch = 1.16;
       utterance.volume = 1.0;
 
       const femaleVoice =
@@ -169,7 +169,7 @@ function speakWithNaturalApi(text: string): Promise<boolean> {
     };
 
     const audio = new Audio(`/api/tts?text=${encodeURIComponent(text)}`);
-    audio.playbackRate = 1.06;
+    audio.playbackRate = 1.24;
     audio.volume = 1.0;
 
     // If natural TTS takes >1.8s to start playing, fall back immediately so alert stays real-time
@@ -205,7 +205,7 @@ async function drainSpeechQueue() {
     if (!nextText) continue;
 
     playSuccessChime();
-    await new Promise((r) => setTimeout(r, 90));
+    await new Promise((r) => setTimeout(r, 50));
 
     const playedNatural = await speakWithNaturalApi(nextText);
     if (!playedNatural) {
