@@ -370,11 +370,7 @@ class MultiBotRunner:
                         new_sl = compute_ratchet_sl(pos["side"], pos["entry_price"], xau_px, pos.get("sl"), xau_atr)
                         if new_sl is not None:
                             await cli.amend_position_sltp(pos["position_id"], stop_loss=new_sl, take_profit=pos.get("tp"))
-                    # Early Breakeven+ (+0.9 ATR -> lock +0.10 ATR) for XAUUSD NY/Night M5
-                    if pos["symbol"] == "XAUUSD" and "ny_night" in lbl and ny_atr > 0 and xau_px > 0:
-                        new_be_sl = compute_ny_breakeven_sl(pos["side"], pos["entry_price"], xau_px, pos.get("sl"), ny_atr)
-                        if new_be_sl is not None:
-                            await cli.amend_position_sltp(pos["position_id"], stop_loss=new_be_sl, take_profit=pos.get("tp"))
+                    # Early Breakeven disabled for xau_ny_night (Variant E 7Y+OOS30 verified: letting 1.8/3.0 ATR breathe improves PF 1.30/1.59)
                     # Alpha Half-Life Stagnation Time-Decay SL (tighten to -0.50R if stagnant >= 60m M5 / 120m M15)
                     if pos["symbol"] == "XAUUSD" and pos.get("open_ts") and pos.get("sl"):
                         age_min = (now_ts - int(pos["open_ts"])) / 60.0

@@ -683,24 +683,36 @@ def evaluate_xau_ny_night_m5(
         "d1_dir": d1_dir,
     }
 
-    # NY Overlap Follow-Trend (Pruned Whipsaw Hours: excludes 14 US Cash Open, 16 London Fix, 18 FOMC/Late-NY)
-    if dt.hour in (13, 15, 17, 19):
-        sl_dist = 1.3 * atr
-        tp_dist = 2.0 * atr
-        if atr < 1.50 or sl_dist > 8.0 or (atr_ma > 0 and atr > 1.85 * atr_ma):
+    # NY Pullback-EMA21 Top-Down 5-TF (Variant E: 13-16,18-19 UTC; excludes 17 UTC dead-zone, no broken AI, no Early BE)
+    if dt.hour in (13, 14, 15, 16, 18, 19):
+        sl_dist = 1.8 * atr
+        tp_dist = 3.0 * atr
+        if atr < 1.50 or sl_dist > 10.0 or (atr_ma > 0 and atr > 1.85 * atr_ma):
             return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "NY Trend: พักช่วง ATR < $1.50 หรือผันผวนหนัก (>1.85x)", "metrics": metrics}
+        bar = m5_candles[-1]
         sgn = 0
-        if adx >= 22.0 and ema9 > ema21 > ema50 and pdi > mdi and h4_dir >= 0 and 45 <= rsi <= 68:
+        if (
+            adx >= 22.0 and ema9 > ema21 > ema50 and pdi > mdi and 45 <= rsi <= 68
+            and bar.low <= (ema21 + 0.25 * atr) and bar.close > ema21 and bar.close > bar.open
+        ):
             sgn = 1
-        elif adx >= 22.0 and ema9 < ema21 < ema50 and mdi > pdi and h4_dir <= 0 and 32 <= rsi <= 55:
+        elif (
+            adx >= 22.0 and ema9 < ema21 < ema50 and mdi > pdi and 32 <= rsi <= 55
+            and bar.high >= (ema21 - 0.25 * atr) and bar.close < ema21 and bar.close < bar.open
+        ):
             sgn = -1
         if sgn != 0:
             side_s = "BUY" if sgn > 0 else "SELL"
             sl_p = round(price - sl_dist, 2) if sgn > 0 else round(price + sl_dist, 2)
             tp_p = round(price + tp_dist, 2) if sgn > 0 else round(price - tp_dist, 2)
-            # All-Weather Strict 4-TF Alignment Bridge (M5 + M15 + H1 + H4): prevents trading against intraday reversals
-            if (h1_candles and h1_dir != sgn) or (m15_candles and m15_dir != sgn):
-                htf_reason = f"กรอง M15/H1: เทรนด์กลางยังไม่ไปทางเดียวกับ {side_s} (M15={m15_dir:+d}, H1={h1_dir:+d})"
+            # Top-Down Strict 5-TF Alignment (D1 + H4 + H1 + M15 + M5)
+            if (
+                (d1_candles and d1_dir != sgn)
+                or (h4_candles and h4_dir != sgn)
+                or (h1_candles and h1_dir != sgn)
+                or (m15_candles and m15_dir != sgn)
+            ):
+                htf_reason = f"กรอง Top-Down 5-TF: เทรนด์ใหญ่ยังไม่ตรงกับ {side_s} (D1={d1_dir:+d}, H4={h4_dir:+d}, H1={h1_dir:+d}, M15={m15_dir:+d})"
                 return {
                     "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD",
                     "reason": htf_reason, "metrics": metrics,
@@ -720,33 +732,13 @@ def evaluate_xau_ny_night_m5(
             sr_room = _causal_sr_room_atr(h4_candles or m5_candles, price, sgn, atr)
             if sr_room < 1.2:
                 return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": f"NY ติดแนวรับ/ต้าน ({sr_room:.2f} ATR)", "metrics": metrics}
-            atr_ma = sum(atr_series[-20:]) / min(len(atr_series), 20) if atr_series else atr
-            h4_adx = _atr_adx(h4_candles, 14)[1] if (h4_candles and len(h4_candles) >= 35) else 20.0
-            ny_feats = [
-                float(adx), float(rsi if sgn > 0 else 100.0 - rsi), float(atr / max(atr_ma, 1e-6)),
-                float((price - ema9) / max(atr, 1e-6) * sgn), float((price - ema21) / max(atr, 1e-6) * sgn),
-                float(adx), float((pdi - mdi) * sgn), float(rsi if sgn > 0 else 100.0 - rsi),
-                float(h4_adx), float(dt.hour), float(dt.weekday()), float(sgn),
-                1.0, 1.0 if h4_dir == sgn else 0.0, float(h4_adx), 0.0,
-                1.0 if h4_dir == sgn else 0.0, 1.0, 1.0, 3.0 if h4_dir == sgn else 1.0,
-                0.0, 0.5, 0.0, float(sr_room), float(sr_room),
-            ]
-            ai_ok, ai_prob, ai_thr = ai_gatekeeper.score("shadow_ny_m5_lgb", ny_feats, threshold_override=0.50)
-            metrics["ai_prob"] = round(ai_prob * 100.0, 1)
-            if not ai_ok:
-                ai_reason = f"NY AI Gatekeeper สกัด ({ai_prob*100:.1f}% < {ai_thr*100:.0f}%)"
-                return {
-                    "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD",
-                    "reason": ai_reason, "metrics": metrics,
-                    "shadow_candidate": {"side": side_s, "price": round(price, 2), "sl": sl_p, "tp": tp_p, "lot": 0.01, "decision": "BLOCKED_AI", "reason": ai_reason, "max_hold_min": 180},
-                }
             return {
                 "bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": side_s,
-                "reason": f"NY Overlap M5 Follow-Trend {side_s} (AI {ai_prob*100:.0f}%)",
+                "reason": f"NY Pullback-EMA21 5-TF {side_s} (ADX {adx:.1f}, RSI {rsi:.1f})",
                 "price": round(price, 2), "sl": sl_p, "tp": tp_p,
                 "sl_dist": round(sl_dist, 2), "tp_dist": round(tp_dist, 2), "lot": 0.01, "max_hold_min": 180, "metrics": metrics,
             }
-        return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "ช่วง NY Overlap — รอจังหวะ 3-EMA + ADX", "metrics": metrics}
+        return {"bot": "xau_ny_night", "symbol": "XAUUSD", "tf": "M5", "signal": "HOLD", "reason": "ช่วง NY — รอย่อแตะ EMA21 + แท่งยืนยันตามเทรนด์ 5-TF", "metrics": metrics}
 
     # Upgraded Night SD Mean-Reversion (21, 23 UTC — excludes 20 NY Close & 22 rollover & Fri >= 21 UTC):
     if dt.hour in (21, 23) and not (dt.weekday() == 4 and dt.hour >= 21):

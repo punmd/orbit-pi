@@ -197,10 +197,7 @@ class ShadowMemory:
                             nsl = compute_ratchet_sl(side, entry, bar.close, cur_sl, row_atr)
                             if nsl is not None:
                                 cur_sl = nsl
-                        elif bot_name == "xau_ny_night":
-                            nsl = compute_ny_breakeven_sl(side, entry, bar.close, cur_sl, row_atr)
-                            if nsl is not None:
-                                cur_sl = nsl
+                        # Early Breakeven disabled for xau_ny_night (Variant E 7Y+OOS30 verified)
                         bar_age_min = (bar.ts - created_ts) / 60.0
                         stag_sl = compute_stagnation_sl(side, entry, init_sl, cur_sl, max_fav_atr, bar_age_min, stag_min)
                         if stag_sl is not None:

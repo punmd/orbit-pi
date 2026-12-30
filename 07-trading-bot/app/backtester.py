@@ -253,13 +253,13 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
         "with_adaptive_guard": _apply_adaptive_replay("xau_scalper", b2_trades),
     }
 
-    # 3. Bot 2b — XAUUSD NY Trend & Night SD (M5, Pruned 13,15,17,19,21,23 UTC + Early Breakeven)
+    # 3. Bot 2b — XAUUSD NY Pullback-EMA21 5-TF & Night SD (M5, 13-16,18-19,21,23 UTC, No Early BE)
     b2b_trades: List[Dict[str, Any]] = []
     next_i = 65
     while next_i < len(xau_m5) - 2:
         bar = xau_m5[next_i]
         dt = datetime.fromtimestamp(bar.ts, tz=timezone.utc)
-        if dt.hour in (13, 15, 17, 19, 21, 23):
+        if dt.hour in (13, 14, 15, 16, 18, 19, 21, 23):
             m15_sl = _causal_slice(xau_m15, x_m15_ts, bar.ts, 65)
             h1_sl = _causal_slice(xau_h1, x_h1_ts, bar.ts, 65)
             h4_sl = _causal_slice(xau_h4, x_h4_ts, bar.ts, 65)
@@ -271,7 +271,7 @@ async def run_long_backtest(days_m15: int = 120, days_m5: int = 45) -> Dict[str,
             if sig.get("signal") in ("BUY", "SELL"):
                 ex_i, st, ex_p, pr = _simulate_trade(
                     xau_m5, next_i, sig["signal"], sig["price"], sig["sl"], sig["tp"],
-                    float(sig["metrics"]["atr"]), spread_cost=0.25, max_hold_bars=36, use_ratchet=False, use_early_be=True,
+                    float(sig["metrics"]["atr"]), spread_cost=0.25, max_hold_bars=36, use_ratchet=False, use_early_be=False,
                 )
                 b2b_trades.append({"ts": bar.ts, "side": sig["signal"], "status": st, "pnl_r": pr})
                 next_i = ex_i + 2
