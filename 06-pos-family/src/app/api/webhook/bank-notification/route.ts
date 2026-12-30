@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { sendTelegramNotificationServer } from '@/lib/telegram';
 
@@ -93,19 +93,21 @@ export async function POST(req: NextRequest) {
 
     const envSecret = process.env.WEBHOOK_SECRET || 'shop1234';
 
-    // Also allow matching webhook_secret configured in shop_settings table
-    let dbSecret: string | null = null;
-    const { data: settingsData } = await supabase
-      .from('shop_settings')
-      .select('webhook_secret')
-      .eq('id', 1)
-      .maybeSingle();
+    // Fast-path secret check (avoids an extra Supabase round-trip on every webhook)
+    let authorized = Boolean(secret && secret === envSecret);
+    if (!authorized && secret) {
+      const { data: settingsData } = await supabase
+        .from('shop_settings')
+        .select('webhook_secret')
+        .eq('id', 1)
+        .maybeSingle();
 
-    if (settingsData?.webhook_secret) {
-      dbSecret = settingsData.webhook_secret;
+      if (settingsData?.webhook_secret && secret === settingsData.webhook_secret) {
+        authorized = true;
+      }
     }
 
-    if (!secret || (secret !== envSecret && secret !== dbSecret)) {
+    if (!authorized) {
       return NextResponse.json(
         { ok: false, error: 'Unauthorized: Invalid webhook secret' },
         { status: 401 }
@@ -188,10 +190,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Send Telegram notification immediately (🟢 Green for Income, 🔴 Red for Expense)
-    const telegramResult = await sendTelegramNotificationServer({
-      ...insertPayload,
-      created_at: inserted?.created_at,
+    // Dispatch Telegram alert in background after returning HTTP 200 so MacroDroid never blocks back-to-back bills
+    after(async () => {
+      try {
+        await sendTelegramNotificationServer({
+          ...insertPayload,
+          created_at: inserted?.created_at,
+        });
+      } catch (tgErr) {
+        console.error('Background Telegram error:', tgErr);
+      }
     });
 
     return NextResponse.json({
@@ -200,7 +208,7 @@ export async function POST(req: NextRequest) {
       amount: parsed.amount,
       bank: bankLabel,
       transaction: inserted,
-      telegram: telegramResult,
+      telegram: { ok: true, queued: true },
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);

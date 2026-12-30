@@ -57,6 +57,8 @@ function formatSpokenThaiAmount(amount: number): string {
   return `${baht} บาท`;
 }
 
+let cachedThaiVoice: SpeechSynthesisVoice | undefined;
+
 function pickCuteThaiFemaleVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
   const thaiVoices = voices.filter(
     (v) => v.lang.toLowerCase().startsWith('th') || v.name.toLowerCase().includes('thai')
@@ -74,6 +76,27 @@ function pickCuteThaiFemaleVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesi
   return thaiVoices[0];
 }
 
+/**
+ * Preload Thai TTS voices on page load so the very first payment alert speaks with zero voice-lookup delay.
+ */
+export function warmUpSpeechVoices() {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    const resolve = () => {
+      const voices = window.speechSynthesis.getVoices();
+      if (voices.length > 0) {
+        cachedThaiVoice = pickCuteThaiFemaleVoice(voices);
+      }
+    };
+    resolve();
+    if (typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {
+      window.speechSynthesis.onvoiceschanged = resolve;
+    }
+  } catch {
+    // Ignore speech synthesis init errors
+  }
+}
+
 export function speakPaymentReceived(amount: number) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
@@ -88,21 +111,22 @@ export function speakPaymentReceived(amount: number) {
     const speakNow = () => {
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'th-TH';
-      utterance.rate = 1.04;
+      utterance.rate = 1.05;
       utterance.pitch = 1.18;
       utterance.volume = 1.0;
 
-      const voices = window.speechSynthesis.getVoices();
-      const femaleVoice = pickCuteThaiFemaleVoice(voices);
+      const femaleVoice =
+        cachedThaiVoice || pickCuteThaiFemaleVoice(window.speechSynthesis.getVoices());
       if (femaleVoice) {
+        cachedThaiVoice = femaleVoice;
         utterance.voice = femaleVoice;
       }
 
       window.speechSynthesis.speak(utterance);
     };
 
-    // Slight delay so the welcome chime rings cleanly before the voice starts
-    setTimeout(speakNow, 240);
+    // Minimal 60ms offset so chime attacks cleanly and voice starts near-instantly
+    setTimeout(speakNow, 60);
   } catch (err) {
     console.error('Speech synthesis error:', err);
   }

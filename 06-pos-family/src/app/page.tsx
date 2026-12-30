@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { supabase, ShopSettings, Transaction } from '@/lib/supabase';
-import { speakPaymentReceived } from '@/lib/speech';
+import { speakPaymentReceived, warmUpSpeechVoices } from '@/lib/speech';
 import { notifyTelegram } from '@/lib/telegram';
 import SlipQrScannerModal from '@/components/SlipQrScannerModal';
 
@@ -200,8 +200,41 @@ export default function PosHomePage() {
     initPosData();
   }, []);
 
-  // Subscribe to Supabase Realtime INSERT on transactions table
+  // Preload Thai female TTS voices immediately so first payment speaks without delay
   useEffect(() => {
+    warmUpSpeechVoices();
+  }, []);
+
+  // Subscribe to Supabase Realtime INSERT on transactions table (+ fast fallback if WebSocket drops)
+  useEffect(() => {
+    let isSubscribed = false;
+    let fallbackTimer: NodeJS.Timeout | null = null;
+    const mountTimeIso = new Date().toISOString();
+
+    const checkMissedIncomes = async () => {
+      try {
+        const { data } = await supabase
+          .from('transactions')
+          .select('*')
+          .eq('type', 'income')
+          .gte('created_at', mountTimeIso)
+          .order('created_at', { ascending: false })
+          .limit(3);
+
+        if (data && data.length > 0) {
+          const newest = data[0] as Transaction;
+          setRecentIncomes((prev) => {
+            const exists = prev.some((item) => item.id === newest.id);
+            if (exists) return prev;
+            return [newest, ...prev].slice(0, 5);
+          });
+          triggerIncomeCelebration(newest);
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+
     const channel = supabase
       .channel('pos-transactions-realtime')
       .on(
@@ -224,10 +257,27 @@ export default function PosHomePage() {
         }
       )
       .subscribe((status) => {
-        setRealtimeConnected(status === 'SUBSCRIBED');
+        isSubscribed = status === 'SUBSCRIBED';
+        setRealtimeConnected(isSubscribed);
       });
 
+    // Only poll every 3s while WebSocket is disconnected/reconnecting
+    fallbackTimer = setInterval(() => {
+      if (!isSubscribed && document.visibilityState === 'visible') {
+        checkMissedIncomes();
+      }
+    }, 3000);
+
+    const onResume = () => {
+      if (document.visibilityState === 'visible') {
+        checkMissedIncomes();
+      }
+    };
+    document.addEventListener('visibilitychange', onResume);
+
     return () => {
+      if (fallbackTimer) clearInterval(fallbackTimer);
+      document.removeEventListener('visibilitychange', onResume);
       supabase.removeChannel(channel);
       if (alertTimeoutRef.current) {
         clearTimeout(alertTimeoutRef.current);
