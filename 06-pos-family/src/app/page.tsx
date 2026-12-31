@@ -22,7 +22,12 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { supabase, ShopSettings, Transaction } from '@/lib/supabase';
-import { speakPaymentReceived, warmUpSpeechVoices } from '@/lib/speech';
+import {
+  speakPaymentReceived,
+  warmUpSpeechVoices,
+  unlockAudioPlayback,
+  isAudioUnlocked,
+} from '@/lib/speech';
 import { notifyTelegram } from '@/lib/telegram';
 import SlipQrScannerModal from '@/components/SlipQrScannerModal';
 
@@ -43,6 +48,7 @@ export default function PosHomePage() {
   const [scannerOpen, setScannerOpen] = useState<boolean>(false);
   const [isQrExpanded, setIsQrExpanded] = useState<boolean>(false);
   const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
+  const [audioUnlocked, setAudioUnlocked] = useState<boolean>(false);
 
   // Realtime incoming payment popup state
   const [incomingAlert, setIncomingAlert] = useState<{
@@ -216,9 +222,28 @@ export default function PosHomePage() {
     initPosData();
   }, [getTodayBangkokStartIso]);
 
-  // Preload Thai female TTS voices immediately so first payment speaks without delay
+  // Preload Thai female TTS voices & auto-unlock audio on first touch/click anywhere on screen
   useEffect(() => {
     warmUpSpeechVoices();
+    if (isAudioUnlocked()) {
+      setAudioUnlocked(true);
+    }
+
+    const handleFirstGesture = () => {
+      if (unlockAudioPlayback()) {
+        setAudioUnlocked(true);
+      }
+    };
+
+    window.addEventListener('pointerdown', handleFirstGesture, { passive: true });
+    window.addEventListener('touchstart', handleFirstGesture, { passive: true });
+    window.addEventListener('keydown', handleFirstGesture, { passive: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('touchstart', handleFirstGesture);
+      window.removeEventListener('keydown', handleFirstGesture);
+    };
   }, []);
 
   // Subscribe to Supabase Realtime INSERT on transactions table (+ fast fallback if WebSocket drops)
@@ -516,6 +541,21 @@ export default function PosHomePage() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* ONE-TAP AUDIO UNLOCK BANNER (Disappears immediately after first tap anywhere on screen) */}
+      {soundEnabled && !audioUnlocked && (
+        <button
+          type="button"
+          onClick={() => {
+            unlockAudioPlayback();
+            setAudioUnlocked(true);
+          }}
+          className="w-full py-2 px-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-98 transition"
+        >
+          <Volume2 className="w-4 h-4 shrink-0" />
+          <span>แตะหน้าจอ 1 ครั้งเพื่อปลดล็อกเสียงแจ้งเตือนอัตโนมัติ (กันเบราว์เซอร์ปิดเสียง)</span>
+        </button>
       )}
 
       {/* TOP SHOP HEADER */}

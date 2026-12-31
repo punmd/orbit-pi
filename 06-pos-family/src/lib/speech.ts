@@ -5,14 +5,91 @@ export interface SpeakPaymentOptions {
   senderNote?: string | null;
 }
 
+// Tiny silent WAV used once on first user tap to unlock HTMLAudioElement on Android Chrome / iOS Safari
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+let sharedAudio: HTMLAudioElement | null = null;
+let sharedAudioCtx: AudioContext | null = null;
+let audioUnlockedFlag = false;
+
+function getSharedAudio(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (!sharedAudio) {
+    sharedAudio = new Audio();
+    sharedAudio.preload = 'auto';
+  }
+  return sharedAudio;
+}
+
+function getSharedAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+    sharedAudioCtx = new AudioCtx();
+  }
+  return sharedAudioCtx;
+}
+
+export function isAudioUnlocked(): boolean {
+  return audioUnlockedFlag;
+}
+
+/**
+ * Call once from any user gesture (pointerdown/touchstart/click) to unlock
+ * both Web Audio API (chime) and shared HTMLAudioElement (/api/tts) for 24/7 playback.
+ */
+export function unlockAudioPlayback(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (audioUnlockedFlag) return true;
+
+  try {
+    const ctx = getSharedAudioContext();
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+
+    const audio = getSharedAudio();
+    if (audio) {
+      audio.src = SILENT_WAV_DATA_URI;
+      audio.muted = true;
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            audio.pause();
+            audio.currentTime = 0;
+            audio.muted = false;
+            audioUnlockedFlag = true;
+          })
+          .catch(() => {
+            audio.muted = false;
+          });
+      } else {
+        audio.muted = false;
+        audioUnlockedFlag = true;
+      }
+    }
+
+    warmUpSpeechVoices();
+    audioUnlockedFlag = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function playSuccessChime() {
   if (typeof window === 'undefined') return;
   try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ctx = getSharedAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
 
     const now = ctx.currentTime;
     const osc1 = ctx.createOscillator();
@@ -40,10 +117,6 @@ export function playSuccessChime() {
     osc2.start(now);
     osc1.stop(now + 0.55);
     osc2.stop(now + 0.55);
-
-    setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 700);
   } catch {
     // Ignore audio context errors if blocked by autoplay policy
   }
@@ -129,8 +202,24 @@ function speakWithBrowserFallback(text: string): Promise<void> {
       resolve();
       return;
     }
+
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(safetyTimer);
+      resolve();
+    };
+
+    // Safety timeout prevents Android Chrome speechSynthesis onend bug from hanging the queue
+    const safetyTimer = setTimeout(done, 7000);
+
     try {
       window.speechSynthesis.cancel();
+      if (typeof window.speechSynthesis.resume === 'function') {
+        window.speechSynthesis.resume();
+      }
+
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'th-TH';
       utterance.rate = 1.22;
@@ -144,18 +233,19 @@ function speakWithBrowserFallback(text: string): Promise<void> {
         utterance.voice = femaleVoice;
       }
 
-      utterance.onend = () => resolve();
-      utterance.onerror = () => resolve();
+      utterance.onend = done;
+      utterance.onerror = done;
       window.speechSynthesis.speak(utterance);
     } catch {
-      resolve();
+      done();
     }
   });
 }
 
 function speakWithNaturalApi(text: string): Promise<boolean> {
   return new Promise((resolve) => {
-    if (typeof window === 'undefined' || typeof Audio === 'undefined') {
+    const audio = getSharedAudio();
+    if (!audio) {
       resolve(false);
       return;
     }
@@ -165,14 +255,14 @@ function speakWithNaturalApi(text: string): Promise<boolean> {
       if (settled) return;
       settled = true;
       clearTimeout(loadTimeout);
+      clearTimeout(maxPlayTimeout);
+      audio.onplaying = null;
+      audio.onended = null;
+      audio.onerror = null;
       resolve(ok);
     };
 
-    const audio = new Audio(`/api/tts?text=${encodeURIComponent(text)}`);
-    audio.playbackRate = 1.24;
-    audio.volume = 1.0;
-
-    // If natural TTS takes >1.8s to start playing, fall back immediately so alert stays real-time
+    // If natural TTS takes >2s to start playing, fall back immediately so alert stays real-time
     const loadTimeout = setTimeout(() => {
       try {
         audio.pause();
@@ -180,19 +270,35 @@ function speakWithNaturalApi(text: string): Promise<boolean> {
         // ignore
       }
       finish(false);
-    }, 1800);
+    }, 2000);
+
+    // Hard cap so audio element can never hang the speech queue
+    const maxPlayTimeout = setTimeout(() => finish(true), 12000);
 
     audio.onplaying = () => {
       clearTimeout(loadTimeout);
+      audioUnlockedFlag = true;
     };
     audio.onended = () => finish(true);
     audio.onerror = () => finish(false);
 
-    audio.play().catch(() => finish(false));
+    try {
+      audio.pause();
+      audio.muted = false;
+      audio.volume = 1.0;
+      audio.src = `/api/tts?text=${encodeURIComponent(text)}`;
+      audio.playbackRate = 1.24;
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => finish(false));
+      }
+    } catch {
+      finish(false);
+    }
   });
 }
 
-// FIFO speech queue so back-to-back customer payments never cut each other off
+// FIFO speech queue with try/finally guarantee so back-to-back payments never hang or cut off
 const speechQueue: string[] = [];
 let isSpeakingQueue = false;
 
@@ -200,20 +306,25 @@ async function drainSpeechQueue() {
   if (isSpeakingQueue) return;
   isSpeakingQueue = true;
 
-  while (speechQueue.length > 0) {
-    const nextText = speechQueue.shift();
-    if (!nextText) continue;
+  try {
+    while (speechQueue.length > 0) {
+      const nextText = speechQueue.shift();
+      if (!nextText) continue;
 
-    playSuccessChime();
-    await new Promise((r) => setTimeout(r, 50));
+      playSuccessChime();
+      await new Promise((r) => setTimeout(r, 50));
 
-    const playedNatural = await speakWithNaturalApi(nextText);
-    if (!playedNatural) {
-      await speakWithBrowserFallback(nextText);
+      const playedNatural = await speakWithNaturalApi(nextText);
+      if (!playedNatural) {
+        await speakWithBrowserFallback(nextText);
+      }
+    }
+  } finally {
+    isSpeakingQueue = false;
+    if (speechQueue.length > 0) {
+      void drainSpeechQueue();
     }
   }
-
-  isSpeakingQueue = false;
 }
 
 export function speakPaymentReceived(amount: number, options?: SpeakPaymentOptions) {
