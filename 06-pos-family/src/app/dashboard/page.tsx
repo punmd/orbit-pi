@@ -25,6 +25,9 @@ import {
   Trash2,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  Calendar,
   Settings,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -50,9 +53,51 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [chartPeriod, setChartPeriod] = useState<'7days' | 'monthly'>('7days');
 
+  // Helper: get today's YYYY-MM-DD in Asia/Bangkok timezone
+  const todayDateStr = useMemo(
+    () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' }),
+    []
+  );
+
+  // Selected Date (YYYY-MM-DD) — drives summary cards, charts, peak hours, tax year, and table
+  const [selectedDate, setSelectedDate] = useState<string>(todayDateStr);
+  const [showAllDatesInTable, setShowAllDatesInTable] = useState<boolean>(false);
+
   // Table Filters
   const [filterType, setFilterType] = useState<'all' | 'income' | 'expense'>('all');
-  const [filterDate, setFilterDate] = useState<string>('');
+
+  const isViewingToday = selectedDate === todayDateStr;
+  const selectedYear = Number(selectedDate.slice(0, 4)) || Number(todayDateStr.slice(0, 4));
+
+  const selectedDateLabel = useMemo(() => {
+    const d = new Date(`${selectedDate}T12:00:00+07:00`);
+    if (isNaN(d.getTime())) return selectedDate;
+    return d.toLocaleDateString('th-TH', {
+      timeZone: 'Asia/Bangkok',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  }, [selectedDate]);
+
+  const selectedDateShort = useMemo(() => {
+    const d = new Date(`${selectedDate}T12:00:00+07:00`);
+    if (isNaN(d.getTime())) return selectedDate;
+    return d.toLocaleDateString('th-TH', {
+      timeZone: 'Asia/Bangkok',
+      day: 'numeric',
+      month: 'short',
+    });
+  }, [selectedDate]);
+
+  const shiftSelectedDate = (deltaDays: number) => {
+    const d = new Date(`${selectedDate}T12:00:00+07:00`);
+    d.setDate(d.getDate() + deltaDays);
+    const nextStr = d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+    if (nextStr > todayDateStr) return;
+    setSelectedDate(nextStr);
+    setShowAllDatesInTable(false);
+  };
 
   // Daily Closing Telegram State
   const [isSendingTelegram, setIsSendingTelegram] = useState<boolean>(false);
@@ -66,14 +111,9 @@ export default function DashboardPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [shopName, setShopName] = useState<string>('ร้านค้าครอบครัวมีเดช');
 
-  // Helper: current year in Asia/Bangkok timezone
-  const currentBangkokYear = Number(
-    new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }).slice(0, 4)
-  );
-
-  // Year-to-Date (YTD) Tax & e-Payment Quota Stats
+  // Year-to-Date (YTD) Tax & e-Payment Quota Stats (follows selectedDate's year)
   const [ytdTaxStats, setYtdTaxStats] = useState({
-    year: currentBangkokYear,
+    year: selectedYear,
     totalIncome: 0,
     totalTxCount: 0,
     bankIncome: 0,
@@ -83,11 +123,9 @@ export default function DashboardPage() {
 
   const fetchTransactions = useCallback(async () => {
     setLoading(true);
-    const currentYear = Number(
-      new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }).slice(0, 4)
-    );
-    const startOfYearIso = `${currentYear}-01-01T00:00:00+07:00`;
-    const nextYearIso = `${currentYear + 1}-01-01T00:00:00+07:00`;
+    const targetYear = selectedYear;
+    const startOfYearIso = `${targetYear}-01-01T00:00:00+07:00`;
+    const nextYearIso = `${targetYear + 1}-01-01T00:00:00+07:00`;
 
     // 0. Load shop_name from shop_settings
     const { data: settingsRow } = await supabase
@@ -99,7 +137,7 @@ export default function DashboardPage() {
       setShopName(settingsRow.shop_name);
     }
 
-    // 1. Fetch recent transactions for dashboard table & charts
+    // 1. Fetch transactions (ensure selectedDate's range + recent 1000 rows are covered)
     const { data, error } = await supabase
       .from('transactions')
       .select('*')
@@ -110,7 +148,7 @@ export default function DashboardPage() {
       setTransactions(data as Transaction[]);
     }
 
-    // 2. Fetch ALL YTD income rows via pagination (avoid PostgREST 1,000-row cap)
+    // 2. Fetch ALL YTD income rows for selectedYear via pagination (avoid PostgREST 1,000-row cap)
     try {
       let totIncome = 0;
       let totTx = 0;
@@ -150,7 +188,7 @@ export default function DashboardPage() {
       }
 
       setYtdTaxStats({
-        year: currentYear,
+        year: targetYear,
         totalIncome: Math.round(totIncome * 100) / 100,
         totalTxCount: totTx,
         bankIncome: Math.round(bnkIncome * 100) / 100,
@@ -162,7 +200,7 @@ export default function DashboardPage() {
     }
 
     setLoading(false);
-  }, []);
+  }, [selectedYear]);
 
   useEffect(() => {
     fetchTransactions();
@@ -189,12 +227,7 @@ export default function DashboardPage() {
     return d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' }); // YYYY-MM-DD
   };
 
-  const todayDateStr = useMemo(
-    () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' }),
-    []
-  );
-
-  // 1. Today's Summary Cards
+  // 1. Selected Day's Summary Cards (synced with selectedDate)
   const todayStats = useMemo(() => {
     let totalIncome = 0;
     let qrIncome = 0;
@@ -203,7 +236,7 @@ export default function DashboardPage() {
     let billCount = 0;
 
     for (const tx of transactions) {
-      if (toBangkokDateStr(tx.created_at) === todayDateStr) {
+      if (toBangkokDateStr(tx.created_at) === selectedDate) {
         const amt = Number(tx.amount) || 0;
         if (tx.type === 'income') {
           totalIncome += amt;
@@ -220,21 +253,22 @@ export default function DashboardPage() {
     }
 
     return {
-      totalIncome,
-      qrIncome,
-      cashIncome,
-      totalExpense,
-      netProfit: totalIncome - totalExpense,
+      totalIncome: Math.round(totalIncome * 100) / 100,
+      qrIncome: Math.round(qrIncome * 100) / 100,
+      cashIncome: Math.round(cashIncome * 100) / 100,
+      totalExpense: Math.round(totalExpense * 100) / 100,
+      netProfit: Math.round((totalIncome - totalExpense) * 100) / 100,
       billCount,
     };
-  }, [transactions, todayDateStr]);
+  }, [transactions, selectedDate]);
 
-  // 2. Bar Chart Data: Last 7 Days vs Monthly
+  // 2. Bar Chart Data: 7 Days ending on selectedDate vs 6 Months ending on selectedDate's month
   const incomeExpenseChartData = useMemo(() => {
+    const anchor = new Date(`${selectedDate}T12:00:00+07:00`);
     if (chartPeriod === '7days') {
       const days: { dateStr: string; label: string; รายรับ: number; รายจ่าย: number }[] = [];
       for (let i = 6; i >= 0; i--) {
-        const d = new Date();
+        const d = new Date(anchor);
         d.setDate(d.getDate() - i);
         const dateStr = d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
         const label = d.toLocaleDateString('th-TH', {
@@ -251,17 +285,16 @@ export default function DashboardPage() {
         const bucket = map.get(dStr);
         if (bucket) {
           const amt = Number(tx.amount) || 0;
-          if (tx.type === 'income') bucket.รายรับ += amt;
-          else bucket.รายจ่าย += amt;
+          if (tx.type === 'income') bucket.รายรับ = Math.round((bucket.รายรับ + amt) * 100) / 100;
+          else bucket.รายจ่าย = Math.round((bucket.รายจ่าย + amt) * 100) / 100;
         }
       }
       return days;
     } else {
-      // Last 6 months
+      // Last 6 months up to selectedDate's month
       const months: { monthKey: string; label: string; รายรับ: number; รายจ่าย: number }[] = [];
       for (let i = 5; i >= 0; i--) {
-        const d = new Date();
-        d.setMonth(d.getMonth() - i);
+        const d = new Date(anchor.getFullYear(), anchor.getMonth() - i, 15);
         const dateStr = d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
         const monthKey = dateStr.slice(0, 7); // YYYY-MM
         const label = d.toLocaleDateString('th-TH', {
@@ -278,19 +311,19 @@ export default function DashboardPage() {
         const bucket = map.get(mKey);
         if (bucket) {
           const amt = Number(tx.amount) || 0;
-          if (tx.type === 'income') bucket.รายรับ += amt;
-          else bucket.รายจ่าย += amt;
+          if (tx.type === 'income') bucket.รายรับ = Math.round((bucket.รายรับ + amt) * 100) / 100;
+          else bucket.รายจ่าย = Math.round((bucket.รายจ่าย + amt) * 100) / 100;
         }
       }
       return months;
     }
-  }, [transactions, chartPeriod]);
+  }, [transactions, chartPeriod, selectedDate]);
 
-  // 3. Pie Chart Data: Expenses by Category
+  // 3. Pie Chart Data: Expenses by Category for selectedDate
   const expensePieData = useMemo(() => {
     const catMap = new Map<string, number>();
     for (const tx of transactions) {
-      if (tx.type === 'expense') {
+      if (tx.type === 'expense' && toBangkokDateStr(tx.created_at) === selectedDate) {
         const cat = tx.category || 'อื่นๆ';
         catMap.set(cat, (catMap.get(cat) || 0) + (Number(tx.amount) || 0));
       }
@@ -299,9 +332,9 @@ export default function DashboardPage() {
       name,
       value: Math.round(value * 100) / 100,
     }));
-  }, [transactions]);
+  }, [transactions, selectedDate]);
 
-  // 4. Peak Hours Chart Data (Hourly Income 06:00 - 22:00 or all hours with activity)
+  // 4. Peak Hours Chart Data (Hourly Income for selectedDate)
   const peakHoursData = useMemo(() => {
     const hours = Array.from({ length: 24 }, (_, hr) => ({
       hour: `${String(hr).padStart(2, '0')}:00`,
@@ -310,7 +343,7 @@ export default function DashboardPage() {
     }));
 
     for (const tx of transactions) {
-      if (tx.type === 'income') {
+      if (tx.type === 'income' && toBangkokDateStr(tx.created_at) === selectedDate) {
         const d = new Date(tx.created_at);
         const hrStr = d.toLocaleTimeString('en-GB', {
           timeZone: 'Asia/Bangkok',
@@ -319,7 +352,7 @@ export default function DashboardPage() {
         });
         const hr = parseInt(hrStr, 10);
         if (!isNaN(hr) && hours[hr]) {
-          hours[hr].ยอดขาย += Number(tx.amount) || 0;
+          hours[hr].ยอดขาย = Math.round((hours[hr].ยอดขาย + (Number(tx.amount) || 0)) * 100) / 100;
           hours[hr].จำนวนบิล += 1;
         }
       }
@@ -327,16 +360,16 @@ export default function DashboardPage() {
 
     // Filter to 06:00 - 22:00 unless there is activity outside
     return hours.filter((h, idx) => (idx >= 6 && idx <= 22) || h.ยอดขาย > 0);
-  }, [transactions]);
+  }, [transactions, selectedDate]);
 
-  // 5. Filtered Transactions for Table
+  // 5. Filtered Transactions for Table (synced with selectedDate unless "all dates" is toggled)
   const filteredTransactions = useMemo(() => {
     return transactions.filter((tx) => {
       if (filterType !== 'all' && tx.type !== filterType) return false;
-      if (filterDate && toBangkokDateStr(tx.created_at) !== filterDate) return false;
+      if (!showAllDatesInTable && toBangkokDateStr(tx.created_at) !== selectedDate) return false;
       return true;
     });
-  }, [transactions, filterType, filterDate]);
+  }, [transactions, filterType, selectedDate, showAllDatesInTable]);
 
   // 6. Export CSV with UTF-8 BOM for Thai language support in Excel
   const handleExportCsv = () => {
@@ -376,7 +409,7 @@ export default function DashboardPage() {
     link.href = url;
     link.setAttribute(
       'download',
-      `transactions_${filterDate || todayDateStr}.csv`
+      `transactions_${showAllDatesInTable ? 'all' : selectedDate}.csv`
     );
     document.body.appendChild(link);
     link.click();
@@ -398,6 +431,7 @@ export default function DashboardPage() {
           totalExpense: todayStats.totalExpense,
           netProfit: todayStats.netProfit,
           billCount: todayStats.billCount,
+          dateStr: selectedDateLabel,
           shopName,
         }),
       });
@@ -406,7 +440,7 @@ export default function DashboardPage() {
       if (res.ok && data.ok) {
         setTelegramStatus({
           type: 'success',
-          text: `ส่งสรุปยอดขายวันนี้ (รับ ฿${todayStats.totalIncome.toLocaleString()} / กำไร ฿${todayStats.netProfit.toLocaleString()}) เข้า Telegram เรียบร้อยแล้ว!`,
+          text: `ส่งสรุปยอดขาย ${isViewingToday ? 'วันนี้' : `วันที่ ${selectedDateLabel}`} (รับ ฿${todayStats.totalIncome.toLocaleString()} / กำไร ฿${todayStats.netProfit.toLocaleString()}) เข้า Telegram เรียบร้อยแล้ว!`,
         });
         setTimeout(() => setTelegramStatus(null), 6000);
       } else {
@@ -456,37 +490,100 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-4">
-      {/* HEADER */}
-      <header className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/20">
-            <BarChart3 className="w-6 h-6" />
+      {/* HEADER + GLOBAL DATE SELECTOR */}
+      <header className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/20 shrink-0">
+              <BarChart3 className="w-6 h-6" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-bold text-slate-900 text-base truncate">
+                Dashboard สรุปยอด & บัญชีครอบครัว
+              </h1>
+              <p className="text-xs text-slate-500 truncate">
+                {isViewingToday
+                  ? `อัปเดตแบบ Real-time • วันนี้ (${selectedDateLabel})`
+                  : `กำลังดูข้อมูลย้อนหลัง • วันที่ ${selectedDateLabel}`}
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="font-bold text-slate-900 text-base">
-              Dashboard สรุปยอด & บัญชีครอบครัว
-            </h1>
-            <p className="text-xs text-slate-500">
-              อัปเดตข้อมูลแบบ Real-time • วันนี้ ({todayDateStr})
-            </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={fetchTransactions}
+              className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+              title="รีเฟรชข้อมูล"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <Link
+              href="/settings"
+              className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+              title="ตั้งค่าระบบ (ผู้ดูแลร้าน)"
+            >
+              <Settings className="w-4 h-4" />
+            </Link>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={fetchTransactions}
-            className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
-            title="รีเฟรชข้อมูล"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-          <Link
-            href="/settings"
-            className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
-            title="ตั้งค่าระบบ (ผู้ดูแลร้าน)"
-          >
-            <Settings className="w-4 h-4" />
-          </Link>
+
+        {/* GLOBAL DATE PICKER BAR (Syncs Cards, Charts, Peak Hours, Tax Year & Table) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => shiftSelectedDate(-1)}
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition active:scale-95"
+              title="วันก่อนหน้า"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <div className="relative flex items-center">
+              <Calendar className="w-3.5 h-3.5 text-indigo-600 absolute left-2.5 pointer-events-none" />
+              <input
+                type="date"
+                max={todayDateStr}
+                value={selectedDate}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    setSelectedDate(e.target.value);
+                    setShowAllDatesInTable(false);
+                  }
+                }}
+                aria-label="เลือกวันที่ดูสรุปบัญชี"
+                className="pl-8 pr-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={isViewingToday}
+              onClick={() => shiftSelectedDate(1)}
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 transition active:scale-95"
+              title="วันถัดไป"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {!isViewingToday && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDate(todayDateStr);
+                  setShowAllDatesInTable(false);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition active:scale-95"
+              >
+                กลับมาวันนี้
+              </button>
+            )}
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+              {isViewingToday ? `วันนี้ • ${selectedDateShort}` : `วันที่ ${selectedDateShort}`}
+            </span>
+          </div>
         </div>
       </header>
 
@@ -495,13 +592,13 @@ export default function DashboardPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-[11px] font-bold">
-              <Sparkles className="w-3.5 h-3.5" /> รายงานสรุปยอดประจำวัน
+              <Sparkles className="w-3.5 h-3.5" /> รายงานสรุปยอดประจำวัน ({selectedDateShort})
             </div>
             <h2 className="font-bold text-sm sm:text-base text-white">
               สรุปยอดขายปิดร้านส่งเข้ากลุ่ม Telegram
             </h2>
             <p className="text-xs text-slate-300">
-              กดส่งสรุปยอดขายวันนี้ (รับ ฿{todayStats.totalIncome.toLocaleString()} | กำไร ฿{todayStats.netProfit.toLocaleString()} | {todayStats.billCount} บิล) แจ้งทุกคนในบ้านทันที
+              กดส่งสรุปยอดขาย {isViewingToday ? 'วันนี้' : `วันที่ ${selectedDateLabel}`} (รับ ฿{todayStats.totalIncome.toLocaleString()} | กำไร ฿{todayStats.netProfit.toLocaleString()} | {todayStats.billCount} บิล) แจ้งทุกคนในบ้านทันที
             </p>
           </div>
 
@@ -543,12 +640,14 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {/* TODAY SUMMARY CARDS */}
+      {/* SELECTED DAY SUMMARY CARDS */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {/* Card 1: Total Income (split QR & Cash) */}
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-emerald-200/80">
           <div className="flex items-center justify-between text-emerald-600 mb-1">
-            <span className="text-xs font-bold">รายรับวันนี้</span>
+            <span className="text-xs font-bold">
+              {isViewingToday ? 'รายรับวันนี้' : `รายรับ (${selectedDateShort})`}
+            </span>
             <TrendingUp className="w-4 h-4" />
           </div>
           <p className="text-xl sm:text-2xl font-extrabold text-emerald-700">
@@ -573,21 +672,25 @@ export default function DashboardPage() {
         {/* Card 2: Total Expense */}
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-rose-200/80">
           <div className="flex items-center justify-between text-rose-600 mb-1">
-            <span className="text-xs font-bold">รายจ่ายวันนี้</span>
+            <span className="text-xs font-bold">
+              {isViewingToday ? 'รายจ่ายวันนี้' : `รายจ่าย (${selectedDateShort})`}
+            </span>
             <TrendingDown className="w-4 h-4" />
           </div>
           <p className="text-xl sm:text-2xl font-extrabold text-rose-600">
             ฿{todayStats.totalExpense.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
           </p>
           <p className="mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-400">
-            รวมค่าวัตถุดิบและค่าใช้จ่ายวันนี้
+            รวมค่าวัตถุดิบและค่าใช้จ่ายของวันที่เลือก
           </p>
         </div>
 
         {/* Card 3: Net Profit */}
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-indigo-200/80">
           <div className="flex items-center justify-between text-indigo-600 mb-1">
-            <span className="text-xs font-bold">กำไรสุทธิวันนี้</span>
+            <span className="text-xs font-bold">
+              {isViewingToday ? 'กำไรสุทธิวันนี้' : `กำไรสุทธิ (${selectedDateShort})`}
+            </span>
             <Wallet className="w-4 h-4" />
           </div>
           <p
@@ -605,7 +708,9 @@ export default function DashboardPage() {
         {/* Card 4: Bill Count */}
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-amber-200/80">
           <div className="flex items-center justify-between text-amber-600 mb-1">
-            <span className="text-xs font-bold">จำนวนบิลวันนี้</span>
+            <span className="text-xs font-bold">
+              {isViewingToday ? 'จำนวนบิลวันนี้' : `จำนวนบิล (${selectedDateShort})`}
+            </span>
             <Receipt className="w-4 h-4" />
           </div>
           <p className="text-xl sm:text-2xl font-extrabold text-slate-900">
@@ -1069,7 +1174,7 @@ export default function DashboardPage() {
           <div className="flex items-center gap-2 mb-3">
             <Clock className="w-4 h-4 text-indigo-600" />
             <h2 className="font-bold text-sm text-slate-900">
-              ช่วงเวลาขายดีของวัน (Peak Hours รายชั่วโมง)
+              ช่วงเวลาขายดี ({selectedDateShort})
             </h2>
           </div>
           <div className="h-60 w-full">
@@ -1092,7 +1197,7 @@ export default function DashboardPage() {
           <div className="flex items-center gap-2">
             <Filter className="w-4 h-4 text-slate-600" />
             <h2 className="font-bold text-sm text-slate-900">
-              ตารางรายการธุรกรรมทั้งหมด ({filteredTransactions.length} รายการ)
+              รายการธุรกรรม{showAllDatesInTable ? 'ทั้งหมด' : ` (${selectedDateShort})`} ({filteredTransactions.length} รายการ)
             </h2>
           </div>
 
@@ -1127,14 +1232,32 @@ export default function DashboardPage() {
 
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-              กรองตามวันที่
+              ขอบเขตวันที่ในตาราง
             </label>
-            <input
-              type="date"
-              value={filterDate}
-              onChange={(e) => setFilterDate(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
-            />
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowAllDatesInTable(false)}
+                className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition ${
+                  !showAllDatesInTable
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white text-slate-600 border-slate-300'
+                }`}
+              >
+                เฉพาะ {selectedDateShort}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAllDatesInTable(true)}
+                className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition ${
+                  showAllDatesInTable
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white text-slate-600 border-slate-300'
+                }`}
+              >
+                ดูทุกวันรวมกัน
+              </button>
+            </div>
           </div>
 
           <div className="flex items-end">
@@ -1142,11 +1265,12 @@ export default function DashboardPage() {
               type="button"
               onClick={() => {
                 setFilterType('all');
-                setFilterDate('');
+                setSelectedDate(todayDateStr);
+                setShowAllDatesInTable(false);
               }}
               className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
             >
-              ล้างตัวกรองทั้งหมด
+              รีเซ็ตกลับเป็นวันนี้
             </button>
           </div>
         </div>
