@@ -106,8 +106,8 @@ export default function DashboardPage() {
     text: string;
   } | null>(null);
 
-  // Collapsible Accordion State for Tax Meter (open by default on desktop via effect or closed on mobile)
-  const [isTaxMeterOpen, setIsTaxMeterOpen] = useState<boolean>(true);
+  // Collapsible Accordion State for Tax Meter (collapsed by default on all devices; tap to expand)
+  const [isTaxMeterOpen, setIsTaxMeterOpen] = useState<boolean>(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [shopName, setShopName] = useState<string>('ร้านค้าครอบครัวมีเดช');
 
